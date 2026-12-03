@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS packages (
   max_bandwidth_mb  INTEGER NOT NULL DEFAULT 10240,
   max_memory_mb     INTEGER NOT NULL DEFAULT 256,
   max_node_apps     INTEGER NOT NULL DEFAULT 1,
+  max_python_apps   INTEGER NOT NULL DEFAULT 1,
   php_versions      TEXT NOT NULL DEFAULT '["8.3"]',  -- JSON allow-list
   node_versions     TEXT NOT NULL DEFAULT '["22"]',
   resources         TEXT NOT NULL DEFAULT '{}',      -- JSON toggle: {"email":false,"cron":true}
@@ -64,6 +65,7 @@ CREATE TABLE IF NOT EXISTS domains (
   parent_domain  TEXT,
   docroot        TEXT NOT NULL,
   php_version    TEXT,               -- filled in when type=php
+  php_ini        TEXT,               -- per-domain php.ini overrides (key=value lines)
   node_version   TEXT,               -- Node version for the attached app
   runtime_port   INTEGER,            -- port of the attached runtime app
   app_id         TEXT,               -- catalog id when deployed from the App Catalog
@@ -163,6 +165,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   id           INTEGER PRIMARY KEY,
   user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token_hash   TEXT NOT NULL UNIQUE,
+  -- 'auth' = a real signed-in session. Other kinds (e.g. 'totp') are
+  -- intermediate sessions that are not logged in yet.
+  kind         TEXT NOT NULL DEFAULT 'auth',
   ip           TEXT,
   user_agent   TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
@@ -180,6 +185,45 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS ix_attempts ON login_attempts(ip, created_at DESC);
+
+-- One-time login links (magic links generated from the CLI, e.g. to recover
+-- access). Only the hash is stored.
+CREATE TABLE IF NOT EXISTS login_links (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  ip_hint    TEXT,
+  used_at    TEXT,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_login_links_user ON login_links (user_id);
+
+-- "Remember this device" tokens. Leaving the password step behind still keeps
+-- a per-device token so a stolen session cannot silently spread.
+CREATE TABLE IF NOT EXISTS remember_devices (
+  id           INTEGER PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash   TEXT NOT NULL UNIQUE,
+  ip           TEXT,
+  user_agent   TEXT,
+  revoked_at   TEXT,
+  expires_at   TEXT NOT NULL,
+  last_used_at TEXT,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_remember_devices_user ON remember_devices (user_id);
+
+-- Recovery codes for TOTP. The code is stored hashed; a deleted user takes
+-- their codes with them (ON DELETE CASCADE).
+CREATE TABLE IF NOT EXISTS totp_recovery (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash  TEXT NOT NULL,
+  used_at    TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_totp_recovery_user ON totp_recovery (user_id);
 
 CREATE TABLE IF NOT EXISTS audit_log (
   id          INTEGER PRIMARY KEY,
@@ -279,6 +323,19 @@ CREATE TABLE IF NOT EXISTS resource_usage (
   bandwidth_bytes INTEGER NOT NULL DEFAULT 0,
   measured_at  TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (user_id)
+);
+
+-- Per-domain usage, collected from nginx access logs (see `usage:collect`).
+CREATE TABLE IF NOT EXISTS domain_usage (
+  domain_id       INTEGER PRIMARY KEY,
+  measured_at     TEXT NOT NULL DEFAULT (datetime('now')),
+  disk_bytes      INTEGER NOT NULL DEFAULT 0,
+  bandwidth_bytes INTEGER NOT NULL DEFAULT 0,
+  requests        INTEGER NOT NULL DEFAULT 0,
+  errors_4xx      INTEGER NOT NULL DEFAULT 0,
+  errors_5xx      INTEGER NOT NULL DEFAULT 0,
+  log_updated_at  TEXT,
+  top_paths       TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS alerts (
