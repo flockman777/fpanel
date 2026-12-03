@@ -411,6 +411,7 @@ $dbView = function (Request $req, ?string $err = null, ?string $ok = null, ?arra
     $u = (string)$me['username'];
     return $page('databases', [
         'active'  => '/databases',
+        'title'   => 'Databases',
         'data'    => MariaDb::listing($u),
         'health'  => MariaDb::health(),
         'error'   => $err,
@@ -523,6 +524,7 @@ $backupView = function (Request $req, ?string $err = null, ?string $ok = null,
     if ($qRep !== '') { $report = $qRep; }
     return $page('backups', [
         'active' => '/backups',
+        'title'  => 'Backups',
         'data'   => Backup::listing(),
         'ready'  => Backup::available(),
         'error'  => $err,
@@ -624,6 +626,7 @@ $appsView = function (Request $req, ?string $err = null, ?string $ok = null,
     if ($qOk  !== '') { $ok  = $qOk; }
     return $page('apps', [
         'active'  => '/apps',
+        'title'   => 'Node.js / Python Apps',
         'data'    => AppRuntime::listing((string)$me['username']),
         'ready'   => AppRuntime::managersReady(),
         'domains' => Connection::all(
@@ -1202,6 +1205,7 @@ $wpView = function (Request $req, ?string $err = null, ?string $ok = null) use (
 
     return $page('wordpress', [
         'active'   => '/wordpress',
+        'title'    => 'WordPress Manager',
         'sites'    => Wp::listing($u),
         'versions' => $versions,
         'latest'   => (string)($versions[0] ?? ''),
@@ -1322,6 +1326,7 @@ $cronView = function (Request $req, ?string $err = null, ?string $ok = null) use
 
     return $page('cron', [
         'active'  => '/cron',
+        'title'   => 'Cron Jobs',
         'jobs'    => Cron::listing($u),
         'edit'    => $editId > 0 ? Cron::find($u, $editId) : null,
         'logJobId' => $logId,
@@ -1408,6 +1413,7 @@ $fileView = function (Request $req, ?string $err = null, ?string $ok = null) use
     }
     return $page('files', [
         'active' => '/files',
+        'title'  => 'File Manager',
         'list'   => $list,
         'edit'   => $edit,
         'used'   => FileManager::humanSize(FileManager::usedBytes($u)),
