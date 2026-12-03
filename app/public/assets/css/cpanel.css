@@ -1,0 +1,176 @@
+/* ==========================================================================
+   FPanel — Jupiter theme (cPanel-inspired)
+   --------------------------------------------------------------------------
+   Loaded AFTER app.css on purpose: these rules re-skin the Tailwind utilities
+   the views already use, so the markup stays the same and only the palette,
+   radii and chrome change. Nothing here depends on a CSS build step, which
+   keeps the installer free of node_modules.
+   ========================================================================== */
+
+:root {
+  --cp-navy:        #1b2733;
+  --cp-navy-2:      #16212c;
+  --cp-sidebar:     #22303f;
+  --cp-sidebar-2:   #1a2632;
+  --cp-orange:      #ff6c2c;
+  --cp-orange-dark: #e65c1f;
+  --cp-bg:          #eef2f6;
+  --cp-border:      #d5dee6;
+  --cp-text:        #33424f;
+  --cp-muted:       #6b7c8c;
+  --cp-blue:        #0b6fb8;
+}
+
+/* ---- page ------------------------------------------------------------- */
+body {
+  background: var(--cp-bg);
+  color: var(--cp-text);
+  font-family: "Open Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 13.5px;
+}
+
+h1, h2, h3 { letter-spacing: 0; }
+
+/* ---- accent (Tailwind brand-* utilities -> Jupiter orange) -------------- */
+.bg-brand-50  { background-color: #fff1ea !important; }
+.bg-brand-100 { background-color: #ffe1d2 !important; }
+.bg-brand-500 { background-color: var(--cp-orange) !important; }
+.bg-brand-600 { background-color: var(--cp-orange-dark) !important; }
+.text-brand-400 { color: #ff9a68 !important; }
+.text-brand-600 { color: var(--cp-orange-dark) !important; }
+.text-brand-700 { color: #c94a11 !important; }
+.hover\:bg-brand-50:hover { background-color: #fff1ea !important; }
+.hover\:text-brand-600:hover { color: var(--cp-orange-dark) !important; }
+.dark\:bg-brand-500\/10:is(.dark *) { background-color: rgba(255,108,44,.1) !important; }
+.dark\:bg-brand-500\/15:is(.dark *) { background-color: rgba(255,108,44,.15) !important; }
+.dark\:text-brand-300:is(.dark *) { color: #ffb28e !important; }
+.dark\:text-brand-400:is(.dark *) { color: #ff9a68 !important; }
+.dark\:border-navy-line:is(.dark *) { border-color: #2c3d4d !important; }
+
+/* ---- cards ------------------------------------------------------------ */
+.card {
+  border-radius: 3px;
+  border-color: var(--cp-border);
+  box-shadow: 0 1px 2px rgba(20, 35, 50, .06);
+}
+.card > header,
+.card .border-b { border-color: #e6ecf1; }
+
+/* ---- buttons ---------------------------------------------------------- */
+.btn-primary {
+  border-radius: 3px;
+  background-color: var(--cp-orange);
+  font-weight: 600;
+}
+.btn-primary:hover  { background-color: var(--cp-orange-dark); }
+.btn-primary:active { background-color: #cf4f14; }
+
+.btn-icon { border-radius: 3px; }
+
+/* ---- inputs ----------------------------------------------------------- */
+.input,
+.\!input {
+  border-radius: 3px;
+  border-color: #c3cfd9;
+  font-size: 13px;
+  padding: .4rem .6rem;
+}
+.input:focus,
+.\!input:focus {
+  border-color: var(--cp-orange);
+  box-shadow: 0 0 0 2px rgba(255, 108, 44, .18);
+}
+
+/* ---- top bar ---------------------------------------------------------- */
+.fp-topbar {
+  background: var(--cp-navy) !important;
+  border-bottom: 1px solid #0e1821 !important;
+  backdrop-filter: none;
+}
+.fp-topbar .input {
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(255, 255, 255, .16);
+  color: #fff;
+}
+.fp-topbar .input::placeholder { color: #93a6b7; }
+.fp-topbar .input:focus { border-color: var(--cp-orange); box-shadow: none; }
+.fp-topbar kbd { border-color: rgba(255,255,255,.2); color: #93a6b7; }
+.fp-topbar .btn-icon,
+.fp-topbar a,
+.fp-topbar button { color: #dbe5ee; }
+.fp-topbar .btn-icon:hover { background: rgba(255,255,255,.08) !important; color: #fff !important; }
+.fp-topbar svg { color: inherit; }
+
+/* Drops out of the dark bar keep a light background and dark text. */
+.fp-topbar [data-search-menu],
+.fp-topbar [data-dd-menu],
+.fp-topbar .shadow-pop {
+  background: #fff !important;
+  border-color: var(--cp-border) !important;
+  color: var(--cp-text);
+}
+.fp-topbar [data-search-menu] *,
+.fp-topbar [data-dd-menu] * { color: var(--cp-text); }
+.fp-topbar [data-search-menu] li:hover,
+.fp-topbar [data-dd-menu] li:hover,
+.fp-topbar [data-search-menu] a:hover,
+.fp-topbar [data-dd-menu] a:hover { background: #f2f6f9; }
+
+/* ---- sidebar ---------------------------------------------------------- */
+.fp-nav {
+  background: var(--cp-sidebar) !important;
+  border-right: 1px solid var(--cp-sidebar-2) !important;
+  width: 248px;
+}
+.fp-nav > div { border-color: #17222d !important; }
+.fp-nav p {
+  color: #7f94a7 !important;
+  font-size: 10.5px;
+  letter-spacing: .08em;
+}
+.fp-nav a {
+  border-radius: 3px;
+  color: #d3dee8 !important;
+  font-weight: 500;
+}
+.fp-nav a svg { color: #8ea3b6; }
+.fp-nav a:hover {
+  background: rgba(255, 255, 255, .07) !important;
+  color: #fff !important;
+}
+.fp-nav a:hover svg { color: #fff; }
+.fp-nav a[aria-current="page"] {
+  background: var(--cp-sidebar-2) !important;
+  color: #fff !important;
+  box-shadow: inset 3px 0 0 var(--cp-orange);
+}
+.fp-nav a[aria-current="page"] svg { color: var(--cp-orange) !important; }
+.fp-nav .btn-icon,
+.fp-nav button { color: #cbd8e3; }
+.fp-nav button:hover { background: rgba(255,255,255,.08); }
+
+/* ---- home icon grid (Jupiter "Tools" tiles) --------------------------- */
+.card .grid a[href] > span:first-child {
+  border-radius: 6px;
+  border-color: var(--cp-border);
+}
+.card .grid a[href]:hover { background: #f5f9fc !important; }
+
+/* ---- tables ----------------------------------------------------------- */
+table thead th {
+  background: #f4f7fa;
+  color: var(--cp-muted);
+  font-weight: 600;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+  font-size: 10.5px;
+}
+table tbody tr:hover { background: #f7fafc; }
+table td, table th { border-color: #e6ecf1; }
+
+/* ---- links inside content -------------------------------------------- */
+main a:not(.btn-primary):not(.btn-icon):not([class*="rounded"]) { color: var(--cp-blue); }
+
+/* ---- dark mode keeps the same navy chrome ---------------------------- */
+.dark .fp-nav { background: #131d27 !important; }
+.dark .card { border-color: #26343f; }

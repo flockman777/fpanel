@@ -4,7 +4,7 @@
 $initials = strtoupper(mb_substr($me['username'], 0, 1) . mb_substr(explode(' ', $me['username'])[1] ?? '', 0, 1));
 $hostname  = $hostname ?? ($s['server']['hostname'] ?? 'fpanel');
 ?>
-<header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
+<header class="fp-topbar sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
   <div class="flex items-center gap-3 px-4 py-2.5 sm:px-6 lg:pl-[264px]">
     <button data-nav-open
             class="-ml-1 grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden dark:text-slate-300 dark:hover:bg-slate-800"

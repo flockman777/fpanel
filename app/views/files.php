@@ -70,6 +70,16 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
       </section>
     <?php else: ?>
 
+    <!-- Path bar (cPanel File Manager style) -->
+    <section class="card p-2.5">
+      <form method="get" action="/files" class="flex items-center gap-2">
+        <span class="shrink-0 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Path</span>
+        <input name="path" value="<?= $e($cur === '.' ? '' : $cur) ?>" placeholder="/"
+               class="input h-8 min-w-0 flex-1 font-mono text-[12.5px]">
+        <button class="btn-primary h-8 px-3 text-xs">Go</button>
+      </form>
+    </section>
+
     <!-- Breadcrumb -->
     <nav class="flex flex-wrap items-center gap-1 text-sm" aria-label="Breadcrumb">
       <a href="/files" class="rounded px-1.5 py-0.5 font-medium text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/10">Home</a>
@@ -95,28 +105,28 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
           <input type="hidden" name="path" value="<?= $e($cur === '.' ? '' : $cur) ?>">
           <input name="name" placeholder="folder-name" class="input h-9 w-36 text-sm" required>
-          <button class="btn-primary h-9 px-3 text-sm" title="Create folder"><i data-lucide="folder-plus" class="h-4 w-4"></i><span class="hidden sm:inline">Folder</span></button>
+          <button class="btn-primary h-9 px-3 text-sm" title="Create folder"><i data-lucide="folder-plus" class="h-4 w-4"></i><span>New Folder</span></button>
         </form>
 
         <form method="post" action="/files/newfile" class="flex items-center gap-1.5">
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
           <input type="hidden" name="path" value="<?= $e($cur === '.' ? '' : $cur) ?>">
           <input name="name" placeholder="name.txt" class="input h-9 w-36 text-sm" required>
-          <button class="btn-primary h-9 px-3 text-sm" title="Create text file"><i data-lucide="file-plus" class="h-4 w-4"></i><span class="hidden sm:inline">File</span></button>
+          <button class="btn-primary h-9 px-3 text-sm" title="Create text file"><i data-lucide="file-plus" class="h-4 w-4"></i><span>New File</span></button>
         </form>
 
         <form method="post" action="/files/upload" enctype="multipart/form-data" class="flex items-center gap-1.5">
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
           <input type="hidden" name="path" value="<?= $e($cur === '.' ? '' : $cur) ?>">
           <input type="file" name="files[]" multiple class="input h-9 max-w-[13rem] text-xs file:mr-2 file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-1 file:text-xs dark:file:bg-slate-700">
-          <button class="btn-primary h-9 px-3 text-sm" title="Upload"><i data-lucide="upload" class="h-4 w-4"></i><span class="hidden sm:inline">Upload</span></button>
+          <button class="btn-primary h-9 px-3 text-sm" title="Upload"><i data-lucide="upload" class="h-4 w-4"></i><span>Upload</span></button>
         </form>
 
         <form method="post" action="/files/zip" class="flex items-center gap-1.5">
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
           <input type="hidden" name="path" value="<?= $e($cur === '.' ? '' : $cur) ?>">
           <input name="name" placeholder="item-name" class="input h-9 w-36 text-sm" required>
-          <button class="btn-primary h-9 px-3 text-sm" title="Compress into .zip (originals kept)"><i data-lucide="file-archive" class="h-4 w-4"></i><span class="hidden sm:inline">Kompres</span></button>
+          <button class="btn-primary h-9 px-3 text-sm" title="Compress into .zip (originals kept)"><i data-lucide="file-archive" class="h-4 w-4"></i><span>Compress</span></button>
         </form>
 
         <form method="post" action="/files/unzip" class="flex items-center gap-1.5">
@@ -124,7 +134,7 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
           <input type="hidden" name="path" value="<?= $e($cur === '.' ? '' : $cur) ?>">
           <input name="name" placeholder="archive.zip" class="input h-9 w-36 text-sm" required>
           <input name="to" placeholder="target-folder" class="input h-9 w-36 text-sm">
-          <button class="btn-primary h-9 px-3 text-sm" title="Extract the .zip into the target folder"><i data-lucide="folder-input" class="h-4 w-4"></i><span class="hidden sm:inline">Ekstrak</span></button>
+          <button class="btn-primary h-9 px-3 text-sm" title="Extract the .zip into the target folder"><i data-lucide="folder-input" class="h-4 w-4"></i><span>Extract</span></button>
         </form>
       </div>
     </section>
