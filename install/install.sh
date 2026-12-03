@@ -233,7 +233,9 @@ done
 if [ -n "$DOWN" ]; then
   warn "services are not active yet:$DOWN"
   for s in $DOWN; do
-    systemctl status "$s" --no-pager -l 2>&1 | tail -3 | sed 's/^/     /'
+    # `systemctl status` exits 3 for a stopped unit; with `set -e`/`pipefail`
+    # that would abort the whole install, so drop the status on purpose.
+    systemctl status "$s" --no-pager -l 2>&1 | tail -3 | sed 's/^/     /' || true
   done
 else
   ok "base services are active"
@@ -462,8 +464,10 @@ if [ -z "$ADMIN_EMAIL" ]; then
 fi
 
 info "Creating the admin account '$ADMIN_USER'"
-if sudo -u www-data php "$FPANEL_ROOT/bin/fpanel" user:list 2>/dev/null \
-     | awk '{print $2}' | grep -qx "$ADMIN_USER"; then
+# Capture first: `grep -q` closes the pipe early, which pipefail/SIGPIPE turns
+# into a failing pipeline and makes an existing user look missing.
+EXISTING_USERS="$(sudo -u www-data php "$FPANEL_ROOT/bin/fpanel" user:list 2>/dev/null || true)"
+if printf '%s\n' "$EXISTING_USERS" | awk '{print $2}' | grep -qx "$ADMIN_USER"; then
   warn "user '$ADMIN_USER' already exists — the password was not changed"
   ADMIN_PASS=""
 else
