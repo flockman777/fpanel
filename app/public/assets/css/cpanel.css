@@ -1,100 +1,141 @@
 /* ==========================================================================
-   FPanel — Jupiter layout, FPanel brand colours
+   FPanel — Jupiter chrome (dark rails, light canvas), FPanel colours
    --------------------------------------------------------------------------
-   Loaded AFTER app.css. cPanel only inspires the *layering* (top bar with
-   search, left tool menu, path bar, compact tables, 3px controls); the
-   palette stays FPanel's own: teal #0D9488 + amber #FCD34D on light chrome.
-   No orange, no dark-navy bars, logo keeps its colours.
+   Loaded AFTER app.css. cPanel inspires the structure: dark top bar and
+   dark tool rail, light tool grid, compact 3px controls. The palette is
+   FPanel's own: teal #0D9488 accent, amber #FCD34D highlight. The logo keeps
+   its colours by sitting on a white chip (never inverted).
    ========================================================================== */
 
 :root {
+  --fp-rail:       #1e2a38;
+  --fp-rail-2:     #17212c;
+  --fp-rail-line:  #2b3a49;
   --fp-teal:       #0d9488;
-  --fp-teal-dark:  #0f766e;
-  --fp-teal-ink:   #134e4a;
+  --fp-teal-lite:  #2dd4bf;
   --fp-amber:      #fcd34d;
-  --fp-chrome:     #f7f9fb;
-  --fp-border:     #dfe6ec;
-  --fp-text:       #33424f;
-  --fp-muted:      #6b7c8c;
+  --fp-canvas:     #eef2f6;
+  --fp-border:     #d8e1e9;
+  --fp-text:       #32414e;
+  --fp-muted:      #6c7d8d;
 }
 
-/* ---- page ------------------------------------------------------------- */
 body {
-  background: #f1f5f8;
+  background: var(--fp-canvas);
   color: var(--fp-text);
   font-family: "Open Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 13.5px;
 }
 
-/* ---- top bar: light chrome, thin border, logo untouched --------------- */
+/* ---- top bar: dark rail ---------------------------------------------- */
 .fp-topbar {
-  background: #ffffff !important;
-  border-bottom: 1px solid var(--fp-border) !important;
+  background: var(--fp-rail) !important;
+  border-bottom: 1px solid var(--fp-rail-2) !important;
+  backdrop-filter: none;
+  height: 56px;
 }
 .fp-topbar .input {
-  background: var(--fp-chrome);
-  border-color: var(--fp-border);
-  color: var(--fp-text);
+  background: rgba(255, 255, 255, .07);
+  border-color: rgba(255, 255, 255, .14);
+  color: #eef4f8;
 }
-.fp-topbar .input::placeholder { color: #93a3b1; }
+.fp-topbar .input::placeholder { color: #94a7b8; }
 .fp-topbar .input:focus {
-  border-color: var(--fp-teal);
-  box-shadow: 0 0 0 2px rgba(13, 148, 136, .16);
-  background: #fff;
+  border-color: var(--fp-teal-lite);
+  box-shadow: 0 0 0 2px rgba(45, 212, 191, .2);
+  background: rgba(255, 255, 255, .1);
+}
+.fp-topbar kbd { border-color: rgba(255,255,255,.22); color: #9fb2c2; }
+.fp-topbar .btn-icon,
+.fp-topbar > div a,
+.fp-topbar > div button { color: #dbe6ef; }
+.fp-topbar .btn-icon:hover,
+.fp-topbar > div a:hover,
+.fp-topbar > div button:hover {
+  background: rgba(255,255,255,.1) !important;
+  color: #fff !important;
 }
 
-/* ---- sidebar: white, teal selection bar ------------------------------- */
-.fp-nav {
-  background: #ffffff !important;
-  border-right: 1px solid var(--fp-border) !important;
-  width: 248px;
+/* dropdowns that open from the dark bar stay light */
+.fp-topbar [data-search-menu],
+.fp-topbar [data-search-menu] *,
+.fp-topbar [class*="absolute"][class*="bg-white"],
+.fp-topbar [class*="absolute"][class*="bg-white"] * {
+  color: var(--fp-text);
 }
-.fp-nav > div { border-color: var(--fp-border) !important; }
+.fp-topbar [data-search-menu] { background: #fff !important; border-color: var(--fp-border) !important; }
+.fp-topbar [data-search-menu] li:hover,
+.fp-topbar [data-search-menu] a:hover { background: #f2f7fa; }
+
+/* ---- tool rail: dark, grouped, teal selection ------------------------ */
+.fp-nav {
+  background: var(--fp-rail) !important;
+  border-right: 1px solid var(--fp-rail-2) !important;
+  width: 248px;
+  padding-bottom: 12px;
+}
+.fp-nav > div { border-color: var(--fp-rail-line) !important; }
+
+/* logo sits on a white chip so the teal mark and dark wordmark stay legible */
+.fp-logo {
+  display: inline-flex;
+  align-items: center;
+  background: #ffffff;
+  border-radius: 5px;
+  padding: 4px 9px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.25);
+}
+.fp-logo img { display: block; filter: none !important; }
+
 .fp-nav p {
-  color: #94a3b1 !important;
-  font-size: 10.5px;
-  letter-spacing: .08em;
+  color: #8199ad !important;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .1em;
 }
 .fp-nav a {
   border-radius: 3px;
-  color: #3f4e5c !important;
+  color: #cfdbe5 !important;
   font-weight: 500;
+  font-size: 13px;
 }
-.fp-nav a svg { color: #7d8d9c; }
+.fp-nav a svg { color: #8ba2b6; }
 .fp-nav a:hover {
-  background: #f2f7f9 !important;
-  color: var(--fp-teal-dark) !important;
+  background: rgba(255, 255, 255, .07) !important;
+  color: #ffffff !important;
 }
-.fp-nav a:hover svg { color: var(--fp-teal); }
+.fp-nav a:hover svg { color: var(--fp-teal-lite); }
 .fp-nav a[aria-current="page"] {
-  background: #eef7f6 !important;
-  color: var(--fp-teal-dark) !important;
-  box-shadow: inset 3px 0 0 var(--fp-teal);
+  background: var(--fp-rail-2) !important;
+  color: #ffffff !important;
+  box-shadow: inset 3px 0 0 var(--fp-teal-lite);
 }
-.fp-nav a[aria-current="page"] svg { color: var(--fp-teal) !important; }
+.fp-nav a[aria-current="page"] svg { color: var(--fp-teal-lite) !important; }
+.fp-nav button { color: #cfdbe5; }
+.fp-nav button:hover { background: rgba(255,255,255,.08); }
 
-/* ---- cards / controls: cPanel-like compactness ------------------------- */
+/* ---- canvas: cards, tables, controls --------------------------------- */
 .card {
   border-radius: 3px;
   border-color: var(--fp-border);
-  box-shadow: 0 1px 2px rgba(20, 35, 50, .05);
+  box-shadow: 0 1px 2px rgba(20, 35, 50, .06);
 }
 .card > header,
-.card .border-b { border-color: #e9eef2; }
+.card .border-b { border-color: #e8eef3; }
 
 .btn-primary {
   border-radius: 3px;
   background-color: var(--fp-teal);
   font-weight: 600;
 }
-.btn-primary:hover  { background-color: var(--fp-teal-dark); }
+.btn-primary:hover  { background-color: #0f766e; }
 .btn-primary:active { background-color: #115e59; }
 .btn-icon { border-radius: 3px; }
 
 .input,
 .\!input {
   border-radius: 3px;
-  border-color: #c9d5de;
+  border-color: #c6d3dd;
   font-size: 13px;
   padding: .4rem .6rem;
 }
@@ -104,22 +145,21 @@ body {
   box-shadow: 0 0 0 2px rgba(13, 148, 136, .16);
 }
 
-/* ---- tables: cPanel headers ------------------------------------------ */
 table thead th {
-  background: #f4f7fa;
+  background: #f3f7fa;
   color: var(--fp-muted);
-  font-weight: 600;
-  font-size: 10.5px;
+  font-weight: 700;
+  font-size: 10.4px;
   text-transform: uppercase;
-  letter-spacing: .04em;
+  letter-spacing: .05em;
 }
-table td, table th { border-color: #e9eef2; }
+table td, table th { border-color: #e8eef3; }
 table tbody tr:hover { background: #f7fafc; }
 
-/* ---- home tile grid --------------------------------------------------- */
-.card .grid a[href]:hover { background: #f2f8f8 !important; }
+/* home grid: cPanel-style tile hover */
+.card .grid a[href]:hover { background: #f1f8f8 !important; }
 
-/* ---- dark mode -------------------------------------------------------- */
+/* ---- dark mode ------------------------------------------------------- */
 .dark body { background: #0f172a; }
-.dark .fp-nav { background: #0f172a !important; }
-.dark .fp-topbar { background: #0f172a !important; }
+.dark .fp-nav, .dark .fp-topbar { background: #131d27 !important; }
+.dark .card { border-color: #26343f; }

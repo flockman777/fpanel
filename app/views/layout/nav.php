@@ -34,9 +34,9 @@ $groups = [
               lg:translate-x-0">
 
   <div class="flex h-14 items-center gap-2 border-b border-slate-200 px-4 dark:border-slate-800">
-    <a href="/dashboard" class="flex items-center" aria-label="FPanel">
+    <a href="/dashboard" class="fp-logo" aria-label="FPanel">
       <img src="/assets/img/logo.svg" alt="FPanel" width="120" height="31"
-           class="h-7 w-auto dark:[filter:invert(1)_hue-rotate(180deg)]">
+           class="h-7 w-auto">
     </a>
     <button data-nav-close
             class="ml-auto grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden dark:hover:bg-slate-800"
