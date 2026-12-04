@@ -22,7 +22,7 @@ final class Catalog
         ]],
         ['key' => 'cat.domains',  'icon' => 'globe',       'tiles' => [
             ['tile' => 'tile.domains',    'icon' => 'globe',     'href' => '/domains', 'requires' => 'domain'],
-            ['tile' => 'tile.subdomains', 'icon' => 'git-branch','href' => '/domains', 'requires' => 'domain'],
+            ['tile' => 'tile.subdomains', 'icon' => 'git-branch','href' => '/subdomains', 'requires' => 'domain'],
             ['tile' => 'tile.redirects',  'icon' => 'shuffle',   'href' => '/domains', 'requires' => 'domain'],
             ['tile' => 'tile.dnsZone',    'icon' => 'list',      'href' => '/domains', 'requires' => 'domain'],
         ]],

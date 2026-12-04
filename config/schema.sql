@@ -377,3 +377,25 @@ CREATE TABLE IF NOT EXISTS runtime_apps (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_runtime_apps_user_name ON runtime_apps (user_id, name);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_runtime_apps_port ON runtime_apps (port);
+
+-- ============ DOMAIN EXTRAS (cPanel: Aliases, Redirects) ============
+-- A parked/alias domain: extra names served by the SAME vhost/docroot.
+CREATE TABLE IF NOT EXISTS domain_aliases (
+  id         INTEGER PRIMARY KEY,
+  domain_id  INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_domain_aliases_domain ON domain_aliases (domain_id);
+
+-- Path redirects rendered into the vhost. path '/old' is exact,
+-- '/old/*' matches the whole /old/ prefix.
+CREATE TABLE IF NOT EXISTS domain_redirects (
+  id         INTEGER PRIMARY KEY,
+  domain_id  INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+  path       TEXT NOT NULL,
+  target     TEXT NOT NULL,
+  code       INTEGER NOT NULL DEFAULT 301,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_domain_redirects_domain ON domain_redirects (domain_id);

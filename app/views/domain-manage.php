@@ -1,0 +1,150 @@
+<?php
+/**
+ * Per-domain extras: Aliases (parked domains) + Redirects.
+ *
+ * @var array $me, array $s, string $csrf
+ * @var array $d, array $aliases, array $redirects
+ * @var string|null $error, string|null $ok
+ */
+$e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$id = (int)$d['id'];
+?>
+<?php require __DIR__ . '/layout/head.php'; ?>
+<?php require __DIR__ . '/layout/topbar.php'; ?>
+<?php require __DIR__ . '/layout/nav.php'; ?>
+
+<main class="px-4 py-5 sm:px-6 lg:pl-[264px]">
+  <div class="mx-auto max-w-5xl space-y-4">
+
+    <div class="flex flex-wrap items-start gap-3">
+      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
+        <i data-lucide="globe" class="h-5 w-5"></i>
+      </span>
+      <div class="min-w-0 flex-1">
+        <nav class="text-xs text-slate-500">
+          <a href="/domains" class="hover:underline">Domains</a>
+          <span class="mx-1">/</span>
+          <span class="font-medium text-slate-700 dark:text-slate-300"><?= $e($d['name']) ?></span>
+        </nav>
+        <h1 class="mt-0.5 text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl"><?= $e($d['name']) ?></h1>
+        <p class="mt-0.5 text-sm text-slate-500">
+          <?= $e($d['type']) ?><?= $d['php_version'] !== null ? ' · PHP ' . $e($d['php_version']) : '' ?>
+          <?= (int)($d['is_subdomain'] ?? 0) === 1 ? ' · subdomain of ' . $e((string)$d['parent_domain']) : '' ?>
+          · <span class="font-mono"><?= $e($d['docroot']) ?></span>
+        </p>
+      </div>
+    </div>
+
+    <?php if (($error ?? '') !== ''): ?>
+      <div class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"><?= $e($error) ?></div>
+    <?php endif; ?>
+    <?php if (($ok ?? '') !== ''): ?>
+      <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"><?= $e($ok) ?></div>
+    <?php endif; ?>
+
+    <!-- Aliases (parked domains) -->
+    <section class="card overflow-hidden">
+      <div class="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+        <span class="grid h-7 w-7 place-items-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
+          <i data-lucide="link" class="h-4 w-4"></i></span>
+        <div>
+          <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Aliases (parked domains)</h2>
+          <p class="text-xs text-slate-500">Extra domain names served by this same site and docroot.</p>
+        </div>
+      </div>
+
+      <form method="post" action="/domains/alias" class="flex flex-wrap items-end gap-2 px-4 py-3">
+        <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+        <input type="hidden" name="domain_id" value="<?= $id ?>">
+        <label class="min-w-0 flex-1">
+          <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Alias domain</span>
+          <input name="name" required placeholder="alias-example.com" class="input font-mono" autocomplete="off">
+        </label>
+        <button class="btn-primary"><i data-lucide="plus" class="h-4 w-4"></i>Add Alias</button>
+      </form>
+
+      <table class="w-full text-sm">
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          <?php if ($aliases === []): ?>
+            <tr><td class="px-4 py-6 text-center text-slate-500">No alias yet.</td></tr>
+          <?php endif; ?>
+          <?php foreach ($aliases as $a): ?>
+            <tr>
+              <td class="px-4 py-2 font-mono text-slate-800 dark:text-slate-100"><?= $e($a['name']) ?></td>
+              <td class="px-4 py-2 text-right">
+                <form method="post" action="/domains/alias/delete" class="inline"
+                      data-confirm="Remove alias <?= $e($a['name']) ?>?">
+                  <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                  <input type="hidden" name="domain_id" value="<?= $id ?>">
+                  <input type="hidden" name="alias_id" value="<?= (int)$a['id'] ?>">
+                  <button class="btn-icon text-rose-600" title="Remove"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+                </form>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Redirects -->
+    <section class="card overflow-hidden">
+      <div class="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+        <span class="grid h-7 w-7 place-items-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
+          <i data-lucide="forward" class="h-4 w-4"></i></span>
+        <div>
+          <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Redirects</h2>
+          <p class="text-xs text-slate-500">Send a path (or a whole folder) somewhere else. Use <code>/old/*</code> for a prefix.</p>
+        </div>
+      </div>
+
+      <form method="post" action="/domains/redirect" class="grid gap-2 px-4 py-3 sm:grid-cols-[1fr_2fr_auto_auto] sm:items-end">
+        <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+        <input type="hidden" name="domain_id" value="<?= $id ?>">
+        <label>
+          <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Path</span>
+          <input name="path" required value="/" class="input font-mono">
+        </label>
+        <label>
+          <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Target</span>
+          <input name="target" required placeholder="https://example.com/new" class="input font-mono">
+        </label>
+        <label>
+          <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Code</span>
+          <select name="code" class="input">
+            <option value="301">301 permanent</option>
+            <option value="302">302 temporary</option>
+            <option value="307">307</option>
+            <option value="308">308</option>
+          </select>
+        </label>
+        <button class="btn-primary"><i data-lucide="plus" class="h-4 w-4"></i>Add</button>
+      </form>
+
+      <table class="w-full text-sm">
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          <?php if ($redirects === []): ?>
+            <tr><td class="px-4 py-6 text-center text-slate-500">No redirect yet.</td></tr>
+          <?php endif; ?>
+          <?php foreach ($redirects as $r): ?>
+            <tr>
+              <td class="px-4 py-2 font-mono text-slate-800 dark:text-slate-100"><?= $e($r['path']) ?></td>
+              <td class="px-2 py-2 text-slate-400"><i data-lucide="arrow-right" class="h-3.5 w-3.5"></i></td>
+              <td class="px-2 py-2 truncate font-mono text-slate-600 dark:text-slate-300"><?= $e($r['target']) ?></td>
+              <td class="px-2 py-2 text-xs text-slate-500"><?= (int)$r['code'] ?></td>
+              <td class="px-4 py-2 text-right">
+                <form method="post" action="/domains/redirect/delete" class="inline"
+                      data-confirm="Remove this redirect?">
+                  <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                  <input type="hidden" name="domain_id" value="<?= $id ?>">
+                  <input type="hidden" name="redirect_id" value="<?= (int)$r['id'] ?>">
+                  <button class="btn-icon text-rose-600" title="Remove"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+                </form>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </section>
+
+  </div>
+</main>

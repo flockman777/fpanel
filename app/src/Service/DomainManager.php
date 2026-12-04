@@ -29,7 +29,7 @@ final class DomainManager
     public const LEGACY_TYPES = ['node', 'python', 'binary'];
 
     /** @return array{ok:bool,error?:string,domain?:array} */
-    public static function create(int $userId, string $username, string $name, string $type, ?string $php, bool $issueTls = false): array
+    public static function create(int $userId, string $username, string $name, string $type, ?string $php, bool $issueTls = false, ?string $parentDomain = null, ?string $customDocroot = null): array
     {
         $name = strtolower(trim($name));
         $v = Validator::domain($name);
@@ -73,7 +73,7 @@ final class DomainManager
             return ['ok' => false, 'error' => $e->getMessage()];
         }
 
-        $docroot = Vhost::docroot($username, $name);
+        $docroot = $customDocroot ?? Vhost::docroot($username, $name);
         $parent  = dirname($docroot);
 
         // 1. docroot
@@ -146,8 +146,8 @@ final class DomainManager
                 'user_id'     => $userId,
                 'name'        => $name,
                 'type'        => $type,
-                'is_subdomain'=> 0,
-                'parent_domain'=> null,
+                'is_subdomain'=> $parentDomain !== null ? 1 : 0,
+                'parent_domain'=> $parentDomain,
                 'docroot'     => $docroot,
                 'php_version' => $php,
                 'status'      => 'active',
@@ -264,6 +264,14 @@ final class DomainManager
         // php-type domain may have a Node app on its subdomain, so there is
         // only one source of truth: the app that actually exists.
         $port = AppRuntime::portForDomain((int)$d['id']);
+        $aliases = array_map(
+            static fn (array $r): string => (string)$r['name'],
+            Connection::all('SELECT name FROM domain_aliases WHERE domain_id = :i ORDER BY name', ['i' => (int)$d['id']])
+        );
+        $redirects = Connection::all(
+            'SELECT path, target, code FROM domain_redirects WHERE domain_id = :i ORDER BY id',
+            ['i' => (int)$d['id']]
+        );
         Vhost::deploy(
             $name,
             $username,
@@ -271,8 +279,147 @@ final class DomainManager
             (string)$d['type'],
             $d['php_version'] === null ? null : (string)$d['php_version'],
             $phpIni,
-            $port
+            $port,
+            $aliases,
+            $redirects
         );
+    }
+
+    /**
+     * Create a subdomain such as blog.example.com.
+     *
+     * cPanel keeps the files inside the parent docroot (example.com/blog) so
+     * the subdomain shares the account's disk usage and is easy to find. The
+     * DB row is a normal domain row with is_subdomain=1 and parent_domain set.
+     */
+    public static function createSubdomain(int $userId, string $username, string $parentName, string $label, string $type, ?string $php = null, bool $issueTls = false): array
+    {
+        $parentName = strtolower(trim($parentName));
+        $label      = strtolower(trim($label));
+        if (!preg_match('/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/', $label)) {
+            return ['ok' => false, 'error' => 'Subdomain name may only contain letters, digits and dashes.'];
+        }
+        if ($label === 'www') {
+            return ['ok' => false, 'error' => 'The label "www" is already used by the parent domain.'];
+        }
+        $parent = Connection::one(
+            'SELECT * FROM domains WHERE name = :n AND user_id = :u',
+            ['n' => $parentName, 'u' => $userId]
+        );
+        if ($parent === null) {
+            return ['ok' => false, 'error' => 'Parent domain not found.'];
+        }
+        if ((int)($parent['is_subdomain'] ?? 0) === 1) {
+            return ['ok' => false, 'error' => 'A subdomain of a subdomain is not supported.'];
+        }
+        $docroot = rtrim((string)$parent['docroot'], '/') . '/' . $label;
+        return self::create($userId, $username, $label . '.' . $parentName, $type, $php, $issueTls, $parentName, $docroot);
+    }
+
+    /** Add a parked/alias domain: same docroot, extra name in server_name. */
+    public static function addAlias(int $userId, int $domainId, string $name): array
+    {
+        $name = strtolower(trim($name));
+        $v = Validator::domain($name);
+        if ($v !== null) {
+            return ['ok' => false, 'error' => $v];
+        }
+        $d = Connection::one('SELECT id, name FROM domains WHERE id = :i AND user_id = :u', ['i' => $domainId, 'u' => $userId]);
+        if ($d === null) {
+            return ['ok' => false, 'error' => 'Domain not found.'];
+        }
+        if (Connection::value('SELECT id FROM domains WHERE name = :n', ['n' => $name]) !== null
+            || Connection::value('SELECT id FROM domain_aliases WHERE name = :n', ['n' => $name]) !== null) {
+            return ['ok' => false, 'error' => "{$name} is already in use."];
+        }
+        try {
+            Connection::insert('domain_aliases', ['domain_id' => $domainId, 'name' => $name]);
+            self::redeploy($userId, $domainId);
+        } catch (\Throwable $e) {
+            Connection::run('DELETE FROM domain_aliases WHERE name = :n', ['n' => $name]);
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+        Audit::log('domain.alias.create', $userId, '', 'domain', $domainId, '', 'ok', ['name' => $name]);
+        return ['ok' => true, 'error' => null];
+    }
+
+    public static function removeAlias(int $userId, int $aliasId): array
+    {
+        $row = Connection::one(
+            'SELECT a.*, d.id AS did FROM domain_aliases a JOIN domains d ON d.id = a.domain_id
+              WHERE a.id = :i AND d.user_id = :u',
+            ['i' => $aliasId, 'u' => $userId]
+        );
+        if ($row === null) {
+            return ['ok' => false, 'error' => 'Alias not found.'];
+        }
+        Connection::run('DELETE FROM domain_aliases WHERE id = :i', ['i' => $aliasId]);
+        try {
+            self::redeploy($userId, (int)$row['did']);
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+        return ['ok' => true, 'error' => null];
+    }
+
+    /** Redirect one path (or a prefix ending in *) to a URL. */
+    public static function addRedirect(int $userId, int $domainId, string $path, string $target, int $code = 301): array
+    {
+        $path   = trim($path);
+        $target = trim($target);
+        if ($path === '' || $path[0] !== '/') {
+            return ['ok' => false, 'error' => 'The path must start with "/" (for example /old or /old/*).'];
+        }
+        if (!preg_match('#^https?://#i', $target) && ($target === '' || $target[0] !== '/')) {
+            return ['ok' => false, 'error' => 'The target must be a full URL (https://…) or a path starting with "/".'];
+        }
+        if (!in_array($code, [301, 302, 307, 308], true)) {
+            return ['ok' => false, 'error' => 'Unsupported redirect code.'];
+        }
+        $d = Connection::one('SELECT id FROM domains WHERE id = :i AND user_id = :u', ['i' => $domainId, 'u' => $userId]);
+        if ($d === null) {
+            return ['ok' => false, 'error' => 'Domain not found.'];
+        }
+        try {
+            Connection::insert('domain_redirects', [
+                'domain_id' => $domainId, 'path' => $path, 'target' => $target, 'code' => $code,
+            ]);
+            self::redeploy($userId, $domainId);
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+        Audit::log('domain.redirect.create', $userId, '', 'domain', $domainId, '', 'ok', ['path' => $path, 'to' => $target, 'code' => $code]);
+        return ['ok' => true, 'error' => null];
+    }
+
+    public static function removeRedirect(int $userId, int $redirectId): array
+    {
+        $row = Connection::one(
+            'SELECT r.id, r.domain_id FROM domain_redirects r JOIN domains d ON d.id = r.domain_id
+              WHERE r.id = :i AND d.user_id = :u',
+            ['i' => $redirectId, 'u' => $userId]
+        );
+        if ($row === null) {
+            return ['ok' => false, 'error' => 'Redirect not found.'];
+        }
+        Connection::run('DELETE FROM domain_redirects WHERE id = :i', ['i' => $redirectId]);
+        try {
+            self::redeploy($userId, (int)$row['domain_id']);
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+        return ['ok' => true, 'error' => null];
+    }
+
+    /** Rebuild one domain's vhost from its DB row (aliases + redirects included). */
+    private static function redeploy(int $userId, int $domainId): void
+    {
+        $row = Connection::one('SELECT * FROM domains WHERE id = :i AND user_id = :u', ['i' => $domainId, 'u' => $userId]);
+        if ($row === null) {
+            throw new \RuntimeException('Domain not found.');
+        }
+        $user = Connection::one('SELECT username FROM users WHERE id = :i', ['i' => $userId]);
+        self::rebuildFor((string)($user['username'] ?? ''), $row);
     }
 
     public static function delete(int $userId, string $username, int $domainId): array

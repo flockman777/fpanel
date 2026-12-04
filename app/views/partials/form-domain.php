@@ -131,6 +131,11 @@ $ok    = $ok    ?? null;
             <?php } ?>
           </td>
           <td class="px-4 py-2 text-right">
+            <a href="/domains/manage?id=<?= (int)$r['id'] ?>"
+               class="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+               title="Aliases & redirects" aria-label="Manage <?= htmlspecialchars($r['name']) ?>">
+              <i data-lucide="sliders-horizontal" class="h-4 w-4"></i>
+            </a>
             <form method="post" action="/domains/ssl" class="inline">
               <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf) ?>">
               <input type="hidden" name="id" value="<?= (int)$r['id'] ?>">

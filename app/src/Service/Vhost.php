@@ -119,10 +119,16 @@ final class Vhost
         return trim($s, '-.') ?: 'invalid';
     }
 
-    public static function render(string $domain, string $username, string $docroot, string $type, ?string $php, array $phpIni = [], ?int $appPort = null): string
+    public static function render(string $domain, string $username, string $docroot, string $type, ?string $php, array $phpIni = [], ?int $appPort = null, array $aliases = [], array $redirects = []): string
     {
         $slug  = self::slug($domain);
         $names = $domain . ' www.' . $domain;
+        foreach ($aliases as $alias) {
+            $alias = strtolower(trim((string)$alias));
+            if ($alias !== '') {
+                $names .= ' ' . $alias;
+            }
+        }
         $isPhp = $type === 'php';
         $access = self::LOG_DIR . '/' . $slug . '.access.log';
         $error  = self::LOG_DIR . '/' . $slug . '.error.log';
@@ -146,6 +152,31 @@ final class Vhost
         $common .= "    server_tokens off;\n\n";
         $common .= "    # hide dotfiles, except .well-known (used by ACME)\n";
         $common .= "    location ~ /\.(?!well-known) {\n        deny all;\n        access_log off;\n    }\n\n";
+
+        // Redirects come from the panel (table domain_redirects). A path ending
+        // in * matches the whole prefix, e.g. /old/* -> location /old/.
+        // Exact paths use "location = " so /old does not swallow /older.
+        foreach ($redirects as $rd) {
+            $path   = trim((string)($rd['path'] ?? '/'));
+            $target = trim((string)($rd['target'] ?? ''));
+            $code   = (int)($rd['code'] ?? 301);
+            if ($path === '' || $target === '' || !in_array($code, [301, 302, 307, 308], true)) {
+                continue;
+            }
+            if (str_ends_with($path, '*')) {
+                $prefix = '/' . trim(substr($path, 0, -1), '/');
+                $prefix = $prefix === '/' ? '/' : $prefix . '/';
+                $common .= "    location {$prefix} {\n        return {$code} {$target};\n    }\n";
+            } else {
+                if ($path[0] !== '/') {
+                    $path = '/' . $path;
+                }
+                $common .= "    location = {$path} {\n        return {$code} {$target};\n    }\n";
+            }
+        }
+        if ($redirects !== []) {
+            $common .= "\n";
+        }
 
         // Branch order matters: a runtime app attached to the domain
         // ALWAYS wins over PHP-FPM. The app is the front controller, so even a
@@ -314,7 +345,7 @@ final class Vhost
     }
 
     /** Write + enable + validate + reload. Throws with a message on failure. */
-    public static function deploy(string $domain, string $username, string $docroot, string $type, ?string $php, array $phpIni = [], ?int $appPort = null): void
+    public static function deploy(string $domain, string $username, string $docroot, string $type, ?string $php, array $phpIni = [], ?int $appPort = null, array $aliases = [], array $redirects = []): void
     {
         $conf = self::confPath($domain);
         $bak  = null;
@@ -328,7 +359,7 @@ final class Vhost
             $bak = $conf . '.bak';
             copy($conf, $bak);
         }
-        if (file_put_contents($conf, self::render($domain, $username, $docroot, $type, $php, $phpIni, $appPort)) === false) {
+        if (file_put_contents($conf, self::render($domain, $username, $docroot, $type, $php, $phpIni, $appPort, $aliases, $redirects)) === false) {
             throw new \RuntimeException("Failed to write the vhost: {$conf}");
         }
         [$rc, $out] = self::priv('/usr/sbin/nginx', '-t');

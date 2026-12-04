@@ -402,6 +402,113 @@ $router->post('/domains/delete', function (Request $req) use ($domainView, $auth
     );
 });
 
+// --- Domain extras: subdomains, aliases (parked domains), path redirects ---
+$domainManageView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth) {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    $id = (int)$req->query('id', 0);
+    $d  = Connection::one('SELECT * FROM domains WHERE id = :i AND user_id = :u', ['i' => $id, 'u' => (int)$me['id']]);
+    if ($d === null) {
+        return Response::redirect('/domains');
+    }
+    return $page('domain-manage', [
+        'active'    => '/domains',
+        'title'     => 'Manage ' . $d['name'],
+        'd'         => $d,
+        'aliases'   => Connection::all('SELECT * FROM domain_aliases WHERE domain_id = :i ORDER BY name', ['i' => $id]),
+        'redirects' => Connection::all('SELECT * FROM domain_redirects WHERE domain_id = :i ORDER BY id', ['i' => $id]),
+        'error'     => $err,
+        'ok'        => $ok,
+    ]);
+};
+$router->get('/domains/manage', fn (Request $req) => $domainManageView(
+    $req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null
+));
+
+// POST /domains/{alias,redirect} share the same auth + CSRF + redirect dance.
+$domainExtraPost = static function (string $route, callable $fn) use ($auth, $router): void {
+    $router->post($route, function (Request $req) use ($auth, $fn): Response {
+        $me = $auth->user();
+        if ($me === null) {
+            return Response::redirect('/login');
+        }
+        if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
+            return Response::text('419 invalid CSRF', 419);
+        }
+        $id = (int)$req->post_('domain_id', '0');
+        $r  = $fn($me, $req);
+        $q  = $r['ok'] ? 'ok=' . rawurlencode((string)($r['message'] ?? 'Saved.')) : 'err=' . rawurlencode((string)$r['error']);
+        return Response::redirect('/domains/manage?id=' . $id . '&' . $q);
+    });
+};
+
+$domainExtraPost('/domains/alias', fn (array $me, Request $req) => DomainManager::addAlias(
+    (int)$me['id'], (int)$req->post_('domain_id', '0'), (string)$req->post_('name', '')
+) + ['message' => 'Alias added. nginx now answers for that name too.']);
+
+$domainExtraPost('/domains/alias/delete', fn (array $me, Request $req) => DomainManager::removeAlias(
+    (int)$me['id'], (int)$req->post_('alias_id', '0')
+) + ['message' => 'Alias removed.']);
+
+$domainExtraPost('/domains/redirect', fn (array $me, Request $req) => DomainManager::addRedirect(
+    (int)$me['id'], (int)$req->post_('domain_id', '0'),
+    (string)$req->post_('path', ''), (string)$req->post_('target', ''), (int)$req->post_('code', '301')
+) + ['message' => 'Redirect added.']);
+
+$domainExtraPost('/domains/redirect/delete', fn (array $me, Request $req) => DomainManager::removeRedirect(
+    (int)$me['id'], (int)$req->post_('redirect_id', '0')
+) + ['message' => 'Redirect removed.']);
+
+// --- Subdomains ---
+$subdomainView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth) {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    return $page('subdomains', [
+        'active'       => '/subdomains',
+        'title'        => 'Subdomains',
+        'parents'      => Connection::all(
+            'SELECT id, name FROM domains WHERE user_id = :u AND is_subdomain = 0 ORDER BY name',
+            ['u' => (int)$me['id']]
+        ),
+        'subdomains'   => Connection::all(
+            'SELECT * FROM domains WHERE user_id = :u AND is_subdomain = 1 ORDER BY name',
+            ['u' => (int)$me['id']]
+        ),
+        'phpInstalled' => Panel::installedPhp(),
+        'phpDefault'   => (string)Config::get('php.default', '8.3'),
+        'error'        => $err,
+        'ok'           => $ok,
+    ]);
+};
+$router->get('/subdomains', fn (Request $req) => $subdomainView($req));
+
+$router->post('/subdomains', function (Request $req) use ($subdomainView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
+        return Response::text('419 invalid CSRF', 419);
+    }
+    $type = (string)$req->post_('type', 'php');
+    $php  = (string)$req->post_('php_version', '');
+    $r = DomainManager::createSubdomain(
+        (int)$me['id'], (string)$me['username'],
+        (string)$req->post_('parent', ''), (string)$req->post_('label', ''),
+        $type, $php === '' ? null : $php, $req->post_('issue_tls', '') === '1'
+    );
+    if (!$r['ok']) {
+        return $subdomainView($req, (string)$r['error']);
+    }
+    return $subdomainView($req, null, 'Subdomain ' . $r['domain']['name'] . ' created.');
+});
+
 // --- Databases: real CRUD through MariaDb (root helper) ---
 $dbView = function (Request $req, ?string $err = null, ?string $ok = null, ?array $newCred = null) use ($page, $auth) {
     $me = $auth->user();

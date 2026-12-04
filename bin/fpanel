@@ -197,6 +197,14 @@ switch ($cmd) {
         out("OK schema applied");
         break;
 
+    case 'db:migrate-domain-extras':
+        // Aliases (parked domains) + path redirects. schema.sql uses CREATE
+        // TABLE IF NOT EXISTS, which is enough here because both are new
+        // tables, but the command exists so an upgrade does not need db:reset.
+        Connection::pdo()->exec((string)file_get_contents(FPANEL_ROOT . '/config/schema.sql'));
+        out('OK domain_aliases + domain_redirects ready');
+        break;
+
     case 'db:reset':
         Connection::reset();
         Connection::pdo()->exec((string)file_get_contents(FPANEL_ROOT . '/config/schema.sql'));
