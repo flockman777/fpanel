@@ -72,39 +72,20 @@ $tiles = [
       <div class="border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
         <h2 class="text-[13.5px] font-bold text-slate-800 dark:text-slate-100">Create A New Domain</h2>
       </div>
-      <form method="post" action="/domains" class="grid gap-2.5 px-4 py-3.5 sm:grid-cols-[minmax(0,2fr)_9rem_9rem_auto] sm:items-end">
+      <form method="post" action="/domains" class="flex flex-wrap items-end gap-2 px-4 py-3.5">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-        <label>
+        <input type="hidden" name="type" value="php">
+        <label class="min-w-0 flex-1">
           <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Domain</span>
           <input type="text" name="name" required placeholder="example.com" autocomplete="off"
                  pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+"
                  class="input font-mono">
         </label>
-        <label>
-          <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Type</span>
-          <select name="type" class="input" data-type-select>
-            <?php foreach (\Fpanel\Service\DomainManager::TYPES as $t): ?>
-              <option value="<?= $e($t) ?>"><?= $t === 'php' ? 'PHP' : 'Static' ?></option>
-            <?php endforeach; ?>
-          </select>
-        </label>
-        <label data-php-row>
-          <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">PHP</span>
-          <select name="php_version" class="input">
-            <?php foreach ($phpInstalled as $v): ?>
-              <option value="<?= $e($v) ?>" <?= $v === $phpDefault ? 'selected' : '' ?>><?= $e($v) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </label>
         <button class="btn-primary h-9"><i data-lucide="plus" class="h-4 w-4"></i>Submit</button>
-
-        <p class="text-[11.5px] leading-relaxed text-slate-500 sm:col-span-4">
-          Docroot: <span class="font-mono">/var/www/<?= $e($me['username']) ?>/&lt;domain&gt;/public</span> ·
-          A record must point to <span class="font-mono"><?= $e(\Fpanel\Service\Stats::publicIp()) ?></span> ·
-          <label class="inline-flex items-center gap-1.5 align-middle">
-            <input type="checkbox" name="issue_tls" value="1" checked class="h-3.5 w-3.5 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
-            issue SSL automatically
-          </label>
+        <p class="w-full text-[11.5px] leading-relaxed text-slate-500">
+          PHP version default <span class="font-mono"><?= $e($phpDefault) ?></span> — change per domain in
+          <a href="/multiphp" class="font-medium text-brand-600 hover:underline">MultiPHP Manager</a>.
+          Docroot <span class="font-mono">/var/www/<?= $e($me['username']) ?>/&lt;domain&gt;/public</span>.
         </p>
       </form>
     </section>
@@ -121,13 +102,12 @@ $tiles = [
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b border-slate-100 text-left dark:border-slate-800">
-              <th class="w-10 px-3 py-2"></th>
-              <th class="px-3 py-2">Domain</th>
-              <th class="hidden px-3 py-2 md:table-cell">Document Root</th>
-              <th class="px-3 py-2">PHP</th>
-              <th class="hidden px-3 py-2 sm:table-cell">Aliases</th>
-              <th class="hidden px-3 py-2 sm:table-cell">Redirects</th>
-              <th class="px-3 py-2">SSL</th>
+              <th class="w-9 px-2 py-2"><input type="checkbox" class="h-3.5 w-3.5 rounded border-slate-300" aria-label="Select all"></th>
+              <th class="px-3 py-2">Domains</th>
+              <th class="px-3 py-2">Document Root</th>
+              <th class="hidden px-3 py-2 sm:table-cell">Force HTTPS Redirect</th>
+              <th class="hidden px-3 py-2 md:table-cell">Aliases</th>
+              <th class="hidden px-3 py-2 md:table-cell">Redirects</th>
               <th class="px-3 py-2 text-right">Actions</th>
             </tr>
           </thead>
@@ -139,63 +119,41 @@ $tiles = [
             <?php endif; ?>
 
             <?php foreach ($rows as $r):
-              $id       = (int)$r['id'];
-              $isSub    = (int)($r['is_subdomain'] ?? 0) === 1;
-              $sslLive  = (bool)($r['ssl_live'] ?? false);
-              $sslDays  = $r['ssl_days'] ?? null;
-              $sslErr   = (string)($r['ssl_error'] ?? '');
+              $id      = (int)$r['id'];
+              $isSub   = (int)($r['is_subdomain'] ?? 0) === 1;
+              $sslLive = (bool)($r['ssl_live'] ?? false);
             ?>
             <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-              <td class="px-3 py-2.5 text-slate-300"><i data-lucide="<?= $isSub ? 'network' : 'globe' ?>" class="h-4 w-4"></i></td>
+              <td class="px-2 py-2.5"><input type="checkbox" name="domain[]" value="<?= $id ?>" class="h-3.5 w-3.5 rounded border-slate-300"></td>
               <td class="px-3 py-2.5">
                 <div class="flex flex-wrap items-center gap-1.5">
+                  <i data-lucide="<?= $isSub ? 'network' : 'globe' ?>" class="h-4 w-4 shrink-0 text-slate-400"></i>
                   <a href="/domains/manage?id=<?= $id ?>" class="font-mono text-[13px] font-semibold text-slate-800 hover:text-brand-600 hover:underline dark:text-slate-100"><?= $e($r['name']) ?></a>
                   <?php if ($isSub): ?>
                     <span class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-500 dark:bg-slate-800">subdomain</span>
                   <?php endif; ?>
                 </div>
                 <?php if ($isSub && ($r['parent_domain'] ?? '') !== ''): ?>
-                  <span class="block text-[11px] text-slate-400">of <?= $e($r['parent_domain']) ?></span>
+                  <span class="block pl-6 text-[11px] text-slate-400">of <?= $e($r['parent_domain']) ?></span>
                 <?php endif; ?>
               </td>
-              <td class="hidden px-3 py-2.5 font-mono text-[11.5px] text-slate-500 md:table-cell"><?= $e($r['docroot']) ?></td>
-              <td class="px-3 py-2.5 text-slate-700 dark:text-slate-300"><?= $e($r['rt'] !== '' ? $r['rt'] : $r['type']) ?></td>
-              <td class="hidden px-3 py-2.5 tabular-nums text-slate-500 sm:table-cell"><?= (int)($r['alias_count'] ?? 0) ?></td>
-              <td class="hidden px-3 py-2.5 tabular-nums text-slate-500 sm:table-cell"><?= (int)($r['redirect_count'] ?? 0) ?></td>
-              <td class="px-3 py-2.5">
+              <td class="px-3 py-2.5 font-mono text-[11.5px] text-slate-500"><?= $e($r['docroot']) ?></td>
+              <td class="hidden px-3 py-2.5 sm:table-cell">
                 <?php if ($sslLive): ?>
                   <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-                    <i data-lucide="lock" class="h-3 w-3"></i>HTTPS<?= $sslDays !== null ? ' · ' . (int)$sslDays . 'd' : '' ?>
+                    <i data-lucide="lock" class="h-3 w-3"></i>On
                   </span>
-                <?php elseif ($sslErr !== ''): ?>
-                  <span class="inline-block max-w-[12rem] truncate rounded-full bg-rose-50 px-2 py-0.5 text-[11px] text-rose-700 dark:bg-rose-500/10 dark:text-rose-300" title="<?= $e($sslErr) ?>">failed</span>
                 <?php else: ?>
-                  <span class="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">HTTP</span>
+                  <span class="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">Off</span>
                 <?php endif; ?>
               </td>
-              <td class="px-3 py-2.5">
-                <div class="flex items-center justify-end gap-0.5">
-                  <a href="/domains/manage?id=<?= $id ?>" class="btn-icon" title="Manage aliases & redirects"><i data-lucide="sliders-horizontal" class="h-4 w-4"></i></a>
-
-                  <form method="post" action="/domains/ssl" class="inline">
-                    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                    <input type="hidden" name="id" value="<?= $id ?>">
-                    <?php if ($sslLive): ?>
-                      <input type="hidden" name="action" value="revoke">
-                      <button class="btn-icon" title="Revoke certificate"><i data-lucide="shield-off" class="h-4 w-4"></i></button>
-                    <?php else: ?>
-                      <input type="hidden" name="action" value="issue">
-                      <button class="btn-icon text-emerald-600" title="Issue certificate"><i data-lucide="shield-check" class="h-4 w-4"></i></button>
-                    <?php endif; ?>
-                  </form>
-
-                  <form method="post" action="/domains/delete" class="inline"
-                        data-confirm="Delete domain <?= $e($r['name']) ?>? The vhost and docroot files are deleted too.">
-                    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                    <input type="hidden" name="id" value="<?= $id ?>">
-                    <button class="btn-icon text-rose-600" title="Delete"><i data-lucide="trash" class="h-4 w-4"></i></button>
-                  </form>
-                </div>
+              <td class="hidden px-3 py-2.5 tabular-nums text-slate-500 md:table-cell"><?= (int)($r['alias_count'] ?? 0) ?></td>
+              <td class="hidden px-3 py-2.5 tabular-nums text-slate-500 md:table-cell"><?= (int)($r['redirect_count'] ?? 0) ?></td>
+              <td class="px-3 py-2.5 text-right">
+                <a href="/domains/manage?id=<?= $id ?>"
+                   class="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[12px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">
+                  Manage
+                </a>
               </td>
             </tr>
             <?php endforeach; ?>

@@ -42,6 +42,39 @@ $id = (int)$d['id'];
       <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"><?= $e($ok) ?></div>
     <?php endif; ?>
 
+    <?php
+    $sslLive = \Fpanel\Service\LetsEncrypt::hasCert((string)$d['name']);
+    $sslDays = \Fpanel\Service\LetsEncrypt::daysLeft((string)$d['name']);
+    ?>
+    <!-- SSL -->
+    <section class="card overflow-hidden">
+      <div class="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+        <span class="grid h-7 w-7 place-items-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
+          <i data-lucide="shield-check" class="h-4 w-4"></i></span>
+        <div class="min-w-0 flex-1">
+          <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">SSL / HTTPS</h2>
+          <p class="text-xs text-slate-500">
+            <?php if ($sslLive): ?>
+              Certificate active<?= $sslDays !== null ? ' · expires in ' . (int)$sslDays . ' days' : '' ?>. HTTP is redirected to HTTPS.
+            <?php else: ?>
+              No certificate yet. Issue one once the DNS A record points to this server.
+            <?php endif; ?>
+          </p>
+        </div>
+        <form method="post" action="/domains/ssl">
+          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+          <input type="hidden" name="id" value="<?= $id ?>">
+          <?php if ($sslLive): ?>
+            <input type="hidden" name="action" value="revoke">
+            <button class="btn-icon text-rose-600" title="Revoke certificate"><i data-lucide="shield-off" class="h-4 w-4"></i></button>
+          <?php else: ?>
+            <input type="hidden" name="action" value="issue">
+            <button class="btn-primary h-8 px-3 text-xs"><i data-lucide="lock" class="h-3.5 w-3.5"></i>Issue SSL</button>
+          <?php endif; ?>
+        </form>
+      </div>
+    </section>
+
     <!-- Aliases (parked domains) -->
     <section class="card overflow-hidden">
       <div class="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
@@ -144,6 +177,24 @@ $id = (int)$d['id'];
           <?php endforeach; ?>
         </tbody>
       </table>
+    </section>
+
+    <!-- Danger zone -->
+    <section class="card border-rose-200 dark:border-rose-500/30">
+      <div class="flex flex-wrap items-center gap-3 px-4 py-3">
+        <div class="min-w-0 flex-1">
+          <h2 class="text-sm font-semibold text-rose-700 dark:text-rose-300">Remove Domain</h2>
+          <p class="text-xs text-slate-500">Deletes the nginx vhost and the docroot files. This cannot be undone.</p>
+        </div>
+        <form method="post" action="/domains/delete"
+              data-confirm="Delete domain <?= $e($d['name']) ?>? The vhost and docroot files are deleted too.">
+          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+          <input type="hidden" name="id" value="<?= $id ?>">
+          <button class="inline-flex items-center gap-1.5 rounded border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:bg-slate-800">
+            <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>Delete Domain
+          </button>
+        </form>
+      </div>
     </section>
 
   </div>

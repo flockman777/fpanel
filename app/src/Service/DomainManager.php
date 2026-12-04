@@ -4,6 +4,7 @@ namespace Fpanel\Service;
 
 use Fpanel\Database\Connection;
 use Fpanel\Support\Audit;
+use Fpanel\Support\Config;
 
 /**
  * Domain management: quota validation -> docroot -> nginx vhost -> reload.
