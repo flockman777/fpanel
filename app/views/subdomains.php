@@ -21,7 +21,10 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
         <i data-lucide="network" class="h-5 w-5"></i>
       </span>
       <div class="min-w-0">
-        <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">Subdomains</h1>
+        <nav class="text-xs text-slate-500">
+          <a href="/domains" class="hover:underline">Domains</a><span class="mx-1">/</span><span class="font-medium text-slate-700 dark:text-slate-300">Subdomains</span>
+        </nav>
+        <h1 class="mt-0.5 text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">Subdomains</h1>
         <p class="mt-0.5 text-sm text-slate-500">
           The files live inside the parent domain, e.g. <span class="font-mono">/var/www/<?= $e($me['username']) ?>/example.com/blog</span>.
         </p>

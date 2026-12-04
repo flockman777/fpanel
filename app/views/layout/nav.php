@@ -8,7 +8,6 @@ $groups = [
     ['label' => 'Hosting', 'items' => [
         ['/dashboard', 'Beranda',   'layout-dashboard'],
         ['/domains',   'Domains',   'globe'],
-        ['/subdomains','Subdomains','network'],
         ['/databases', 'Databases', 'database'],
         ['/cron',            'Cron Jobs', 'timer'],
         ['/multiphp',       'MultiPHP Manager', 'layers'],

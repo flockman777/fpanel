@@ -41,20 +41,35 @@ $tiles = [
       </div>
     </div>
 
-    <!-- feature tiles -->
-    <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      <?php foreach ($tiles as [$href, $label, $icon, $n]): ?>
-        <a href="<?= $e($href) ?>" class="card flex items-center gap-2.5 px-3 py-3 hover:border-brand-300 hover:bg-brand-50/40 dark:hover:bg-slate-800">
-          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-            <i data-lucide="<?= $e($icon) ?>" class="h-4 w-4"></i>
-          </span>
-          <span class="min-w-0">
-            <span class="block truncate text-[13px] font-semibold text-slate-800 dark:text-slate-100"><?= $e($label) ?></span>
-            <span class="block text-[11.5px] text-slate-500"><?= (int)$n ?> item</span>
-          </span>
-        </a>
-      <?php endforeach; ?>
-    </div>
+    <!-- Domains group tiles (cPanel keeps Subdomains/Aliases/Redirects under Domains) -->
+    <?php
+    $firstId = (int)($rows[0]['id'] ?? 0);
+    $group = [
+        ['/domains',            'Domains',   'globe',        $cnt,            true],
+        ['/subdomains',         'Subdomains','network',      (int)($subCount ?? 0), true],
+        ['/domains/manage?id=' . $firstId, 'Aliases', 'link', $aliasTotal,     $firstId > 0],
+        ['/domains/manage?id=' . $firstId, 'Redirects','shuffle', $redirectTotal, $firstId > 0],
+    ];
+    ?>
+    <section class="card">
+      <div class="border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
+        <h2 class="text-[13.5px] font-bold text-slate-800 dark:text-slate-100">Domains</h2>
+      </div>
+      <div class="grid grid-cols-2 gap-2 p-3 sm:grid-cols-4">
+        <?php foreach ($group as [$href, $label, $icon, $n, $on]): ?>
+          <a href="<?= $on ? $e($href) : '#' ?>"
+             class="group flex flex-col items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-3 text-center transition
+                    <?= $on ? 'hover:border-brand-300 hover:bg-brand-50/50 dark:hover:bg-slate-800' : 'cursor-not-allowed opacity-50' ?>">
+            <span class="grid h-10 w-10 place-items-center rounded-md bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300
+                         <?= $on ? 'group-hover:text-brand-600' : '' ?>">
+              <i data-lucide="<?= $e($icon) ?>" class="h-5 w-5"></i>
+            </span>
+            <span class="text-[12px] font-semibold text-slate-800 dark:text-slate-100"><?= $e($label) ?></span>
+            <span class="text-[11px] text-slate-500"><?= (int)$n ?> item</span>
+          </a>
+        <?php endforeach; ?>
+      </div>
+    </section>
 
     <?php if (($error ?? '') !== ''): ?>
       <div class="rounded border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
