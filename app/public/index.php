@@ -284,11 +284,16 @@ $router->get('/dashboard', fn (Request $r) => $page('dashboard', [
 $domainView = static function (Request $req, ?string $error = null, ?string $ok = null) use ($page, $auth): Response {
     $me   = $auth->user() ?? [];
     $rows = Connection::all(
-        'SELECT id, name, type, docroot, status, COALESCE(php_version, node_version, "") AS rt,
-                COALESCE(ssl_status, "none") AS ssl_status,
-                COALESCE(ssl_issued_at, "") AS ssl_issued_at,
-                COALESCE(ssl_error, "") AS ssl_error
-           FROM domains WHERE user_id = :u ORDER BY is_subdomain, name',
+        'SELECT d.id, d.name, d.type, d.docroot, d.status,
+                COALESCE(d.php_version, d.node_version, "") AS rt,
+                COALESCE(d.ssl_status, "none") AS ssl_status,
+                COALESCE(d.ssl_issued_at, "") AS ssl_issued_at,
+                COALESCE(d.ssl_error, "") AS ssl_error,
+                COALESCE(d.is_subdomain, 0) AS is_subdomain,
+                COALESCE(d.parent_domain, "") AS parent_domain,
+                (SELECT COUNT(*) FROM domain_aliases  a WHERE a.domain_id = d.id) AS alias_count,
+                (SELECT COUNT(*) FROM domain_redirects r WHERE r.domain_id = d.id) AS redirect_count
+           FROM domains d WHERE d.user_id = :u ORDER BY d.is_subdomain, d.name',
         ['u' => (int)($me['id'] ?? 0)]
     );
     $qErr = trim((string)$req->query('err', ''));
@@ -302,10 +307,11 @@ $domainView = static function (Request $req, ?string $error = null, ?string $ok 
         $r['ssl_live'] = LetsEncrypt::hasCert((string)$r['name']);
     }
     unset($r);
-    return $page('section', [
+    return $page('domains', [
         'active' => '/domains', 'title' => 'Domains', 'lead' => 'Manage your hosting domains and subdomains.',
-        'icon' => 'globe', 'panel' => 'form-domain', 'noTable' => true,
-        'rows' => $rows, 'empty' => 'No domains yet.',
+        'icon' => 'globe',
+        'rows' => $rows,
+        'subCount' => count(array_filter($rows, static fn (array $r): bool => (int)($r['is_subdomain'] ?? 0) === 1)),
         'phpInstalled' => Panel::installedPhp(),
         'phpDefaults'  => \Fpanel\Service\PhpSettings::defaults(),
         'phpDefault'   => (string)Config::get('php.default', '8.3'),
