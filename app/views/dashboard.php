@@ -46,7 +46,7 @@ $tiles = static function (string $k): string {
         <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100"><?= htmlspecialchars($tiles($cat['key'])) ?></h2>
         <span class="ml-auto text-xs text-slate-400"><?= count($cat['tiles']) ?></span>
       </div>
-      <div class="grid grid-cols-2 gap-1 p-2 sm:grid-cols-3 lg:grid-cols-4">
+      <div class="fp-tools grid grid-cols-2 gap-1 p-2 sm:grid-cols-3 lg:grid-cols-4">
         <?php foreach ($cat['tiles'] as $t):
           $badge = $s['badges'][$t['href']] ?? null;
           $soon  = !empty($t['soon']); ?>
