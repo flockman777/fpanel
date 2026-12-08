@@ -12,6 +12,10 @@ $__v = trim((string)@file_get_contents(FPANEL_ROOT . '/app/public/assets/VERSION
 <link rel="apple-touch-icon" href="/assets/img/favicon-192.png?v=<?= $__v ?>" sizes="192x192">
 <link rel="shortcut icon" href="/assets/img/favicon.ico?v=<?= $__v ?>">
 <link rel="stylesheet" href="/assets/css/app.css?v=<?= $__v ?>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/css/cpanel.css?v=<?= $__v ?>">
 <script>
 (function(){var m=localStorage.getItem('fpanel.theme')||'light';
 if(m==='dark'){document.documentElement.classList.add('dark');}

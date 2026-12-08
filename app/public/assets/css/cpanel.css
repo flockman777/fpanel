@@ -200,3 +200,13 @@ main .card .grid a[href]:hover > span:first-child { border-color: var(--jp-teal)
 .dark body { background: #0f172a; }
 .dark .fp-nav, .dark .fp-topbar { background: #131d27 !important; }
 .dark .card { border-color: #26343f; }
+
+/* ------------------------------------------------------------ sign-in page */
+body.bg-navy { background: var(--jp-header) !important; }
+body.bg-navy .logo-on-navy {
+  filter: none !important;
+  background: #fff;
+  border-radius: 6px;
+  padding: 10px 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+}

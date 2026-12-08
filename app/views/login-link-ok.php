@@ -19,7 +19,11 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
   <meta name="robots" content="noindex, nofollow">
   <title>Signed In &middot; FPanel</title>
   <link rel="icon" href="/assets/img/favicon.svg">
-  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/css/app.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/css/cpanel.css?v=<?= $__v ?>">
   <script>
     // Replace the URL right away so the token disappears from the address bar and
     // the history before this page finishes loading.
