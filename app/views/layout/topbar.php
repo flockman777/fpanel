@@ -26,9 +26,8 @@ $hostname  = $hostname ?? ($s['server']['hostname'] ?? 'fpanel');
     </form>
 
     <div class="flex shrink-0 items-center gap-1.5">
-      <a href="/files" title="Server <?= htmlspecialchars($hostname) ?>"
-         class="hidden items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:flex">
-        <i data-lucide="server" class="h-4 w-4"></i><?= htmlspecialchars($hostname) ?>
+      <a href="/security" title="Notifications" aria-label="Notifications" class="btn-icon relative">
+        <i data-lucide="bell" class="h-5 w-5"></i>
       </a>
 
       <button data-theme-toggle class="btn-icon" title="Theme" aria-label="Toggle theme">
