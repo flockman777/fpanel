@@ -30,13 +30,14 @@ $userFull = $maxUs > 0 && (int)($q['used_users'] ?? 0) >= $maxUs;
 // Flatten the table for the "Current Users" list.
 $allUsers = [];
 $allDbs   = $dbs;
+$username = (string)($me['username'] ?? '');
 foreach ($dbs as $d) {
     foreach ((array)($d['users'] ?? []) as $u) {
         $key = (int)$u['id'];
         if (!isset($allUsers[$key])) {
             $allUsers[$key] = $u + ['databases' => []];
         }
-        $allUsers[$key]['databases'][] = (string)$d['name'];
+        $allUsers[$key]['databases'][] = MariaDb::physDb($username, (string)$d['name']);
     }
 }
 ?>
@@ -145,7 +146,7 @@ foreach ($dbs as $d) {
           <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Database</span>
           <select name="db" class="input font-mono">
             <?php foreach ($dbs as $d): ?>
-              <option value="<?= (int)$d['id'] ?>"><?= $e($d['name']) ?></option>
+              <option value="<?= (int)$d['id'] ?>"><?= $e(MariaDb::physDb($username, (string)$d['name'])) ?></option>
             <?php endforeach; ?>
           </select>
         </label>
@@ -187,11 +188,16 @@ foreach ($dbs as $d) {
               $dbId = (int)$d['id'];
               $users = (array)($d['users'] ?? []);
             ?>
-            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-              <td class="px-4 py-2.5 font-mono font-semibold text-slate-800 dark:text-slate-100"><?= $e($d['name']) ?></td>
-              <td class="px-4 py-2.5 tabular-nums text-slate-600 dark:text-slate-300"><?= $e((int)$d['used_mb']) ?> MB</td>
+            <tr class="odd:bg-white even:bg-slate-50/60 hover:bg-brand-50/40 dark:odd:bg-transparent dark:even:bg-slate-800/30">
+              <td class="px-4 py-2.5">
+                <div class="flex items-center gap-1.5">
+                  <i data-lucide="database" class="h-4 w-4 shrink-0 text-slate-400"></i>
+                  <span class="font-mono font-semibold text-slate-800 dark:text-slate-100"><?= $e(MariaDb::physDb($username, (string)$d['name'])) ?></span>
+                </div>
+              </td>
+              <td class="px-4 py-2.5 tabular-nums text-slate-600 dark:text-slate-300"><?= number_format((int)$d['used_mb'], 2) ?> MB</td>
               <td class="px-4 py-2.5 font-mono text-[12px] text-slate-600 dark:text-slate-300">
-                <?= $users === [] ? '<span class="text-slate-400">—</span>' : implode(', ', array_map(static fn (array $u): string => $e($u['name']), $users)) ?>
+                <?= $users === [] ? '<span class="text-slate-400">—</span>' : implode('<br>', array_map(static fn (array $u): string => htmlspecialchars(MariaDb::physUser($username, (string)$u['name'])), $users)) ?>
               </td>
               <td class="px-4 py-2.5">
                 <div class="flex items-center justify-end gap-0.5">
@@ -204,7 +210,7 @@ foreach ($dbs as $d) {
                     </form>
                   <?php endforeach; endif; ?>
                   <form method="post" action="/databases/delete" class="inline"
-                        data-confirm="Delete database <?= $e($d['name']) ?>? All its contents are lost.">
+                        data-confirm="Delete database <?= $e(MariaDb::physDb($username, (string)$d['name'])) ?>? All its contents are lost.">
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                     <input type="hidden" name="db" value="<?= $e($dbId) ?>">
                     <button class="btn-icon text-rose-600" title="Delete database"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
@@ -239,9 +245,9 @@ foreach ($dbs as $d) {
             <?php endif; ?>
             <?php foreach ($dbs as $d): foreach ((array)($d['users'] ?? []) as $u):
               $duId = (int)$u['id']; $dbId = (int)$d['id']; ?>
-              <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                <td class="px-4 py-2.5 font-mono font-semibold text-slate-800 dark:text-slate-100"><?= $e($u['name']) ?></td>
-                <td class="px-4 py-2.5 font-mono text-[12px] text-slate-600 dark:text-slate-300"><?= $e($d['name']) ?></td>
+              <tr class="odd:bg-white even:bg-slate-50/60 hover:bg-brand-50/40 dark:odd:bg-transparent dark:even:bg-slate-800/30">
+                <td class="px-4 py-2.5 font-mono font-semibold text-slate-800 dark:text-slate-100"><?= $e(MariaDb::physUser($username, (string)$u['name'])) ?></td>
+                <td class="px-4 py-2.5 font-mono text-[12px] text-slate-600 dark:text-slate-300"><?= $e(MariaDb::physDb($username, (string)$d['name'])) ?></td>
                 <td class="px-4 py-2.5">
                   <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300"><?= $e($privLabel((string)$u['privileges'])) ?></span>
                 </td>
