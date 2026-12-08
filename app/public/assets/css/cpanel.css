@@ -1,34 +1,28 @@
 /* ==========================================================================
-   FPanel — Jupiter shell
-   --------------------------------------------------------------------------
-   Free assets only: Lucide icons (ISC) and Open Sans (SIL OFL).
-   The layout mirrors cPanel's Jupiter chrome: dark utility bar, dark tool
-   rail with grouped items, light canvas, compact 3px controls, tile grid.
-   Accent stays FPanel teal, so the branding is still yours.
+   FPanel — clean shell rewrite (matches the reference layout)
+   Free assets only: Open Sans (SIL OFL) + Lucide icons (ISC).
+   Layout: white header, dark-blue sidebar with icon + label, light canvas,
+   tool groups as bordered grids, General Information / Statistics on the right.
    ========================================================================== */
 
 :root {
-  --jp-header:    #24313f;
-  --jp-rail:      #1d2733;
-  --jp-rail-2:    #16202a;
-  --jp-rail-line: #2c3a48;
-  --jp-canvas:    #eef2f6;
-  --jp-card:      #ffffff;
-  --jp-border:    #d9e1e8;
-  --jp-text:      #33414e;
-  --jp-muted:     #6b7d8d;
-  --jp-link:      #0b6fb8;
-  --jp-teal:      #0d9488;
-  --jp-teal-2:    #0f766e;
-  --jp-teal-lit:  #2dd4bf;
-  --jp-amber:     #fcd34d;
+  --fp-blue:      #1f3a52;   /* sidebar */
+  --fp-blue-2:    #172c40;   /* sidebar hover/active */
+  --fp-teal:      #0d9488;   /* brand accent */
+  --fp-canvas:    #eef2f6;
+  --fp-border:    #d9e1e8;
+  --fp-text:      #33414e;
+  --fp-muted:     #6b7d8d;
+  --fp-link:      #0b6fb8;
+  --fp-header:    #ffffff;
 }
 
 html { -webkit-font-smoothing: antialiased; }
 
 body {
-  background: var(--jp-canvas);
-  color: var(--jp-text);
+  margin: 0;
+  background: var(--fp-canvas);
+  color: var(--fp-text);
   font-family: "Open Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
   font-size: 13px;
   line-height: 1.5;
@@ -36,279 +30,235 @@ body {
 
 /* ---------------------------------------------------------------- header */
 .fp-topbar {
-  background: var(--jp-header) !important;
-  border-bottom: 1px solid #1a2530 !important;
+  background: var(--fp-header) !important;
+  border-bottom: 1px solid var(--fp-border) !important;
+  box-shadow: 0 1px 2px rgba(20, 35, 50, .05);
   backdrop-filter: none;
-  box-shadow: 0 1px 0 rgba(0, 0, 0, .06);
 }
 .fp-topbar .input {
-  background: rgba(255, 255, 255, .08);
-  border-color: rgba(255, 255, 255, .16);
+  background: #f5f8fa;
+  border: 1px solid var(--fp-border);
   border-radius: 3px;
-  color: #eef4f8;
-  height: 32px;
-  font-size: 12.5px;
+  height: 34px;
+  font-size: 12.8px;
+  color: var(--fp-text);
 }
-.fp-topbar .input::placeholder { color: #9db0c1; }
 .fp-topbar .input:focus {
-  border-color: var(--jp-teal-lit);
-  box-shadow: 0 0 0 2px rgba(45, 212, 191, .18);
-  background: rgba(255, 255, 255, .12);
+  border-color: var(--fp-teal);
+  box-shadow: 0 0 0 2px rgba(13, 148, 136, .14);
+  background: #fff;
 }
-.fp-topbar kbd { border-color: rgba(255,255,255,.22); color: #a5b7c6; }
+.fp-topbar .btn-icon,
 .fp-topbar > div a,
-.fp-topbar > div button,
-.fp-topbar .btn-icon { color: #d5e1ea; }
+.fp-topbar > div button { color: #47596a; }
+.fp-topbar .btn-icon:hover,
 .fp-topbar > div a:hover,
-.fp-topbar > div button:hover,
-.fp-topbar .btn-icon:hover {
-  background: rgba(255, 255, 255, .1) !important;
-  color: #fff !important;
-}
+.fp-topbar > div button:hover { background: #eef3f7 !important; color: var(--fp-blue); }
 
-/* light dropdowns opened from the dark bar */
-.fp-topbar [data-search-menu],
-.fp-topbar [data-search-menu] * { color: var(--jp-text); }
-.fp-topbar [data-search-menu] {
-  background: #fff !important;
-  border-color: var(--jp-border) !important;
-  border-radius: 3px;
-  box-shadow: 0 10px 26px -8px rgba(16, 30, 44, .35) !important;
-}
-.fp-topbar [data-search-menu] li:hover,
-.fp-topbar [data-search-menu] a:hover { background: #f1f6f9; }
-
-/* ------------------------------------------------------------ tool rail */
+/* --------------------------------------------------------------- sidebar */
 .fp-nav {
-  background: var(--jp-rail) !important;
-  border-right: 1px solid var(--jp-rail-2) !important;
-  width: 248px;
-  padding: 0 0 10px;
+  background: var(--fp-blue) !important;
+  border-right: 1px solid var(--fp-blue-2) !important;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
 }
-.fp-nav > div { border-color: var(--jp-rail-line) !important; }
-
+.fp-nav-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+}
 .fp-logo {
   display: inline-flex;
   align-items: center;
   background: #fff;
   border-radius: 4px;
-  padding: 5px 10px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .28);
+  padding: 4px 9px;
 }
 .fp-logo img { display: block; filter: none !important; }
-
-.fp-nav p {
-  color: #8ea4b6 !important;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .1em;
-  padding-top: 14px;
+.fp-nav-close {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 30px; height: 30px;
+  border: 0; border-radius: 3px;
+  background: transparent;
+  color: #cfe0ef;
 }
-.fp-nav a {
+.fp-nav-close:hover { background: rgba(255, 255, 255, .1); }
+@media (min-width: 1024px) { .fp-nav-close { display: none; } }
+
+.fp-nav-menu { padding: 8px 8px 0; }
+.fp-nav-menu ul { list-style: none; margin: 0; padding: 0; }
+.fp-nav-item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-height: 34px;
+  gap: 10px;
+  min-height: 38px;
+  padding: 8px 12px;
+  margin-bottom: 2px;
   border-radius: 3px;
-  color: #cfdbe5 !important;
-  font-size: 12.8px;
-  font-weight: 500;
+  color: #d4e2ee !important;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background .12s, color .12s;
 }
-.fp-nav a svg { color: #8ba2b6; width: 16px; height: 16px; }
-.fp-nav a:hover {
-  background: rgba(255, 255, 255, .07) !important;
+.fp-nav-icon { width: 17px; height: 17px; color: #9db7cb; flex-shrink: 0; }
+.fp-nav-item:hover {
+  background: rgba(255, 255, 255, .08);
   color: #fff !important;
 }
-.fp-nav a:hover svg { color: var(--jp-teal-lit); }
-.fp-nav a[aria-current="page"] {
-  background: var(--jp-rail-2) !important;
+.fp-nav-item:hover .fp-nav-icon { color: #fff; }
+.fp-nav-item.is-active {
+  background: var(--fp-blue-2);
   color: #fff !important;
-  box-shadow: inset 3px 0 0 var(--jp-teal-lit);
+  box-shadow: inset 3px 0 0 var(--fp-teal);
 }
-.fp-nav a[aria-current="page"] svg { color: var(--jp-teal-lit) !important; }
-.fp-nav button { color: #cfdbe5; }
-.fp-nav button:hover { background: rgba(255,255,255,.08); }
+.fp-nav-item.is-active .fp-nav-icon { color: #4fd1c5; }
+
+.fp-nav-user {
+  margin: auto 10px 0;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, .09);
+}
+.fp-nav-user-name { margin: 0; font-size: 12px; font-weight: 700; color: #eaf2f8; }
+.fp-nav-user-mail { margin: 2px 0 8px; font-size: 11px; color: #a8c0d2; overflow: hidden; text-overflow: ellipsis; }
+.fp-nav-logout {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 3px;
+  background: transparent;
+  color: #d9e7f2;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fp-nav-logout:hover { background: rgba(255, 255, 255, .1); color: #fff; }
 
 /* ----------------------------------------------------------------- canvas */
 .card {
+  background: #fff;
+  border: 1px solid var(--fp-border);
   border-radius: 3px;
-  border-color: var(--jp-border);
-  box-shadow: 0 1px 2px rgba(23, 37, 51, .06);
-  background: var(--jp-card);
+  box-shadow: 0 1px 2px rgba(23, 37, 51, .05);
 }
-.card > header,
-.card .border-b { border-color: #e8eef3; }
-
-/* link colour inside content */
-main a:not(.btn-primary):not(.btn-icon):not([class*="rounded"]) { color: var(--jp-link); }
+main a:not(.btn-primary):not(.btn-icon):not([class*="rounded"]) { color: var(--fp-link); }
 
 /* --------------------------------------------------------------- controls */
 .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
   border-radius: 3px;
-  background-color: var(--jp-teal);
-  font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.12);
-}
-.btn-primary:hover  { background-color: var(--jp-teal-2); }
-.btn-primary:active { background-color: #115e59; }
-.btn-icon { border-radius: 3px; }
-
-.input,
-.\!input {
-  border-radius: 3px;
-  border-color: #c8d4de;
+  background: var(--fp-teal);
+  color: #fff;
+  padding: .45rem .8rem;
   font-size: 12.8px;
-  padding: .38rem .6rem;
+  font-weight: 600;
+  cursor: pointer;
 }
-.input:focus,
-.\!input:focus {
-  border-color: var(--jp-teal);
+.btn-primary:hover { background: #0f766e; }
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #5d7183;
+  cursor: pointer;
+}
+.btn-icon:hover { background: #eef3f7; color: var(--fp-blue); }
+
+.input {
+  border: 1px solid #c8d4de;
+  border-radius: 3px;
+  padding: .4rem .6rem;
+  font-size: 12.8px;
+  color: var(--fp-text);
+  background: #fff;
+}
+.input:focus {
+  outline: 0;
+  border-color: var(--fp-teal);
   box-shadow: 0 0 0 2px rgba(13, 148, 136, .16);
 }
 
-/* ---------------------------------------------------------------- tables */
+/* ----------------------------------------------------------------- tables */
+table { width: 100%; border-collapse: collapse; }
 table thead th {
   background: #f3f7fa;
-  color: var(--jp-muted);
+  color: var(--fp-muted);
   font-weight: 700;
   font-size: 10.4px;
   text-transform: uppercase;
   letter-spacing: .05em;
-  border-bottom: 1px solid var(--jp-border);
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--fp-border);
 }
 table td, table th { border-color: #e8eef3; }
+table tbody td { padding: 9px 12px; }
 table tbody tr:hover { background: #f6fafc; }
 
-/* ------------------------------------------------------------ home tiles */
-/* dashboard: icon grid, Jupiter-like cells */
-main .card .grid a[href] {
-  border-radius: 3px;
-  padding-top: 14px;
-  padding-bottom: 14px;
+/* --------------------------------------------------- tool groups (Home) */
+.fp-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  padding: 0;
+  background: #e8eef3;
 }
-main .card .grid a[href]:hover { background: #f2f8f8 !important; }
-main .card .grid a[href] > span:first-child {
-  width: 44px;
-  height: 44px;
-  border-radius: 4px;
-  border-color: var(--jp-border);
+@media (min-width: 640px)  { .fp-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .fp-tools { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.fp-tools > a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 12px;
   background: #fff;
+  border-radius: 0;
+  text-align: left;
+  text-decoration: none;
 }
-main .card .grid a[href]:hover > span:first-child { border-color: var(--jp-teal); }
+.fp-tools > a:hover { background: #f4f9fb; }
+.fp-tools > a > span:first-child {
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  flex-shrink: 0;
+}
+.fp-tools > a > span:first-child svg { width: 26px; height: 26px; stroke-width: 1.5; color: #3f8fd2; }
+.fp-tools > a > span:last-child {
+  font-size: 12.2px;
+  font-weight: 600;
+  color: #2f3f4d;
+  line-height: 1.3;
+  word-break: break-word;
+}
 
-/* --------------------------------------------------------------- dark mode */
+/* ------------------------------------------------------------ sign-in page */
+body.bg-navy { background: var(--fp-blue) !important; }
+body.bg-navy .logo-on-navy {
+  filter: none !important;
+  background: #fff;
+  border-radius: 6px;
+  padding: 10px 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+}
+
+/* ---------------------------------------------------------------- dark mode */
 .dark body { background: #0f172a; }
-.dark .fp-nav, .dark .fp-topbar { background: #131d27 !important; }
-.dark .card { border-color: #26343f; }
-
-/* ------------------------------------------------------------ sign-in page */
-body.bg-navy { background: var(--jp-header) !important; }
-body.bg-navy .logo-on-navy {
-  filter: none !important;
-  background: #fff;
-  border-radius: 6px;
-  padding: 10px 16px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
-}
-
-/* ------------------------------------------------- Jupiter "Tools" groups */
-/* Applies ONLY to the dashboard tool grid (.fp-tools), never to other pages. */
-.fp-tools {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  padding: 0;
-  background: #e8eef3;
-}
-@media (min-width: 640px)  { .fp-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (min-width: 1024px) { .fp-tools { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.fp-tools > a[href] {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 13px 12px;
-  border-radius: 0;
-  background: #fff;
-  text-align: left;
-}
-.fp-tools > a[href]:hover { background: #f4f9fb !important; }
-.fp-tools > a[href] > span:first-child {
-  width: 34px; height: 34px;
-  border: 0; border-radius: 0; background: transparent; box-shadow: none;
-  flex-shrink: 0;
-}
-.fp-tools > a[href] > span:first-child svg { width: 26px; height: 26px; stroke-width: 1.5; }
-.fp-tools > a[href] > span:last-child {
-  font-size: 12.2px; font-weight: 600; color: #2f3f4d; line-height: 1.25;
-  word-break: break-word;
-}
-.fp-tools > a[href] svg { color: #3f8fd2; }
-
-/* group header strip */
-main section.card > .border-b { background: #f7f9fb; }
-
-/* ------------------------------------------------------------ sign-in page */
-body.bg-navy { background: var(--jp-header) !important; }
-body.bg-navy .logo-on-navy {
-  filter: none !important;
-  background: #fff;
-  border-radius: 6px;
-  padding: 10px 16px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
-}
-
-/* ------------------------------------------------- Jupiter "Tools" groups */
-/* Applies ONLY to the dashboard tool grid (.fp-tools), never to other pages. */
-.fp-tools {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  padding: 0;
-  background: #e8eef3;
-}
-@media (min-width: 640px)  { .fp-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (min-width: 1024px) { .fp-tools { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.fp-tools > a[href] {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 13px 12px;
-  border-radius: 0;
-  background: #fff;
-  text-align: left;
-}
-.fp-tools > a[href]:hover { background: #f4f9fb !important; }
-.fp-tools > a[href] > span:first-child {
-  width: 34px; height: 34px;
-  border: 0; border-radius: 0; background: transparent; box-shadow: none;
-  flex-shrink: 0;
-}
-.fp-tools > a[href] > span:first-child svg { width: 26px; height: 26px; stroke-width: 1.5; }
-.fp-tools > a[href] > span:last-child {
-  font-size: 12.2px; font-weight: 600; color: #2f3f4d; line-height: 1.25;
-  word-break: break-word;
-}
-.fp-tools > a[href] svg { color: #3f8fd2; }
-
-/* group header strip */
-main section.card > .border-b { background: #f7f9fb; }
-
-/* Header owns the logo; the rail starts underneath it (Jupiter). */
-@media (min-width: 1024px) {
-  .fp-nav { top: 56px !important; bottom: 0; height: auto; }
-  .fp-topbar > div { padding-left: 16px !important; }
-  main { padding-left: 80px !important; }
-  .fp-topbar .fp-logo { display: inline-flex !important; }
-}
-
-/* ------------------------------------------------------------ sign-in page */
-body.bg-navy { background: var(--jp-header) !important; }
-body.bg-navy .logo-on-navy {
-  filter: none !important;
-  background: #fff;
-  border-radius: 6px;
-  padding: 10px 16px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
-}
+.dark .fp-topbar { background: #0f172a !important; border-color: #1e293b !important; }
+.dark .card { background: #0f172a; border-color: #26343f; }
