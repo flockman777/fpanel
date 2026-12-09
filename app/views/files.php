@@ -350,6 +350,7 @@ $isText = static function (string $n) use ($TEXT): bool {
     form.setAttribute('action', o.action);
     var html = o.note ? '<p class="fp-modal-note">' + o.note + '</p>' : '';
     (o.fields || []).forEach(function (f) { html += field(f); });
+    if (o.html) { html += o.html; }
     (o.hidden || []).forEach(function (h) { html += '<input type="hidden" name="' + h[0] + '" value="' + String(h[1]).replace(/"/g, '&quot;') + '">'; });
     fields.innerHTML = html;
     modal.hidden = false;
@@ -360,6 +361,47 @@ $isText = static function (string $n) use ($TEXT): bool {
   document.querySelectorAll('[data-cancel]').forEach(function (b) { b.addEventListener('click', close); });
   modal.addEventListener('click', function (e) { if (e.target === modal) { close(); } });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { close(); } });
+
+  function permGrid(mode) {
+    var m = String(mode || '0644').replace(/^0+/, '');
+    while (m.length < 3) { m = '0' + m; }
+    var bits = [4, 2, 1], names = ['Read', 'Write', 'Execute'], cols = ['User', 'Group', 'World'];
+    var h = '<table class="fp-perm-grid"><thead><tr><th></th>';
+    cols.forEach(function (c) { h += '<th>' + c + '</th>'; });
+    h += '</tr></thead><tbody>';
+    names.forEach(function (n, ri) {
+      h += '<tr><th>' + n + '</th>';
+      cols.forEach(function (c, ci) {
+        var v = parseInt(m[ci], 10) || 0;
+        var on = (v & bits[ri]) ? ' checked' : '';
+        h += '<td><input type="checkbox" data-perm data-bit="' + bits[ri] + '"' + on + '></td>';
+      });
+      h += '</tr>';
+    });
+    h += '</tbody></table>';
+    h += '<label class="fp-modal-field"><span>Numeric value</span>' +
+         '<input name="mode" class="input font-mono" value="0' + m + '" readonly></label>';
+    return h;
+  }
+  function wirePermGrid() {
+    var grid = fields.querySelector('.fp-perm-grid');
+    if (!grid) { return; }
+    var input = fields.querySelector('input[name=mode]');
+    function calc() {
+      var cells = grid.querySelectorAll('tbody tr');
+      var out = '0';
+      for (var c = 0; c < 3; c++) {
+        var v = 0;
+        cells.forEach(function (tr) {
+          var box = tr.querySelectorAll('input[data-perm]')[c];
+          if (box && box.checked) { v += parseInt(box.getAttribute('data-bit'), 10); }
+        });
+        out += v;
+      }
+      input.value = out;
+    }
+    grid.querySelectorAll('input[data-perm]').forEach(function (b) { b.addEventListener('change', calc); });
+  }
 
   function one(name) {
     if (name) { return name; }
@@ -404,9 +446,13 @@ $isText = static function (string $n) use ($TEXT): bool {
       }
       if (kind === 'rename') { open({ title: 'Rename', action: '/files/rename', submit: 'Rename',
         hidden: [['from', name]], fields: [{ name: 'to', label: 'New name', value: name }] }); return; }
-      if (kind === 'chmod') { open({ title: 'Permissions', action: '/files/chmod', submit: 'Change',
-        note: '<b>' + name + '</b>', hidden: [['name', name]],
-        fields: [{ name: 'mode', label: 'Mode (octal)', value: '0644' }] }); return; }
+      if (kind === 'chmod') {
+        open({ title: 'Change Permissions', action: '/files/chmod', submit: 'Change Permissions',
+          note: '<b>' + name + '</b>', hidden: [['name', name]], fields: [],
+          html: permGrid('0644') });
+        wirePermGrid();
+        return;
+      }
       if (kind === 'compress') { open({ title: 'Compress', action: '/files/zip', submit: 'Compress',
         note: '<b>' + name + '</b>', hidden: [['name', name]], fields: [] }); return; }
       if (kind === 'extract') { open({ title: 'Extract', action: '/files/unzip', submit: 'Extract',
