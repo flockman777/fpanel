@@ -1625,6 +1625,42 @@ $router->get('/files/download', function (Request $req) use ($auth): Response {
     return Response::download($d['path'], $d['name']);
 });
 
+// Read-only source view (cPanel's "View"). .php is intentionally excluded:
+// the panel never renders PHP source, use Download for that.
+$router->get('/files/view', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    $u    = (string)$me['username'];
+    $path = (string)$req->query('path', '');
+    $name = (string)$req->query('name', '');
+    $r    = FileManager::readText($u, $path, $name, 2097152);
+    if (!$r['ok']) {
+        return Response::html(
+            '<!doctype html><meta charset="utf-8"><title>View</title>'
+            . '<body style="font:14px/1.6 system-ui;padding:24px;background:#f7f9fb">'
+            . '<p style="max-width:640px;padding:14px 16px;border:1px solid #f3c6c6;background:#fdf2f2;color:#a02525;border-radius:4px">'
+            . htmlspecialchars((string)$r['error'], ENT_QUOTES) . '</p>'
+            . '<p><a href="/files?path=' . rawurlencode($path) . '">Back to File Manager</a></p></body>',
+            400
+        );
+    }
+    $esc  = htmlspecialchars((string)$r['body'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $head = htmlspecialchars((string)$r['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    return Response::html(
+        '<!doctype html><html><head><meta charset="utf-8"><title>' . $head . '</title>'
+        . '<style>body{margin:0;background:#f7f9fb;font:13px/1.6 ui-monospace,Menlo,monospace;color:#24303b}'
+        . 'header{display:flex;gap:12px;align-items:center;padding:9px 14px;background:#fff;border-bottom:1px solid #d9e1e8;'
+        . 'font-family:system-ui,sans-serif;font-size:13px;font-weight:700}'
+        . 'header a{color:#0b6fb8;font-weight:600;text-decoration:none}'
+        . 'pre{margin:0;padding:16px 18px;white-space:pre-wrap;word-break:break-word}</style></head><body>'
+        . '<header><span>' . $head . '</span>'
+        . '<a style="margin-left:auto" href="/files?path=' . rawurlencode($path) . '">Close</a></header>'
+        . '<pre>' . $esc . '</pre></body></html>'
+    );
+});
+
 $fileAction('/files/mkdir', function (array $me, Request $req): array {
     $r = FileManager::mkdir((string)$me['username'], (string)$req->post_('path', ''), (string)$req->post_('name', ''));
     Audit::log('files.mkdir', (int)$me['id'], (string)$me['username'], 'dir',

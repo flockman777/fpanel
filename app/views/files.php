@@ -54,7 +54,7 @@ $isText = static function (string $n) use ($TEXT): bool {
 <?php require __DIR__ . '/layout/nav.php'; ?>
 
 <main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
-  <div class="mx-auto max-w-[1180px]">
+  <div class="w-full">
 
     <!-- ============================ top strip ============================ -->
     <div class="fp-fm-top">
@@ -158,6 +158,12 @@ $isText = static function (string $n) use ($TEXT): bool {
 
           <span class="fp-fm-sep"></span>
 
+          <button type="button" class="fp-fm-btn" data-fm="view"><i data-lucide="eye" class="h-4 w-4"></i><span>View</span></button>
+          <button type="button" class="fp-fm-btn" data-fm="edit"><i data-lucide="pencil" class="h-4 w-4"></i><span>Edit</span></button>
+          <button type="button" class="fp-fm-btn" data-fm="download"><i data-lucide="download" class="h-4 w-4"></i><span>Download</span></button>
+
+          <span class="fp-fm-sep"></span>
+
           <button type="button" class="fp-fm-btn" data-fm="copy"><i data-lucide="copy" class="h-4 w-4"></i><span>Copy</span></button>
           <button type="button" class="fp-fm-btn" data-fm="move"><i data-lucide="folder-symlink" class="h-4 w-4"></i><span>Move</span></button>
           <button type="button" class="fp-fm-btn" data-fm="rename"><i data-lucide="file-pen" class="h-4 w-4"></i><span>Rename</span></button>
@@ -224,6 +230,9 @@ $isText = static function (string $n) use ($TEXT): bool {
                     <div class="fp-fm-rowmenu">
                       <button type="button" class="fp-fm-dots" data-menu aria-label="Actions">⋯</button>
                       <div class="fp-fm-menu" hidden>
+                        <?php if (!$isDir): ?>
+                          <a href="/files/view?path=<?= $q($pathVal) ?>&name=<?= $q($name) ?>" target="_blank" rel="noopener">View</a>
+                        <?php endif; ?>
                         <?php if (!$isDir && $isText($name)): ?>
                           <a href="<?= $href ?>">Edit</a>
                         <?php endif; ?>
@@ -418,6 +427,23 @@ $isText = static function (string $n) use ($TEXT): bool {
       var kind = btn.getAttribute('data-fm');
       var row  = btn.getAttribute('data-row') || '';
       if (kind === 'upload') { upload.click(); return; }
+
+      if (kind === 'view' || kind === 'edit' || kind === 'download') {
+        var target = one(row);
+        if (!target) { return; }
+        var base = '/files';
+        if (kind === 'view') {
+          window.open(base + '/view?path=' + encodeURIComponent(document.querySelector('#fm-form input[name=path]').value) +
+                      '&name=' + encodeURIComponent(target), '_blank');
+        } else if (kind === 'edit') {
+          window.location = base + '?path=' + encodeURIComponent(document.querySelector('#fm-form input[name=path]').value) +
+                            '&edit=' + encodeURIComponent(target);
+        } else {
+          window.location = base + '/download?path=' + encodeURIComponent(document.querySelector('#fm-form input[name=path]').value) +
+                            '&name=' + encodeURIComponent(target);
+        }
+        return;
+      }
 
       if (kind === 'mkdir') { open({ title: 'New Folder', action: '/files/mkdir', submit: 'Create Folder',
         fields: [{ name: 'name', label: 'Folder name', placeholder: 'assets' }] }); return; }
