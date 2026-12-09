@@ -17,6 +17,7 @@ use Fpanel\Service\AppRuntime;
 use Fpanel\Service\Backup;
 use Fpanel\Service\Catalog;
 use Fpanel\Service\Cron;
+use Fpanel\Service\DiskUsage;
 use Fpanel\Service\DomainManager;
 use Fpanel\Service\FileManager;
 use Fpanel\Service\LetsEncrypt;
@@ -1537,6 +1538,24 @@ $fileView = function (Request $req, ?string $err = null, ?string $ok = null) use
 };
 
 $router->get('/files', fn (Request $req) => $fileView($req));
+
+// Disk Usage (cPanel: Files > Disk Usage)
+$router->get('/disk-usage', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    $u = (string)$me['username'];
+    return $page('disk-usage', [
+        'active'  => '/files',
+        'title'   => 'Disk Usage',
+        'usage'   => DiskUsage::breakdown($u),
+        'domains' => Connection::all(
+            'SELECT name, docroot FROM domains WHERE user_id = :u ORDER BY name',
+            ['u' => (int)$me['id']]
+        ),
+    ]);
+});
 
 $fileAction = function (string $route, callable $fn) use ($auth, $fileView, $router): void {
     $router->post($route, function (Request $req) use ($auth, $fileView, $fn): Response {

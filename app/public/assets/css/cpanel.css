@@ -489,3 +489,8 @@ body.bg-navy .logo-on-navy {
 .fp-perm-grid thead th { background: #f4f7fa; font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: #6b7d8d; }
 .fp-perm-grid tbody th { text-align: left; background: #fbfcfd; font-weight: 600; color: #40596b; }
 .fp-perm-grid input[type=checkbox] { width: 15px; height: 15px; }
+
+/* -------------------------------------------------------------- disk usage */
+.fp-du-total { font-size: 12.5px; font-weight: 600; color: #5a6d7c; }
+.fp-du-bar { height: 8px; border-radius: 4px; background: #eef2f5; overflow: hidden; min-width: 120px; }
+.fp-du-bar > span { display: block; height: 100%; background: linear-gradient(90deg, #0d9488, #2dd4bf); }
