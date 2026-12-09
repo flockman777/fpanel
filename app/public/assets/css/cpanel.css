@@ -312,3 +312,24 @@ body.bg-navy .logo-on-navy {
   background: #fff;
   box-shadow: 0 12px 28px -12px rgba(16, 30, 44, .35);
 }
+
+/* ------------------------------------------------------ File Manager toolbar */
+.fp-fm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #45596b;
+  font-size: 11.8px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fp-fm-btn:hover { background: #eef3f7; color: var(--fp-blue); }
+.fp-fm-btn svg { color: #6b8093; }
+.fp-fm-btn:hover svg { color: var(--fp-blue); }
+.fp-fm-sep { width: 1px; height: 20px; background: #e3e9ef; margin: 0 4px; }
+.fp-fm-form { display: inline-flex; }
