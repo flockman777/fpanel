@@ -90,105 +90,40 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
 
     <!-- toolbar -->
     <section class="card">
-      <div class="flex flex-wrap items-center gap-0.5 border-b border-slate-100 px-2 py-2 dark:border-slate-800">
+      <div class="fp-fm-toolbar">
         <?php if ($cur !== '.'): ?>
           <a href="/files?path=<?= $q((string)($list['parent'] ?? '')) ?>" class="fp-fm-btn" title="Up One Level">
             <i data-lucide="corner-left-up" class="h-4 w-4"></i><span>Up</span>
           </a>
         <?php endif; ?>
-        <a href="/files?path=<?= $q($pathVal) ?>" class="fp-fm-btn" title="Reload"><i data-lucide="refresh-cw" class="h-4 w-4"></i><span>Reload</span></a>
+        <a href="/files?path=<?= $q($pathVal) ?>" class="fp-fm-btn" title="Reload">
+          <i data-lucide="refresh-cw" class="h-4 w-4"></i><span>Reload</span>
+        </a>
 
         <span class="fp-fm-sep"></span>
 
-        <form method="post" action="/files/mkdir" class="fp-fm-form">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
-          <input type="hidden" name="name">
-          <button class="fp-fm-btn" onclick="this.form.name.value=prompt('New folder name:');return !!this.form.name.value">
-            <i data-lucide="folder-plus" class="h-4 w-4"></i><span>New Folder</span>
-          </button>
-        </form>
-
-        <form method="post" action="/files/newfile" class="fp-fm-form">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
-          <input type="hidden" name="name">
-          <button class="fp-fm-btn" onclick="this.form.name.value=prompt('New file name (e.g. index.html):');return !!this.form.name.value">
-            <i data-lucide="file-plus" class="h-4 w-4"></i><span>New File</span>
-          </button>
-        </form>
-
-        <form method="post" action="/files/upload" enctype="multipart/form-data" class="fp-fm-form">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
-          <label class="fp-fm-btn cursor-pointer" title="Upload files">
-            <i data-lucide="upload" class="h-4 w-4"></i><span>Upload</span>
-            <input type="file" name="files[]" multiple class="hidden" onchange="this.form.submit()">
-          </label>
-        </form>
+        <button type="button" class="fp-fm-btn" data-fm="mkdir"><i data-lucide="folder-plus" class="h-4 w-4"></i><span>New Folder</span></button>
+        <button type="button" class="fp-fm-btn" data-fm="newfile"><i data-lucide="file-plus" class="h-4 w-4"></i><span>New File</span></button>
+        <button type="button" class="fp-fm-btn" data-fm="upload"><i data-lucide="upload" class="h-4 w-4"></i><span>Upload</span></button>
 
         <span class="fp-fm-sep"></span>
 
-        <form method="post" action="/files/copy" class="fp-fm-form">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
-          <input type="hidden" name="name"><input type="hidden" name="to"><input type="hidden" name="newname">
-          <button class="fp-fm-btn" onclick="fmOne(this.form);this.form.to.value=prompt('Copy to folder (leave empty for this folder):','');return true">
-            <i data-lucide="copy" class="h-4 w-4"></i><span>Copy</span>
-          </button>
-        </form>
-
-        <form method="post" action="/files/move" class="fp-fm-form">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
-          <input type="hidden" name="name"><input type="hidden" name="to"><input type="hidden" name="newname">
-          <button class="fp-fm-btn" onclick="fmOne(this.form);this.form.to.value=prompt('Move to folder (leave empty for this folder):','');return true">
-            <i data-lucide="folder-symlink" class="h-4 w-4"></i><span>Move</span>
-          </button>
-        </form>
-
-        <form method="post" action="/files/rename" class="fp-fm-form">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
-          <input type="hidden" name="from"><input type="hidden" name="to">
-          <button class="fp-fm-btn" onclick="fmOne(this.form,'from');this.form.to.value=prompt('New name:',this.form.from.value);return !!this.form.to.value">
-            <i data-lucide="file-pen" class="h-4 w-4"></i><span>Rename</span>
-          </button>
-        </form>
-
-        <form method="post" action="/files/chmod" class="fp-fm-form">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
-          <input type="hidden" name="name"><input type="hidden" name="mode">
-          <button class="fp-fm-btn" onclick="fmOne(this.form);this.form.mode.value=prompt('Permissions (e.g. 644):','644');return !!this.form.mode.value">
-            <i data-lucide="lock-keyhole" class="h-4 w-4"></i><span>Permissions</span>
-          </button>
-        </form>
-
-        <form method="post" action="/files/zip" class="fp-fm-form">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
-          <input type="hidden" name="name">
-          <button class="fp-fm-btn" onclick="fmOne(this.form)">
-            <i data-lucide="file-archive" class="h-4 w-4"></i><span>Compress</span>
-          </button>
-        </form>
-
-        <form method="post" action="/files/unzip" class="fp-fm-form">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
-          <input type="hidden" name="name"><input type="hidden" name="to">
-          <button class="fp-fm-btn" onclick="fmOne(this.form);this.form.to.value=prompt('Extract into folder (leave empty for here):','');return true">
-            <i data-lucide="folder-input" class="h-4 w-4"></i><span>Extract</span>
-          </button>
-        </form>
+        <button type="button" class="fp-fm-btn" data-fm="copy"><i data-lucide="copy" class="h-4 w-4"></i><span>Copy</span></button>
+        <button type="button" class="fp-fm-btn" data-fm="move"><i data-lucide="folder-symlink" class="h-4 w-4"></i><span>Move</span></button>
+        <button type="button" class="fp-fm-btn" data-fm="rename"><i data-lucide="file-pen" class="h-4 w-4"></i><span>Rename</span></button>
+        <button type="button" class="fp-fm-btn" data-fm="chmod"><i data-lucide="lock-keyhole" class="h-4 w-4"></i><span>Permissions</span></button>
+        <button type="button" class="fp-fm-btn" data-fm="compress"><i data-lucide="file-archive" class="h-4 w-4"></i><span>Compress</span></button>
+        <button type="button" class="fp-fm-btn" data-fm="extract"><i data-lucide="folder-input" class="h-4 w-4"></i><span>Extract</span></button>
 
         <span class="fp-fm-sep"></span>
 
-        <button type="submit" form="fm-list" formaction="/files/delete" class="fp-fm-btn text-rose-600"
-                onclick="fmOne(null,true)">
-          <i data-lucide="trash" class="h-4 w-4"></i><span>Delete</span>
-        </button>
+        <button type="button" class="fp-fm-btn text-rose-600" data-fm="delete"><i data-lucide="trash" class="h-4 w-4"></i><span>Delete</span></button>
+
+        <form method="post" action="/files/upload" enctype="multipart/form-data" id="fm-upload-form" class="ml-auto">
+          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
+          <input type="file" name="files[]" multiple id="fm-upload-input" class="hidden">
+        </form>
       </div>
 
       <!-- table -->
@@ -294,30 +229,156 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
     <?php endif; ?>
 
     <?php endif; ?>
+
+    <!-- in-page modal (cPanel style, no browser prompt) -->
+    <div id="fm-modal" class="fp-modal" hidden>
+      <div class="fp-modal-box" role="dialog" aria-modal="true" aria-labelledby="fm-modal-title">
+        <div class="fp-modal-head">
+          <h2 id="fm-modal-title" class="fp-modal-title">Action</h2>
+          <button type="button" class="btn-icon" data-fm-cancel aria-label="Close"><i data-lucide="x" class="h-4 w-4"></i></button>
+        </div>
+        <form id="fm-form" method="post">
+          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
+          <div id="fm-fields" class="fp-modal-body"></div>
+          <p id="fm-error" class="fp-modal-error" hidden></p>
+          <div class="fp-modal-foot">
+            <button type="button" class="fp-btn-plain" data-fm-cancel>Cancel</button>
+            <button type="submit" class="btn-primary" id="fm-submit">OK</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
   </div>
 </main>
 
 <script>
 (function () {
-  var rows = Array.prototype.slice.call(document.querySelectorAll('.fm-row'));
+  var rows    = Array.prototype.slice.call(document.querySelectorAll('.fm-row'));
   var counter = document.getElementById('fm-count');
-  function update() {
-    var n = rows.filter(function (r) { return r.checked; }).length;
-    if (counter) { counter.textContent = n; }
+  var modal   = document.getElementById('fm-modal');
+  var form    = document.getElementById('fm-form');
+  var fields  = document.getElementById('fm-fields');
+  var titleEl = document.getElementById('fm-modal-title');
+  var submitEl= document.getElementById('fm-submit');
+
+  function selected() {
+    return rows.filter(function (r) { return r.checked; }).map(function (r) { return r.value; });
   }
-  rows.forEach(function (r) { r.addEventListener('change', update); });
-  window.fmAll = function (box) { rows.forEach(function (r) { r.checked = box.checked; }); update(); };
-  window.fmOne = function (form, allowFirstOnly) {
-    var checked = rows.filter(function (r) { return r.checked; });
-    if (checked.length === 0) { alert('Select a file or folder first.'); return false; }
-    if (checked.length > 1) { alert('Select only one item for this action.'); return false; }
-    if (form) {
-      var v = checked[0].value;
-      if (form.name) { form.name.value = v; }
-      if (form.from) { form.from.value = v; }
-    }
-    return true;
+  function updateCount() {
+    if (counter) { counter.textContent = selected().length; }
+  }
+  rows.forEach(function (r) { r.addEventListener('change', updateCount); });
+  window.fmAll = function (box) {
+    rows.forEach(function (r) { r.checked = box.checked; });
+    updateCount();
   };
+
+  function fieldHtml(f) {
+    var id = 'fmf-' + f.name.replace(/[^a-z0-9]/gi, '');
+    var input = f.type === 'select'
+      ? '<select id="' + id + '" name="' + f.name + '" class="input">' +
+          f.options.map(function (o) { return '<option value="' + o + '">' + o + '</option>'; }).join('') +
+        '</select>'
+      : '<input id="' + id + '" name="' + f.name + '" class="input font-mono" value="' +
+        String(f.value || '').replace(/"/g, '&quot;') + '" placeholder="' + (f.placeholder || '') + '">';
+    return '<label class="fp-modal-field"><span>' + f.label + '</span>' + input +
+      (f.hint ? '<small>' + f.hint + '</small>' : '') + '</label>';
+  }
+
+  function open(opts) {
+    titleEl.textContent = opts.title;
+    submitEl.textContent = opts.submit || 'OK';
+    form.setAttribute('action', opts.action);
+    var html = '';
+    if (opts.note) { html += '<p class="fp-modal-note">' + opts.note + '</p>'; }
+    (opts.fields || []).forEach(function (f) { html += fieldHtml(f); });
+    (opts.hidden || []).forEach(function (h) {
+      html += '<input type="hidden" name="' + h[0] + '" value="' + String(h[1]).replace(/"/g, '&quot;') + '">';
+    });
+    fields.innerHTML = html;
+    modal.hidden = false;
+    var first = fields.querySelector('input,select');
+    if (first) { first.focus(); }
+  }
+  function close() { modal.hidden = true; fields.innerHTML = ''; }
+
+  document.querySelectorAll('[data-fm-cancel]').forEach(function (b) { b.addEventListener('click', close); });
+  modal.addEventListener('click', function (e) { if (e.target === modal) { close(); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) { close(); } });
+
+  function needOne(msg) {
+    var sel = selected();
+    if (sel.length === 0) { open({ title: 'Nothing selected', note: msg, action: '#', fields: [] }); return null; }
+    if (sel.length > 1) { open({ title: 'Select one item', note: 'This action works on a single file or folder.', action: '#', fields: [] }); return null; }
+    return sel[0];
+  }
+
+  document.querySelectorAll('[data-fm]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var kind = btn.getAttribute('data-fm');
+      if (kind === 'upload') { document.getElementById('fm-upload-input').click(); return; }
+      if (kind === 'mkdir') {
+        open({ title: 'New Folder', action: '/files/mkdir', submit: 'Create Folder',
+               fields: [{ name: 'name', label: 'Folder name', placeholder: 'assets' }] });
+        return;
+      }
+      if (kind === 'newfile') {
+        open({ title: 'New File', action: '/files/newfile', submit: 'Create File',
+               fields: [{ name: 'name', label: 'File name', placeholder: 'index.html' }] });
+        return;
+      }
+      if (kind === 'delete') {
+        var sel = selected();
+        if (!sel.length) { open({ title: 'Delete', note: 'Select at least one item to delete.', action: '#', fields: [] }); return; }
+        open({ title: 'Delete', action: '/files/delete', submit: 'Delete ' + sel.length + ' item(s)',
+               note: 'Deleting cannot be undone:<br><strong>' + sel.join('<br>') + '</strong>',
+               hidden: sel.map(function (n) { return ['names[]', n]; }) });
+        return;
+      }
+      var name = needOne('Select the file or folder in the list first.');
+      if (!name) { return; }
+      if (kind === 'copy' || kind === 'move') {
+        open({ title: kind === 'copy' ? 'Copy' : 'Move', action: '/files/' + kind, submit: kind === 'copy' ? 'Copy' : 'Move',
+               note: 'Selected: <strong>' + name + '</strong>',
+               hidden: [['name', name]],
+               fields: [{ name: 'to', label: 'Target folder', value: '', hint: 'Leave empty to keep it in this folder.' },
+                        { name: 'newname', label: 'New name (optional)', value: '' }] });
+        return;
+      }
+      if (kind === 'rename') {
+        open({ title: 'Rename', action: '/files/rename', submit: 'Rename',
+               hidden: [['from', name]],
+               fields: [{ name: 'to', label: 'New name', value: name }] });
+        return;
+      }
+      if (kind === 'chmod') {
+        open({ title: 'Change Permissions', action: '/files/chmod', submit: 'Change',
+               note: 'Selected: <strong>' + name + '</strong>',
+               hidden: [['name', name]],
+               fields: [{ name: 'mode', label: 'Permissions (octal)', value: '0644' }] });
+        return;
+      }
+      if (kind === 'compress') {
+        open({ title: 'Compress', action: '/files/zip', submit: 'Compress',
+               hidden: [['name', name]],
+               note: 'The archive keeps the original files.',
+               fields: [{ name: 'unused', label: 'Output', value: name + '.zip' }] });
+        return;
+      }
+      if (kind === 'extract') {
+        open({ title: 'Extract', action: '/files/unzip', submit: 'Extract',
+               hidden: [['name', name]],
+               fields: [{ name: 'to', label: 'Extract into folder', value: '', hint: 'Leave empty to extract here.' }] });
+        return;
+      }
+    });
+  });
+
+  document.getElementById('fm-upload-input').addEventListener('change', function () {
+    if (this.files.length) { document.getElementById('fm-upload-form').submit(); }
+  });
 })();
 </script>
 </body>
