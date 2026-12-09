@@ -5,21 +5,18 @@ $initials = strtoupper(mb_substr($me['username'], 0, 1) . mb_substr(explode(' ',
 $hostname  = $hostname ?? ($s['server']['hostname'] ?? 'fpanel');
 ?>
 <header class="fp-topbar sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
-  <div class="flex items-center gap-3 px-4 py-2.5 sm:px-6 lg:pl-[264px]">
+  <div class="flex h-14 items-center gap-4 px-4 sm:px-5 lg:pl-[264px]">
     <button data-nav-open
             class="-ml-1 grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden dark:text-slate-300 dark:hover:bg-slate-800"
             aria-label="Open menu" aria-controls="fp-nav" aria-expanded="false">
       <i data-lucide="menu" class="h-5 w-5"></i>
     </button>
 
-    <form data-search class="relative mx-auto w-full max-w-xl" role="search" onsubmit="return false">
-      <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i>
-      <input data-search-input type="search" autocomplete="off" aria-label="Search features, domains, databases"
-             placeholder="Search features, domains, databases…"
-             class="input pl-9 pr-9">
-      <kbd class="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-slate-300 px-1.5 text-[10px] font-medium text-slate-400 dark:border-slate-700 sm:block">/</kbd>
-      <div data-search-menu hidden
-           class="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-pop dark:border-slate-800 dark:bg-slate-900">
+    <form data-search class="fp-search" role="search" onsubmit="return false">
+      <i data-lucide="search" class="fp-search-icon"></i>
+      <input data-search-input type="search" autocomplete="off" aria-label="Search tools and domains"
+             placeholder="Search" class="fp-search-input">
+      <div data-search-menu hidden class="fp-search-menu">
         <ul data-search-results class="max-h-80 overflow-y-auto py-1"></ul>
         <p data-search-empty hidden class="px-3 py-6 text-center text-sm text-slate-500">No results.</p>
       </div>
