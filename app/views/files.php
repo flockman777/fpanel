@@ -79,6 +79,39 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
       </section>
     <?php else: ?>
 
+    <!-- left: folder tree -->
+    <div class="grid items-start gap-3 lg:grid-cols-[240px_minmax(0,1fr)]">
+    <aside class="card fp-tree hidden lg:block">
+      <div class="fp-tree-head"><i data-lucide="folder-tree" class="h-4 w-4"></i>Folders</div>
+      <div class="fp-tree-body">
+        <a href="/files" class="fp-tree-link<?= $cur === '.' ? ' is-active' : '' ?>"><?= $e($me['username']) ?></a>
+        <?php
+        $renderTree = static function (array $nodes, string $cur) use (&$renderTree, $e, $q): void {
+            if ($nodes === []) { return; }
+            echo '<ul class="fp-tree-list">';
+            foreach ($nodes as $n) {
+                $on = $cur === $n['path'];
+                echo '<li><details' . (!empty($n['children']) ? ' open' : '') . '>';
+                if (!empty($n['children'])) {
+                    echo '<summary></summary>';
+                } else {
+                    echo '<span class="fp-tree-bullet"></span>';
+                }
+                echo '<a class="fp-tree-link' . ($on ? ' is-active' : '') . '" href="/files?path=' . $q($n['path']) . '">'
+                    . $e($n['name']) . '</a>';
+                if (!empty($n['children'])) {
+                    $renderTree($n['children'], $cur);
+                }
+                echo '</details></li>';
+            }
+            echo '</ul>';
+        };
+        $renderTree((array)($tree ?? []), $cur);
+        ?>
+      </div>
+    </aside>
+
+    <div class="min-w-0 space-y-3">
     <!-- path bar -->
     <section class="card">
       <form method="get" action="/files" class="flex items-center gap-2 px-3 py-2">
@@ -141,13 +174,14 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
                 <th class="w-44">Last Modified</th>
                 <th class="w-36">Type</th>
                 <th class="w-24">Permissions</th>
+                <th class="w-8"></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
               <?php if ($cur !== '.'): ?>
                 <tr class="bg-slate-50/60 dark:bg-slate-800/30">
                   <td class="px-2 py-2"></td>
-                  <td colspan="5" class="py-2">
+                  <td colspan="6" class="py-2">
                     <a href="/files?path=<?= $q((string)($list['parent'] ?? '')) ?>" class="inline-flex items-center gap-2 font-medium text-slate-600 dark:text-slate-300">
                       <i data-lucide="corner-left-up" class="h-4 w-4"></i> Parent Directory
                     </a>
@@ -156,7 +190,7 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
               <?php endif; ?>
 
               <?php if ($dirs === [] && $files === []): ?>
-                <tr><td colspan="6" class="px-4 py-10 text-center text-slate-500">This folder is empty.</td></tr>
+                <tr><td colspan="7" class="px-4 py-10 text-center text-slate-500">This folder is empty.</td></tr>
               <?php endif; ?>
 
               <?php
@@ -188,6 +222,28 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
                   <td class="py-2 text-[12px] text-slate-500"><?= $e($row['mtime'] ? date('Y-m-d H:i', (int)$row['mtime']) : '-') ?></td>
                   <td class="py-2 text-[12px] text-slate-500"><?= $e($typeOf($name, $isDir)) ?></td>
                   <td class="py-2 font-mono text-[12px] text-slate-500"><?= $e((string)($row['mode'] ?? '----')) ?></td>
+                  <td class="py-2 text-right">
+                    <details class="fp-rowmenu">
+                      <summary aria-label="Actions"><i data-lucide="ellipsis-vertical" class="h-4 w-4"></i></summary>
+                      <div class="fp-rowmenu-list">
+                        <?php if (!$isDir && $isText($name)): ?>
+                          <a href="/files?path=<?= $q($pathVal) ?>&edit=<?= $q($name) ?>"><i data-lucide="pencil" class="h-3.5 w-3.5"></i>Edit</a>
+                        <?php endif; ?>
+                        <?php if (!$isDir): ?>
+                          <a href="/files/download?path=<?= $q($pathVal) ?>&name=<?= $q($name) ?>"><i data-lucide="download" class="h-3.5 w-3.5"></i>Download</a>
+                        <?php endif; ?>
+                        <button type="button" data-fm="copy" data-row-name="<?= $e($name) ?>"><i data-lucide="copy" class="h-3.5 w-3.5"></i>Copy</button>
+                        <button type="button" data-fm="move" data-row-name="<?= $e($name) ?>"><i data-lucide="folder-symlink" class="h-3.5 w-3.5"></i>Move</button>
+                        <button type="button" data-fm="rename" data-row-name="<?= $e($name) ?>"><i data-lucide="file-pen" class="h-3.5 w-3.5"></i>Rename</button>
+                        <button type="button" data-fm="chmod" data-row-name="<?= $e($name) ?>"><i data-lucide="lock-keyhole" class="h-3.5 w-3.5"></i>Permissions</button>
+                        <button type="button" data-fm="compress" data-row-name="<?= $e($name) ?>"><i data-lucide="file-archive" class="h-3.5 w-3.5"></i>Compress</button>
+                        <?php if (!$isDir && str_ends_with(strtolower($name), '.zip')): ?>
+                          <button type="button" data-fm="extract" data-row-name="<?= $e($name) ?>"><i data-lucide="folder-input" class="h-3.5 w-3.5"></i>Extract</button>
+                        <?php endif; ?>
+                        <button type="button" class="is-danger" data-fm="delete" data-row-name="<?= $e($name) ?>"><i data-lucide="trash" class="h-3.5 w-3.5"></i>Delete</button>
+                      </div>
+                    </details>
+                  </td>
                 </tr>
               <?php };
               foreach ($dirs as $d) { $render($d, true); }
@@ -229,6 +285,9 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
     <?php endif; ?>
 
     <?php endif; ?>
+
+    </div>
+    </div>
 
     <!-- in-page modal (cPanel style, no browser prompt) -->
     <div id="fm-modal" class="fp-modal" hidden>
@@ -318,6 +377,7 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
   document.querySelectorAll('[data-fm]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var kind = btn.getAttribute('data-fm');
+      var forced = btn.getAttribute('data-row-name') || '';
       if (kind === 'upload') { document.getElementById('fm-upload-input').click(); return; }
       if (kind === 'mkdir') {
         open({ title: 'New Folder', action: '/files/mkdir', submit: 'Create Folder',
@@ -330,14 +390,14 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
         return;
       }
       if (kind === 'delete') {
-        var sel = selected();
+        var sel = forced ? [forced] : selected();
         if (!sel.length) { open({ title: 'Delete', note: 'Select at least one item to delete.', action: '#', fields: [] }); return; }
         open({ title: 'Delete', action: '/files/delete', submit: 'Delete ' + sel.length + ' item(s)',
                note: 'Deleting cannot be undone:<br><strong>' + sel.join('<br>') + '</strong>',
                hidden: sel.map(function (n) { return ['names[]', n]; }) });
         return;
       }
-      var name = needOne('Select the file or folder in the list first.');
+      var name = forced || needOne('Select the file or folder in the list first.');
       if (!name) { return; }
       if (kind === 'copy' || kind === 'move') {
         open({ title: kind === 'copy' ? 'Copy' : 'Move', action: '/files/' + kind, submit: kind === 'copy' ? 'Copy' : 'Move',

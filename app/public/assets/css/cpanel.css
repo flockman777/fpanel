@@ -376,3 +376,49 @@ body.bg-navy .logo-on-navy {
   background: #fff; color: #45596b; font-size: 12px; font-weight: 600; cursor: pointer;
 }
 .fp-btn-plain:hover { background: #f2f6f9; }
+
+/* ---------------------------------------------------------- folder tree */
+.fp-tree { position: sticky; top: 72px; max-height: calc(100vh - 90px); display: flex; flex-direction: column; }
+.fp-tree-head {
+  display: flex; align-items: center; gap: 7px;
+  padding: 8px 12px; border-bottom: 1px solid #e8eef3;
+  background: #f7f9fb; font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .05em; color: #5d7183;
+}
+.fp-tree-body { padding: 6px 4px 10px; overflow: auto; font-size: 12.5px; }
+.fp-tree-list { list-style: none; margin: 0; padding: 0 0 0 4px; }
+.fp-tree-list .fp-tree-list { padding-left: 14px; }
+.fp-tree-body details > summary {
+  display: inline-block; width: 14px; cursor: pointer; list-style: none;
+  color: #8a9aa8; vertical-align: middle;
+}
+.fp-tree-body details > summary::-webkit-details-marker { display: none; }
+.fp-tree-body details > summary::before { content: "▸"; font-size: 10px; }
+.fp-tree-body details[open] > summary::before { content: "▾"; }
+.fp-tree-bullet { display: inline-block; width: 14px; }
+.fp-tree-link {
+  display: inline-block; padding: 2px 5px; border-radius: 3px;
+  color: #3a4c5c !important; text-decoration: none; font-weight: 500;
+}
+.fp-tree-link:hover { background: #eef3f7; }
+.fp-tree-link.is-active { background: #e6f4f3; color: #0f766e !important; font-weight: 700; }
+
+/* ------------------------------------------------------- row action menu */
+.fp-rowmenu { position: relative; display: inline-block; }
+.fp-rowmenu > summary { list-style: none; cursor: pointer; padding: 3px 4px; border-radius: 3px; color: #6b8093; }
+.fp-rowmenu > summary::-webkit-details-marker { display: none; }
+.fp-rowmenu > summary:hover { background: #eef3f7; color: var(--fp-blue); }
+.fp-rowmenu-list {
+  position: absolute; right: 0; top: 100%; z-index: 30; min-width: 168px;
+  padding: 4px; background: #fff; border: 1px solid var(--fp-border);
+  border-radius: 3px; box-shadow: 0 12px 26px -12px rgba(16, 30, 44, .35);
+  text-align: left;
+}
+.fp-rowmenu-list a, .fp-rowmenu-list button {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 6px 8px; border: 0; border-radius: 3px; background: transparent;
+  color: #38505f; font-size: 12px; font-weight: 500; text-align: left; cursor: pointer;
+}
+.fp-rowmenu-list a:hover, .fp-rowmenu-list button:hover { background: #f1f6f9; color: var(--fp-blue); }
+.fp-rowmenu-list .is-danger { color: #c02b2b; }
+.fp-rowmenu-list .is-danger:hover { background: #fdf2f2; }

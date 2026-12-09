@@ -1530,6 +1530,7 @@ $fileView = function (Request $req, ?string $err = null, ?string $ok = null) use
         'list'   => $list,
         'edit'   => $edit,
         'used'   => FileManager::humanSize(FileManager::usedBytes($u)),
+        'tree'   => FileManager::tree($u),
         'error'  => $err,
         'ok'     => $ok,
     ]);

@@ -96,6 +96,45 @@ final class FileManager
     }
 
     /** Folder contents: directories first, then files. */
+    /**
+     * Directory tree for the left panel. Limited depth and limited width so a
+     * shared 1 GB VPS never walks a huge docroot on every request.
+     *
+     * @return array<int,array{name:string,path:string,children:array}>
+     */
+    public static function tree(string $username, string $rel = '.', int $depth = 2): array
+    {
+        $base = self::resolve($username, $rel);
+        if ($base === null || !is_dir($base)) {
+            return [];
+        }
+        $out = [];
+        $entries = @scandir($base, SCANDIR_SORT_ASCENDING) ?: [];
+        $n = 0;
+        foreach ($entries as $name) {
+            if ($name === '.' || $name === '..' || $name[0] === '.') {
+                continue;
+            }
+            if (++$n > 60) {
+                break; // keep the request small
+            }
+            $abs = $base . '/' . $name;
+            if (is_link($abs) || !is_dir($abs)) {
+                continue;
+            }
+            if (str_contains($abs, '/node_modules')) {
+                continue;
+            }
+            $childRel = $rel === '.' || $rel === '' ? $name : $rel . '/' . $name;
+            $out[] = [
+                'name'     => $name,
+                'path'     => $childRel,
+                'children' => $depth > 1 ? self::tree($username, $childRel, $depth - 1) : [],
+            ];
+        }
+        return $out;
+    }
+
     public static function listing(string $username, string $rel): array
     {
         $path = self::resolve($username, $rel);
