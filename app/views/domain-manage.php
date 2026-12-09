@@ -110,7 +110,7 @@ $id = (int)$d['id'];
                   <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                   <input type="hidden" name="domain_id" value="<?= $id ?>">
                   <input type="hidden" name="alias_id" value="<?= (int)$a['id'] ?>">
-                  <button class="btn-icon text-rose-600" title="Remove"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+                  <button class="btn-icon text-rose-600" title="Remove"><i data-lucide="trash" class="h-4 w-4"></i></button>
                 </form>
               </td>
             </tr>
@@ -170,7 +170,7 @@ $id = (int)$d['id'];
                   <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                   <input type="hidden" name="domain_id" value="<?= $id ?>">
                   <input type="hidden" name="redirect_id" value="<?= (int)$r['id'] ?>">
-                  <button class="btn-icon text-rose-600" title="Remove"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+                  <button class="btn-icon text-rose-600" title="Remove"><i data-lucide="trash" class="h-4 w-4"></i></button>
                 </form>
               </td>
             </tr>
@@ -191,7 +191,7 @@ $id = (int)$d['id'];
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
           <input type="hidden" name="id" value="<?= $id ?>">
           <button class="inline-flex items-center gap-1.5 rounded border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:bg-slate-800">
-            <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>Delete Domain
+            <i data-lucide="trash" class="h-3.5 w-3.5"></i>Delete Domain
           </button>
         </form>
       </div>

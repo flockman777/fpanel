@@ -180,7 +180,7 @@ $form = [
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                     <input type="hidden" name="id" value="<?= $e($id) ?>">
                     <button class="btn-icon text-rose-600 hover:text-rose-700 dark:text-rose-400" title="Delete">
-                      <i data-lucide="trash-2" class="h-4 w-4"></i>
+                      <i data-lucide="trash" class="h-4 w-4"></i>
                     </button>
                   </form>
                 </div>

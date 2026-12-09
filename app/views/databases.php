@@ -213,7 +213,7 @@ foreach ($dbs as $d) {
                         data-confirm="Delete database <?= $e(MariaDb::physDb($username, (string)$d['name'])) ?>? All its contents are lost.">
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                     <input type="hidden" name="db" value="<?= $e($dbId) ?>">
-                    <button class="btn-icon text-rose-600" title="Delete database"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+                    <button class="btn-icon text-rose-600" title="Delete database"><i data-lucide="trash" class="h-4 w-4"></i></button>
                   </form>
                 </div>
               </td>

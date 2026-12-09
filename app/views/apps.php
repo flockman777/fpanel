@@ -51,7 +51,7 @@ $err   = ($dOk ? '' : (string)($data['error'] ?? 'Failed to load the app list.')
 
     <?php if (empty($ready['helper'])): ?>
       <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-        <i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0"></i>
+        <i data-lucide="triangle-alert" class="mt-0.5 h-4 w-4 shrink-0"></i>
         <span>The app runtime helper is not installed, so apps cannot be created or started.</span>
       </div>
     <?php endif; ?>
@@ -139,7 +139,7 @@ $err   = ($dOk ? '' : (string)($data['error'] ?? 'Failed to load the app list.')
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                 <input type="hidden" name="app" value="<?= $e($aid) ?>">
                 <button class="btn-icon hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10" title="Remove app from the panel">
-                  <i data-lucide="trash-2" class="h-4 w-4"></i>
+                  <i data-lucide="trash" class="h-4 w-4"></i>
                 </button>
               </form>
             </div>

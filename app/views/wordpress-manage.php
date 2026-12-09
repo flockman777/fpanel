@@ -51,7 +51,7 @@ $hasUpdates = ((int)($up['core'] ?? 0)) + ((int)($up['plugins'] ?? 0)) + ((int)(
       <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Updates</h2>
       <?php if (!$hasUpdates): ?>
         <p class="mt-1.5 flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-300">
-          <i data-lucide="check-circle-2" class="h-4 w-4"></i>
+          <i data-lucide="circle-check-big" class="h-4 w-4"></i>
           Everything is up to date
         </p>
         <p class="mt-0.5 text-xs text-slate-500">
@@ -135,7 +135,7 @@ $hasUpdates = ((int)($up['core'] ?? 0)) + ((int)($up['plugins'] ?? 0)) + ((int)(
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
           <input type="hidden" name="id" value="<?= $id ?>">
           <button class="btn-secondary h-9 px-3 text-sm text-rose-600 hover:text-rose-700 dark:text-rose-400">
-            <i data-lucide="trash-2" class="h-4 w-4"></i><span>Remove from the list</span>
+            <i data-lucide="trash" class="h-4 w-4"></i><span>Remove from the list</span>
           </button>
         </form>
       </div>

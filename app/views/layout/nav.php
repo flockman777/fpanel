@@ -15,7 +15,6 @@ $items = [
     ['/databases', 'Database',         'database'],
     ['/email',     'Email',            'mail'],
     ['/wordpress', 'WP Manager',       'panels-top-left'],
-    ['/software',  'DomaiNesia Tools', 'puzzle'],
 ];
 ?>
 <aside id="fp-nav"

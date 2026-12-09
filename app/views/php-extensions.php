@@ -80,7 +80,7 @@ $PHP_HOST = (string)(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION);
 
     <?php if ($ver !== '' && $ver === $PHP_HOST): ?>
       <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-        <i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0"></i>
+        <i data-lucide="triangle-alert" class="mt-0.5 h-4 w-4 shrink-0"></i>
         <span><strong>PHP <?= $e($ver) ?> is also used by this panel.</strong> Every Apply restarts that pool, so the panel is unavailable for about a second.</span>
       </div>
     <?php endif; ?>

@@ -53,7 +53,7 @@ $oErr  = (string)($oData['error'] ?? $oCfg['error'] ?? 'Offsite is not configure
 
     <?php if (!$ready): ?>
       <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-        <i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0"></i>
+        <i data-lucide="triangle-alert" class="mt-0.5 h-4 w-4 shrink-0"></i>
         <span>The backup helper is not installed on this server, so backups cannot be run from the panel.</span>
       </div>
     <?php endif; ?>
@@ -184,7 +184,7 @@ $oErr  = (string)($oData['error'] ?? $oCfg['error'] ?? 'Offsite is not configure
                       <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                       <input type="hidden" name="name" value="<?= $e($b['name']) ?>">
                       <button class="btn-icon hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10" title="Delete archive">
-                        <i data-lucide="trash-2" class="h-4 w-4"></i>
+                        <i data-lucide="trash" class="h-4 w-4"></i>
                       </button>
                     </form>
                   </div>
@@ -206,7 +206,7 @@ $oErr  = (string)($oData['error'] ?? $oCfg['error'] ?? 'Offsite is not configure
     </section>
 
     <div class="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-      <i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0"></i>
+      <i data-lucide="triangle-alert" class="mt-0.5 h-4 w-4 shrink-0"></i>
       <span>
         <strong>Restore is not available on this page.</strong>
         Restore overwrites a live database, so it can only be run from the shell:

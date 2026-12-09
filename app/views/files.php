@@ -51,13 +51,13 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
 
     <?php if (($error ?? '') !== ''): ?>
       <div class="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-        <i data-lucide="alert-circle" class="mt-0.5 h-4 w-4 shrink-0"></i>
+        <i data-lucide="circle-alert" class="mt-0.5 h-4 w-4 shrink-0"></i>
         <span><?= $e($error) ?></span>
       </div>
     <?php endif; ?>
     <?php if (($ok ?? '') !== ''): ?>
       <div class="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
-        <i data-lucide="check-circle-2" class="mt-0.5 h-4 w-4 shrink-0"></i>
+        <i data-lucide="circle-check-big" class="mt-0.5 h-4 w-4 shrink-0"></i>
         <span><?= $e($ok) ?></span>
       </div>
     <?php endif; ?>
@@ -143,7 +143,7 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
     <!-- Text editor -->
     <section class="card overflow-hidden">
       <header class="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-        <i data-lucide="file-code-2" class="h-4 w-4 text-brand-600"></i>
+        <i data-lucide="file-code" class="h-4 w-4 text-brand-600"></i>
         <h2 class="text-[15px] font-semibold text-slate-800 dark:text-slate-100">Edit: <?= $e($edit['name']) ?></h2>
         <a href="/files?path=<?= $q($cur === '.' ? '' : $cur) ?>" class="btn-icon ml-auto" title="Close editor"><i data-lucide="x" class="h-4 w-4"></i></a>
       </header>
@@ -247,7 +247,7 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
                     <button type="submit" name="name" value="<?= $e($row['name']) ?>" formmethod="post"
                             onclick="return confirm('Delete <?= $e(addslashes($row['name'])) ?>?')"
                             class="btn-icon text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10" title="Delete">
-                      <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
+                      <i data-lucide="trash" class="h-3.5 w-3.5"></i>
                     </button>
                   </div>
                 </td>
@@ -269,7 +269,7 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
             <p class="text-xs text-slate-500"><?= count($dirs) ?> folder, <?= count($files) ?> file</p>
             <button type="submit" class="btn-primary h-8 px-3 text-xs"
                     onclick="return confirm('Delete all selected items?')">
-              <i data-lucide="trash-2" class="h-3.5 w-3.5"></i> Delete selected
+              <i data-lucide="trash" class="h-3.5 w-3.5"></i> Delete selected
             </button>
           </div>
         <?php endif; ?>
