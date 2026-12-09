@@ -52,18 +52,6 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
 <main class="px-4 py-5 sm:px-6 lg:pl-[264px]">
   <div class="mx-auto max-w-6xl space-y-3">
 
-    <div class="flex flex-wrap items-start gap-3">
-      <span class="grid h-10 w-10 shrink-0 place-items-center rounded bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
-        <i data-lucide="folder-open" class="h-5 w-5"></i>
-      </span>
-      <div class="min-w-0 flex-1">
-        <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">File Manager</h1>
-        <p class="mt-0.5 text-sm text-slate-500">
-          <?= $e($me['username']) ?> · <span class="font-mono"><?= $e($list['home'] ?? '') ?></span> · <?= $e($used) ?> used
-        </p>
-      </div>
-    </div>
-
     <?php if (($error ?? '') !== ''): ?>
       <div class="rounded border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"><?= $e($error) ?></div>
     <?php endif; ?>
@@ -78,6 +66,32 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
         <a href="/files" class="btn-primary mt-4 inline-flex">Back to Home</a>
       </section>
     <?php else: ?>
+
+    <div class="fp-fm-top">
+      <div class="fp-fm-title">File Manager</div>
+      <form method="get" action="/files" class="fp-fm-path">
+        <span>Path</span>
+        <input name="path" value="<?= $e($pathVal) ?>" placeholder="/" class="input">
+        <button class="fp-fm-go">Go</button>
+      </form>
+      <div class="fp-fm-search">
+        <i data-lucide="search" class="h-3.5 w-3.5"></i>
+        <input id="fm-search" type="search" placeholder="Search in this folder" aria-label="Search">
+      </div>
+    </div>
+
+    <nav class="fp-fm-crumbs" aria-label="Breadcrumb">
+      <a href="/files"><i data-lucide="home" class="h-3.5 w-3.5"></i>Home</a>
+      <?php foreach ((array)($list['crumbs'] ?? []) as $i => $c): ?>
+        <span class="fp-fm-crumb-sep">›</span>
+        <?php $last = $i === count((array)$list['crumbs']) - 1; ?>
+        <?php if ($last): ?>
+          <span class="is-current"><?= $e($c['label']) ?></span>
+        <?php else: ?>
+          <a href="/files?path=<?= $q((string)$c['path']) ?>"><?= $e($c['label']) ?></a>
+        <?php endif; ?>
+      <?php endforeach; ?>
+    </nav>
 
     <!-- left: folder tree -->
     <div class="grid items-start gap-3 lg:grid-cols-[240px_minmax(0,1fr)]">
@@ -112,15 +126,6 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
     </aside>
 
     <div class="min-w-0 space-y-3">
-    <!-- path bar -->
-    <section class="card">
-      <form method="get" action="/files" class="flex items-center gap-2 px-3 py-2">
-        <span class="shrink-0 text-[11px] font-bold uppercase tracking-wider text-slate-500">Path</span>
-        <input name="path" value="<?= $e($pathVal) ?>" placeholder="/" class="input h-8 min-w-0 flex-1 font-mono text-[12.5px]">
-        <button class="btn-primary h-8 px-3 text-xs">Go</button>
-      </form>
-    </section>
-
     <!-- toolbar -->
     <section class="card">
       <div class="fp-fm-toolbar">
@@ -135,8 +140,8 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
 
         <span class="fp-fm-sep"></span>
 
-        <button type="button" class="fp-fm-btn" data-fm="mkdir"><i data-lucide="folder-plus" class="h-4 w-4"></i><span>New Folder</span></button>
-        <button type="button" class="fp-fm-btn" data-fm="newfile"><i data-lucide="file-plus" class="h-4 w-4"></i><span>New File</span></button>
+        <button type="button" class="fp-fm-btn" data-fm="mkdir"><i data-lucide="folder-plus" class="h-4 w-4"></i><span>+ Folder</span></button>
+        <button type="button" class="fp-fm-btn" data-fm="newfile"><i data-lucide="file-plus" class="h-4 w-4"></i><span>+ File</span></button>
         <button type="button" class="fp-fm-btn" data-fm="upload"><i data-lucide="upload" class="h-4 w-4"></i><span>Upload</span></button>
 
         <span class="fp-fm-sep"></span>
@@ -435,6 +440,19 @@ $isText = static function (string $name) use ($TEXT_EXT): bool {
       }
     });
   });
+
+  var searchBox = document.getElementById('fm-search');
+  if (searchBox) {
+    searchBox.addEventListener('input', function () {
+      var term = this.value.trim().toLowerCase();
+      document.querySelectorAll('#fm-list tbody tr').forEach(function (tr) {
+        var link = tr.querySelector('a');
+        if (!link) { return; }
+        var name = link.textContent.trim().toLowerCase();
+        tr.style.display = (!term || name.indexOf(term) !== -1) ? '' : 'none';
+      });
+    });
+  }
 
   document.getElementById('fm-upload-input').addEventListener('change', function () {
     if (this.files.length) { document.getElementById('fm-upload-form').submit(); }
