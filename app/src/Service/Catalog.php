@@ -70,7 +70,7 @@ final class Catalog
         // ---- 5. Files ---------------------------------------------------
         ['key' => 'cat.files', 'icon' => 'folder-open', 'tiles' => [
             ['tile' => 'tile.fileManager',      'icon' => 'folder-cog',   'href' => '/files',     'requires' => null],
-            ['tile' => 'tile.directoryPrivacy', 'icon' => 'lock-keyhole', 'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'nginx auth_basic'],
+            ['tile' => 'tile.directoryPrivacy', 'icon' => 'lock-keyhole', 'href' => '/directory-privacy', 'requires' => null],
             ['tile' => 'tile.diskUsage',        'icon' => 'hard-drive',   'href' => '/disk-usage','requires' => null],
             ['tile' => 'tile.webDisk',          'icon' => 'hard-drive-upload', 'href' => '#',     'requires' => null, 'soon' => true, 'oss' => 'webdav'],
             ['tile' => 'tile.ftpAccounts',      'icon' => 'network',      'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'pure-ftpd / proftpd'],

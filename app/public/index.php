@@ -17,6 +17,7 @@ use Fpanel\Service\AppRuntime;
 use Fpanel\Service\Backup;
 use Fpanel\Service\Catalog;
 use Fpanel\Service\Cron;
+use Fpanel\Service\DirectoryPrivacy;
 use Fpanel\Service\DiskUsage;
 use Fpanel\Service\DomainManager;
 use Fpanel\Service\FileManager;
@@ -1540,6 +1541,60 @@ $fileView = function (Request $req, ?string $err = null, ?string $ok = null) use
 $router->get('/files', fn (Request $req) => $fileView($req));
 
 // Disk Usage (cPanel: Files > Disk Usage)
+// Directory Privacy (cPanel: Files > Directory Privacy)
+$router->get('/directory-privacy', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    $domains = Connection::all('SELECT id, name, docroot FROM domains WHERE user_id = :u ORDER BY name', ['u' => (int)$me['id']]);
+    $rows = [];
+    foreach ($domains as $d) {
+        foreach (DirectoryPrivacy::listFor((int)$d['id']) as $r) {
+            $rows[] = $r + ['domain' => $d['name'], 'domain_id' => (int)$d['id']];
+        }
+    }
+    return $page('directory-privacy', [
+        'active'  => '/files',
+        'title'   => 'Directory Privacy',
+        'domains' => $domains,
+        'rows'    => $rows,
+        'error'   => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'ok'      => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+    ]);
+});
+
+$router->post('/directory-privacy', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
+        return Response::text('419 invalid CSRF', 419);
+    }
+    $r = DirectoryPrivacy::protect(
+        (int)$me['id'], (string)$me['username'], (int)$req->post_('domain_id', '0'),
+        (string)$req->post_('path', ''), (string)$req->post_('user', ''), (string)$req->post_('pass', '')
+    );
+    return Response::redirect('/directory-privacy?' . ($r['ok']
+        ? 'ok=' . rawurlencode('Folder protected.')
+        : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+$router->post('/directory-privacy/remove', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
+        return Response::text('419 invalid CSRF', 419);
+    }
+    $r = DirectoryPrivacy::unprotect((int)$me['id'], (int)$req->post_('domain_id', '0'), (string)$req->post_('path', ''));
+    return Response::redirect('/directory-privacy?' . ($r['ok']
+        ? 'ok=' . rawurlencode('Protection removed.')
+        : 'err=' . rawurlencode((string)$r['error'])));
+});
+
 $router->get('/disk-usage', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();
     if ($me === null) {

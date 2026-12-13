@@ -399,3 +399,17 @@ CREATE TABLE IF NOT EXISTS domain_redirects (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_domain_redirects_domain ON domain_redirects (domain_id);
+
+-- Directory privacy (password-protected folders). `file` is the htpasswd path
+-- written by the panel; nginx reads it through auth_basic_user_file.
+CREATE TABLE IF NOT EXISTS dir_privacy (
+  id         INTEGER PRIMARY KEY,
+  domain_id  INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+  path       TEXT NOT NULL,
+  user       TEXT NOT NULL,
+  hash       TEXT NOT NULL,
+  file       TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (domain_id, path, user)
+);
+CREATE INDEX IF NOT EXISTS idx_dir_privacy_domain ON dir_privacy (domain_id);

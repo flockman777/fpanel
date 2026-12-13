@@ -282,7 +282,8 @@ final class DomainManager
             $phpIni,
             $port,
             $aliases,
-            $redirects
+            $redirects,
+            self::privacyFor((int)$d['id'])
         );
     }
 
@@ -421,6 +422,15 @@ final class DomainManager
         }
         $user = Connection::one('SELECT username FROM users WHERE id = :i', ['i' => $userId]);
         self::rebuildFor((string)($user['username'] ?? ''), $row);
+    }
+
+    /** Rows for Vhost::render: protected folders of one domain. */
+    private static function privacyFor(int $domainId): array
+    {
+        return Connection::all(
+            'SELECT path, file FROM dir_privacy WHERE domain_id = :i ORDER BY path',
+            ['i' => $domainId]
+        );
     }
 
     public static function delete(int $userId, string $username, int $domainId): array

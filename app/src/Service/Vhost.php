@@ -119,7 +119,7 @@ final class Vhost
         return trim($s, '-.') ?: 'invalid';
     }
 
-    public static function render(string $domain, string $username, string $docroot, string $type, ?string $php, array $phpIni = [], ?int $appPort = null, array $aliases = [], array $redirects = []): string
+    public static function render(string $domain, string $username, string $docroot, string $type, ?string $php, array $phpIni = [], ?int $appPort = null, array $aliases = [], array $redirects = [], array $privacy = []): string
     {
         $slug  = self::slug($domain);
         $names = $domain . ' www.' . $domain;
@@ -176,6 +176,32 @@ final class Vhost
         }
         if ($redirects !== []) {
             $common .= "\n";
+        }
+
+        // Directory privacy (cPanel "Directory Privacy"): one nginx location per
+        // protected folder. "^~" wins over the global \.php$ regex, so PHP files
+        // inside the folder are handled here with the same FPM socket.
+        foreach ($privacy as $pr) {
+            $rel  = '/' . trim((string)($pr['path'] ?? ''), '/') . '/';
+            $file = (string)($pr['file'] ?? '');
+            if ($rel === '//' || $file === '') {
+                continue;
+            }
+            $common .= "    # directory privacy {$rel}\n";
+            $common .= "    location ^~ {$rel} {\n";
+            $common .= "        auth_basic \"Restricted Area\";\n";
+            $common .= "        auth_basic_user_file {$file};\n";
+            if ($isPhp) {
+                $common .= "        location ~ \\.php$ {\n";
+                $common .= "            include snippets/fastcgi-php.conf;\n";
+                $common .= "            fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;\n";
+                $common .= "            fastcgi_pass unix:" . self::fpmSock((string)$php) . ";\n";
+                $common .= "        }\n";
+                $common .= "        try_files \$uri \$uri/ /index.php?\$query_string;\n";
+            } else {
+                $common .= "        try_files \$uri \$uri/ =404;\n";
+            }
+            $common .= "    }\n\n";
         }
 
         // Branch order matters: a runtime app attached to the domain
@@ -345,7 +371,7 @@ final class Vhost
     }
 
     /** Write + enable + validate + reload. Throws with a message on failure. */
-    public static function deploy(string $domain, string $username, string $docroot, string $type, ?string $php, array $phpIni = [], ?int $appPort = null, array $aliases = [], array $redirects = []): void
+    public static function deploy(string $domain, string $username, string $docroot, string $type, ?string $php, array $phpIni = [], ?int $appPort = null, array $aliases = [], array $redirects = [], array $privacy = []): void
     {
         $conf = self::confPath($domain);
         $bak  = null;
@@ -359,7 +385,7 @@ final class Vhost
             $bak = $conf . '.bak';
             copy($conf, $bak);
         }
-        if (file_put_contents($conf, self::render($domain, $username, $docroot, $type, $php, $phpIni, $appPort, $aliases, $redirects)) === false) {
+        if (file_put_contents($conf, self::render($domain, $username, $docroot, $type, $php, $phpIni, $appPort, $aliases, $redirects, $privacy)) === false) {
             throw new \RuntimeException("Failed to write the vhost: {$conf}");
         }
         [$rc, $out] = self::priv('/usr/sbin/nginx', '-t');
