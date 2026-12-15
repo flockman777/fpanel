@@ -64,7 +64,7 @@ final class Catalog
             ['tile' => 'tile.domains',     'icon' => 'globe',       'href' => '/domains',   'requires' => 'domain'],
             ['tile' => 'tile.redirects',   'icon' => 'shuffle',     'href' => '/domains',   'requires' => 'domain'],
             ['tile' => 'tile.zoneEditor',  'icon' => 'list',        'href' => '/zone-editor', 'requires' => 'domain'],
-            ['tile' => 'tile.dynamicDns',  'icon' => 'refresh-cw',  'href' => '#',          'requires' => 'domain', 'soon' => true],
+            ['tile' => 'tile.dynamicDns',  'icon' => 'refresh-cw',  'href' => '/api-tokens', 'requires' => 'domain'],
         ]],
 
         // ---- 5. Files ---------------------------------------------------
@@ -94,7 +94,7 @@ final class Catalog
             ['tile' => 'tile.sshAccess',        'icon' => 'terminal',     'href' => '/security',  'requires' => null],
             ['tile' => 'tile.ipBlocker',        'icon' => 'ban',          'href' => '/security',  'requires' => null],
             ['tile' => 'tile.sslTls',           'icon' => 'lock',         'href' => '/domains',   'requires' => 'domain'],
-            ['tile' => 'tile.apiTokens',        'icon' => 'key-round',    'href' => '#',          'requires' => null, 'soon' => true],
+            ['tile' => 'tile.apiTokens',        'icon' => 'key-round',    'href' => '/api-tokens', 'requires' => null],
             ['tile' => 'tile.hotlink',          'icon' => 'link',         'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'nginx valid_referers'],
             ['tile' => 'tile.leech',            'icon' => 'shield-off',   'href' => '#',          'requires' => null, 'soon' => true],
             ['tile' => 'tile.modsec',           'icon' => 'shield-half',  'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'modsecurity + owasp crs'],
@@ -104,11 +104,11 @@ final class Catalog
 
         // ---- 8. Metrics ------------------------------------------------
         ['key' => 'cat.metrics', 'icon' => 'chart-line', 'tiles' => [
-            ['tile' => 'tile.visitors',      'icon' => 'users',        'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'nginx log parse'],
+            ['tile' => 'tile.visitors',      'icon' => 'users',        'href' => '/metrics',   'requires' => null],
             ['tile' => 'tile.siteQuality',   'icon' => 'gauge',        'href' => '#',          'requires' => null, 'soon' => true],
-            ['tile' => 'tile.errors',        'icon' => 'circle-x',     'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'error.log tail'],
+            ['tile' => 'tile.errors',        'icon' => 'circle-x',     'href' => '/metrics?view=errors', 'requires' => null],
             ['tile' => 'tile.bandwidth',     'icon' => 'activity',     'href' => '/usage',     'requires' => null],
-            ['tile' => 'tile.rawAccess',     'icon' => 'file-text',    'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'access.log download'],
+            ['tile' => 'tile.rawAccess',     'icon' => 'file-text',    'href' => '/metrics?view=raw', 'requires' => null],
             ['tile' => 'tile.awstats',       'icon' => 'chart-column', 'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'awstats / goaccess'],
             ['tile' => 'tile.resourceUsage', 'icon' => 'cpu',          'href' => '/usage',     'requires' => null],
         ]],

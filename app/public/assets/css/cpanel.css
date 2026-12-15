@@ -510,3 +510,13 @@ body.bg-navy .logo-on-navy {
 .fp-wiz-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 6px; background: #eef7f6; color: var(--fp-teal); }
 .fp-wiz-name { font-size: 13px; font-weight: 700; color: #2f3f4d; }
 .fp-wiz-desc { font-size: 11.5px; color: #6b7d8d; line-height: 1.4; }
+
+/* ---------------------------------------------------------------- metrics */
+.fp-metrics-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--fp-border); }
+.fp-metrics-tabs a { padding: 8px 14px; font-size: 12.5px; font-weight: 600; color: #5a6d7c !important; text-decoration: none; border: 1px solid transparent; border-bottom: 0; border-radius: 3px 3px 0 0; }
+.fp-metrics-tabs a:hover { background: #f2f7f9; }
+.fp-metrics-tabs a.is-on { background: #fff; border-color: var(--fp-border); color: #1f3a52 !important; box-shadow: inset 0 2px 0 var(--fp-teal); }
+.fp-log { margin: 0; padding: 12px 14px; max-height: 520px; overflow: auto; background: #fbfcfd; font: 12px/1.55 ui-monospace, Menlo, monospace; color: #24303b; white-space: pre; }
+.fp-code { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 3px; background: #e9f7ef; color: #1f7a43; font-size: 12px; font-weight: 700; }
+.fp-code.is-warn { background: #fff6e0; color: #8a5a00; }
+.fp-code.is-bad { background: #fdecec; color: #a02525; }

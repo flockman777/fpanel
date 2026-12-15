@@ -179,6 +179,42 @@ $id = (int)$d['id'];
       </table>
     </section>
 
+    <!-- Domain features -->
+    <section class="card overflow-hidden">
+      <div class="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+        <span class="grid h-7 w-7 place-items-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
+          <i data-lucide="sliders-horizontal" class="h-4 w-4"></i></span>
+        <div>
+          <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Domain Features</h2>
+          <p class="text-xs text-slate-500">Nginx rules applied to this domain (the vhost is rebuilt on save).</p>
+        </div>
+      </div>
+      <?php $f = (array)($features ?? ['force_https' => 1]); ?>
+      <form method="post" action="/domains/features" class="grid gap-2 px-4 py-3 sm:grid-cols-2">
+        <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+        <input type="hidden" name="domain_id" value="<?= $id ?>">
+        <?php
+        $opts = [
+            'force_https'  => ['Force HTTPS Redirect', 'HTTP visitors are sent to HTTPS (needs a certificate).'],
+            'csp'          => ['Content-Security-Policy (CSP)', 'Adds a strict CSP response header.'],
+            'hotlink'      => ['Hotlink Protection', 'Static files only load from this site itself.'],
+            'xmlrpc_block' => ['Block XML-RPC', 'Disables /xmlrpc.php (common attack target).'],
+            'autoindex'    => ['Directory Indexes', 'Show a file listing when there is no index file.'],
+        ];
+        foreach ($opts as $k => [$label, $hint]): ?>
+          <label class="flex items-start gap-2 rounded border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
+            <input type="checkbox" name="<?= $e($k) ?>" value="1" <?= !empty($f[$k]) ? 'checked' : '' ?>
+                   class="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+            <span><span class="block font-medium text-slate-700 dark:text-slate-200"><?= $e($label) ?></span>
+              <span class="block text-xs text-slate-500"><?= $e($hint) ?></span></span>
+          </label>
+        <?php endforeach; ?>
+        <div class="sm:col-span-2">
+          <button class="btn-primary h-8 px-3 text-xs"><i data-lucide="save" class="h-3.5 w-3.5"></i>Save Features</button>
+        </div>
+      </form>
+    </section>
+
     <!-- Danger zone -->
     <section class="card border-rose-200 dark:border-rose-500/30">
       <div class="flex flex-wrap items-center gap-3 px-4 py-3">

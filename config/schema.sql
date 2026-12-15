@@ -444,3 +444,24 @@ CREATE TABLE IF NOT EXISTS dns_records (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_dns_records_zone ON dns_records (zone_id, name, type);
+
+-- Per-domain feature toggles (Force HTTPS, CSP, hotlink, XML-RPC block, autoindex).
+CREATE TABLE IF NOT EXISTS domain_features (
+  domain_id    INTEGER PRIMARY KEY REFERENCES domains(id) ON DELETE CASCADE,
+  force_https  INTEGER NOT NULL DEFAULT 1,
+  csp          INTEGER NOT NULL DEFAULT 0,
+  hotlink      INTEGER NOT NULL DEFAULT 0,
+  xmlrpc_block INTEGER NOT NULL DEFAULT 0,
+  autoindex    INTEGER NOT NULL DEFAULT 0
+);
+
+-- API tokens (used by Dynamic DNS and future integrations). Only hashes stored.
+CREATE TABLE IF NOT EXISTS api_tokens (
+  id           INTEGER PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name         TEXT NOT NULL,
+  token_hash   TEXT NOT NULL UNIQUE,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  last_used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens (user_id);

@@ -119,7 +119,7 @@ final class Vhost
         return trim($s, '-.') ?: 'invalid';
     }
 
-    public static function render(string $domain, string $username, string $docroot, string $type, ?string $php, array $phpIni = [], ?int $appPort = null, array $aliases = [], array $redirects = [], array $privacy = []): string
+    public static function render(string $domain, string $username, string $docroot, string $type, ?string $php, array $phpIni = [], ?int $appPort = null, array $aliases = [], array $redirects = [], array $privacy = [], array $features = []): string
     {
         $slug  = self::slug($domain);
         $names = $domain . ' www.' . $domain;
@@ -272,6 +272,25 @@ final class Vhost
             $common .= "    location / {\n        try_files \$uri \$uri/ /index.html =404;\n    }\n";
         }
 
+        if (!empty($features['xmlrpc_block'])) {
+            $common .= "    # XML-RPC blocked from the panel\n";
+            $common .= "    location = /xmlrpc.php { deny all; access_log off; }\n\n";
+        }
+        if (!empty($features['autoindex'])) {
+            $common = str_replace("    index index.php index.html;\n", "    index index.php index.html;\n    autoindex on;\n", $common);
+        }
+        if (!empty($features['hotlink'])) {
+            $common .= "    # hotlink protection for static files\n";
+            $common .= "    location ~* \\.(jpe?g|png|gif|webp|svg|ico|css|js|woff2?)$ {\n";
+            $common .= "        valid_referers none blocked server_names;\n";
+            $common .= "        if (\$invalid_referer) { return 403; }\n";
+            $common .= "        try_files \$uri =404;\n";
+            $common .= "    }\n\n";
+        }
+        if (!empty($features['csp'])) {
+            $common .= "    add_header Content-Security-Policy \"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'\" always;\n\n";
+        }
+
         $head  = "# FPanel :: {$domain} (user: {$username})\n";
         $head .= "# Generated automatically by FPanel. Do not edit manually.\n";
 
@@ -289,12 +308,17 @@ final class Vhost
 
         // Certificate exists: the HTTP block answers ACME only and redirects
         // the rest to HTTPS, with the whole site served on 443.
+        $force = !array_key_exists('force_https', $features) || (int)$features['force_https'] === 1;
         $out  = $head . "server {\n";
         $out .= "    listen 80;\n";
         $out .= "    listen [::]:80;\n";
         $out .= "    server_name {$names};\n\n";
         $out .= $acme;
-        $out .= "    location / {\n        return 301 https://\$host\$request_uri;\n    }\n";
+        if ($force) {
+            $out .= "    location / {\n        return 301 https://\$host\$request_uri;\n    }\n";
+        } else {
+            $out .= $common;
+        }
         $out .= "}\n\n";
 
         $out .= "server {\n";
@@ -371,7 +395,7 @@ final class Vhost
     }
 
     /** Write + enable + validate + reload. Throws with a message on failure. */
-    public static function deploy(string $domain, string $username, string $docroot, string $type, ?string $php, array $phpIni = [], ?int $appPort = null, array $aliases = [], array $redirects = [], array $privacy = []): void
+    public static function deploy(string $domain, string $username, string $docroot, string $type, ?string $php, array $phpIni = [], ?int $appPort = null, array $aliases = [], array $redirects = [], array $privacy = [], array $features = []): void
     {
         $conf = self::confPath($domain);
         $bak  = null;
@@ -385,7 +409,7 @@ final class Vhost
             $bak = $conf . '.bak';
             copy($conf, $bak);
         }
-        if (file_put_contents($conf, self::render($domain, $username, $docroot, $type, $php, $phpIni, $appPort, $aliases, $redirects, $privacy)) === false) {
+        if (file_put_contents($conf, self::render($domain, $username, $docroot, $type, $php, $phpIni, $appPort, $aliases, $redirects, $privacy, $features)) === false) {
             throw new \RuntimeException("Failed to write the vhost: {$conf}");
         }
         [$rc, $out] = self::priv('/usr/sbin/nginx', '-t');

@@ -106,6 +106,43 @@ final class Dns
         return self::apply($zoneId);
     }
 
+    /**
+     * Dynamic DNS: point $host (inside one of our zones) at $ip.
+     * Creates the A record if missing, updates it otherwise, then reloads NSD.
+     */
+    public static function setHostIp(string $host, string $ip): array
+    {
+        $host = strtolower(rtrim(trim($host), '.'));
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
+            return ['ok' => false, 'error' => 'Invalid IPv4 address.'];
+        }
+        $zone = null;
+        foreach (self::zones() as $z) {
+            $zn = strtolower((string)$z['name']);
+            if ($host === $zn || str_ends_with($host, '.' . $zn)) {
+                $zone = $z;
+                break;
+            }
+        }
+        if ($zone === null) {
+            return ['ok' => false, 'error' => 'Host is not inside any zone managed here.'];
+        }
+        $zn   = (string)$zone['name'];
+        $name = $host === $zn ? '@' : substr($host, 0, -strlen('.' . $zn));
+        $zid  = (int)$zone['id'];
+        $rec  = Connection::one(
+            "SELECT id FROM dns_records WHERE zone_id = :z AND name = :n AND type = 'A'",
+            ['z' => $zid, 'n' => $name]
+        );
+        if ($rec !== null) {
+            Connection::run('UPDATE dns_records SET content = :c WHERE id = :i', ['c' => $ip, 'i' => (int)$rec['id']]);
+        } else {
+            Connection::insert('dns_records', ['zone_id' => $zid, 'name' => $name, 'type' => 'A', 'content' => $ip, 'ttl' => 60, 'priority' => null]);
+        }
+        $r = self::apply($zid);
+        return $r['ok'] ? ['ok' => true, 'host' => $host, 'ip' => $ip] : $r;
+    }
+
     /** Rebuild the zone file from the DB, check it, then ask NSD to reload. */
     private static function apply(int $zoneId): array
     {

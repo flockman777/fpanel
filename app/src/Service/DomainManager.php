@@ -283,7 +283,8 @@ final class DomainManager
             $port,
             $aliases,
             $redirects,
-            self::privacyFor((int)$d['id'])
+            self::privacyFor((int)$d['id']),
+            (array)(Connection::one('SELECT * FROM domain_features WHERE domain_id = :i', ['i' => (int)$d['id']]) ?? [])
         );
     }
 
@@ -431,6 +432,47 @@ final class DomainManager
             'SELECT path, file FROM dir_privacy WHERE domain_id = :i ORDER BY path',
             ['i' => $domainId]
         );
+    }
+
+    /** Feature toggles (Force HTTPS, CSP, hotlink, XML-RPC, autoindex) for one domain. */
+    public static function features(int $domainId): array
+    {
+        $row = Connection::one('SELECT * FROM domain_features WHERE domain_id = :i', ['i' => $domainId]);
+        return [
+            'force_https'  => $row === null ? 1 : (int)$row['force_https'],
+            'csp'          => $row === null ? 0 : (int)$row['csp'],
+            'hotlink'      => $row === null ? 0 : (int)$row['hotlink'],
+            'xmlrpc_block' => $row === null ? 0 : (int)$row['xmlrpc_block'],
+            'autoindex'    => $row === null ? 0 : (int)$row['autoindex'],
+        ];
+    }
+
+    public static function saveFeatures(int $userId, int $domainId, array $in): array
+    {
+        $d = Connection::one('SELECT id FROM domains WHERE id = :i AND user_id = :u', ['i' => $domainId, 'u' => $userId]);
+        if ($d === null) {
+            return ['ok' => false, 'error' => 'Domain not found.'];
+        }
+        $f = [
+            'force_https'  => !empty($in['force_https']) ? 1 : 0,
+            'csp'          => !empty($in['csp']) ? 1 : 0,
+            'hotlink'      => !empty($in['hotlink']) ? 1 : 0,
+            'xmlrpc_block' => !empty($in['xmlrpc_block']) ? 1 : 0,
+            'autoindex'    => !empty($in['autoindex']) ? 1 : 0,
+        ];
+        Connection::run(
+            'INSERT INTO domain_features (domain_id, force_https, csp, hotlink, xmlrpc_block, autoindex)
+             VALUES (:d, :f, :c, :h, :x, :a)
+             ON CONFLICT(domain_id) DO UPDATE SET force_https=excluded.force_https, csp=excluded.csp,
+                hotlink=excluded.hotlink, xmlrpc_block=excluded.xmlrpc_block, autoindex=excluded.autoindex',
+            ['d' => $domainId, 'f' => $f['force_https'], 'c' => $f['csp'], 'h' => $f['hotlink'], 'x' => $f['xmlrpc_block'], 'a' => $f['autoindex']]
+        );
+        try {
+            self::redeploy($userId, $domainId);
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+        return ['ok' => true, 'error' => null];
     }
 
     public static function delete(int $userId, string $username, int $domainId): array

@@ -17,7 +17,9 @@ use Fpanel\Service\AppRuntime;
 use Fpanel\Service\Backup;
 use Fpanel\Service\Catalog;
 use Fpanel\Service\Cron;
+use Fpanel\Service\ApiToken;
 use Fpanel\Service\DirectoryPrivacy;
+use Fpanel\Service\DomainLogs;
 use Fpanel\Service\Dns;
 use Fpanel\Service\Ftp;
 use Fpanel\Service\DiskUsage;
@@ -429,6 +431,7 @@ $domainManageView = static function (Request $req, ?string $err = null, ?string 
         'd'         => $d,
         'aliases'   => Connection::all('SELECT * FROM domain_aliases WHERE domain_id = :i ORDER BY name', ['i' => $id]),
         'redirects' => Connection::all('SELECT * FROM domain_redirects WHERE domain_id = :i ORDER BY id', ['i' => $id]),
+        'features'  => DomainManager::features($id),
         'error'     => $err,
         'ok'        => $ok,
     ]);
@@ -455,6 +458,21 @@ $domainExtraPost = static function (string $route, callable $fn) use ($auth, $ro
         return Response::redirect('/domains/manage?id=' . $id . '&' . $q);
     });
 };
+
+$router->post('/domains/features', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)$req->post_('domain_id', '0');
+    $r = DomainManager::saveFeatures((int)$me['id'], $id, [
+        'force_https'  => $req->post_('force_https', ''),
+        'csp'          => $req->post_('csp', ''),
+        'hotlink'      => $req->post_('hotlink', ''),
+        'xmlrpc_block' => $req->post_('xmlrpc_block', ''),
+        'autoindex'    => $req->post_('autoindex', ''),
+    ]);
+    return Response::redirect('/domains/manage?id=' . $id . '&' . ($r['ok'] ? 'ok=' . rawurlencode('Domain features saved.') : 'err=' . rawurlencode((string)$r['error'])));
+});
 
 $domainExtraPost('/domains/alias', fn (array $me, Request $req) => DomainManager::addAlias(
     (int)$me['id'], (int)$req->post_('domain_id', '0'), (string)$req->post_('name', '')
@@ -1544,6 +1562,85 @@ $router->get('/files', fn (Request $req) => $fileView($req));
 
 // Disk Usage (cPanel: Files > Disk Usage)
 // Directory Privacy (cPanel: Files > Directory Privacy)
+// API Tokens + Dynamic DNS
+// Metrics: Visitors / Errors / Raw Access (cPanel Metrics group)
+$router->get('/metrics', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $domains = Connection::all('SELECT name FROM domains WHERE user_id = :u ORDER BY name', ['u' => (int)$me['id']]);
+    $want  = (string)$req->query('domain', '');
+    $domain = null;
+    foreach ($domains as $d) {
+        if ($want === '' || $d['name'] === $want) { $domain = $d; break; }
+    }
+    $view = (string)$req->query('view', 'visitors');
+    if (!in_array($view, ['visitors', 'errors', 'raw'], true)) { $view = 'visitors'; }
+    $data = ['ok' => false, 'error' => 'No domain selected.'];
+    if ($domain !== null) {
+        $data = $view === 'visitors'
+            ? DomainLogs::visitors((string)$domain['name'])
+            : DomainLogs::tail((string)$domain['name'], $view === 'errors' ? 'error' : 'access', 200);
+    }
+    return $page('metrics', [
+        'active' => '/dashboard', 'title' => 'Metrics',
+        'domains' => $domains, 'domain' => $domain, 'view' => $view, 'data' => $data,
+    ]);
+});
+
+$router->get('/api-tokens', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('api-tokens', [
+        'active' => '/security', 'title' => 'API Tokens',
+        'rows' => ApiToken::listing((int)$me['id']),
+        'newToken' => null,
+        'error' => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'ok'    => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+    ]);
+});
+
+$router->post('/api-tokens/create', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $r = ApiToken::create((int)$me['id'], (string)$me['username'], (string)$req->post_('name', ''));
+    if (!$r['ok']) {
+        return Response::redirect('/api-tokens?err=' . rawurlencode((string)$r['error']));
+    }
+    return $page('api-tokens', [
+        'active' => '/security', 'title' => 'API Tokens',
+        'rows' => ApiToken::listing((int)$me['id']),
+        'newToken' => (string)$r['token'],
+        'error' => null, 'ok' => 'Token created. Copy it now.',
+    ]);
+});
+
+$router->post('/api-tokens/delete', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $r = ApiToken::revoke((int)$me['id'], (int)$req->post_('id', '0'));
+    return Response::redirect('/api-tokens?' . ($r['ok'] ? 'ok=' . rawurlencode('Token revoked.') : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// Dynamic DNS (public, token-authenticated): GET/POST /api/dyndns?token=&host=&ip=
+$router->get('/api/dyndns', function (Request $req): Response {
+    $token = (string)$req->query('token', '');
+    if ($token === '') {
+        $auth = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+        if (stripos($auth, 'Bearer ') === 0) { $token = trim(substr($auth, 7)); }
+    }
+    $who = ApiToken::verify($token);
+    if ($who === null) {
+        return Response::json(['ok' => false, 'error' => 'invalid token'], 401);
+    }
+    $host = (string)$req->query('host', '');
+    $ip   = (string)$req->query('ip', '');
+    if ($ip === '') { $ip = (string)($req->ip() ?? ''); }
+    $r = Dns::setHostIp($host, $ip);
+    return $r['ok'] ? Response::json(['ok' => true, 'host' => $r['host'], 'ip' => $r['ip']]) : Response::json(['ok' => false, 'error' => $r['error']], 400);
+});
+
 // Zone Editor (cPanel: Domains > Zone Editor) — authoritative NSD records.
 $router->get('/zone-editor', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();
