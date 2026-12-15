@@ -28,6 +28,7 @@ PHP_VERSIONS="${PHP_VERSIONS:-8.3}"
 PHP_DEFAULT="${PHP_DEFAULT:-8.3}"
 WITH_NODE="${WITH_NODE:-1}"
 WITH_PMA="${WITH_PMA:-1}"
+WITH_FTP="${WITH_FTP:-1}"
 ASSUME_YES="${ASSUME_YES:-0}"
 SKIP_PACKAGES="${SKIP_PACKAGES:-0}"
 CERT_OK=0
@@ -96,6 +97,7 @@ while [ $# -gt 0 ]; do
     --root)           FPANEL_ROOT="${2:-}"; shift 2 ;;
     --no-node)        WITH_NODE=0; shift ;;
     --no-pma)         WITH_PMA=0; shift ;;
+    --no-ftp)         WITH_FTP=0; shift ;;
     --skip-packages)  SKIP_PACKAGES=1; shift ;;
     --yes|-y)         ASSUME_YES=1; shift ;;
     -h|--help)        usage; exit 0 ;;
@@ -169,6 +171,13 @@ if [ "$SKIP_PACKAGES" = "0" ]; then
       "php${v}-imagick" "php${v}-redis" "php${v}-apcu" "php${v}-memcached" \
       2>/dev/null || warn "optional php${v} extensions skipped"
   done
+
+  if [ "$WITH_FTP" = "1" ] && ! command -v pure-pw >/dev/null 2>&1; then
+    info "Installing Pure-FTPd (FTP accounts)"
+    echo "pure-ftpd pure-ftpd/conf/Standalone string yes" | debconf-set-selections
+    apt-get install -y -qq --no-install-recommends pure-ftpd \
+      || warn "pure-ftpd failed to install (FTP accounts stay disabled)"
+  fi
 
   if [ "$WITH_PMA" = "1" ]; then
     info "Installing phpMyAdmin (without automatic webserver/DB configuration)"
@@ -271,6 +280,30 @@ install -d -o root    -g root     -m 0700 /var/cache/fpanel 2>/dev/null || true
 install -d -o root    -g root     -m 0700 /var/cache/fpanel/wp 2>/dev/null || true
 
 ok "directories ready"
+
+# --- FTP (pure-ftpd) as virtual users, chrooted to /var/www/<user> -----------
+if [ "$WITH_FTP" = "1" ] && command -v pure-pw >/dev/null 2>&1; then
+  info "Configuring Pure-FTPd for virtual users"
+  FTP_UID="$(getent passwd www-data | cut -d: -f3)"; FTP_UID="${FTP_UID:-33}"
+  install -d -m 0755 /etc/pure-ftpd/auth
+  # Virtual users only: no Unix/PAM login over FTP.
+  rm -f /etc/pure-ftpd/auth/65unix /etc/pure-ftpd/auth/70pam
+  ln -sf ../conf/PureDB /etc/pure-ftpd/auth/40puredb
+  echo "/etc/pure-ftpd/pureftpd.pdb" > /etc/pure-ftpd/conf/PureDB
+  echo "$FTP_UID" > /etc/pure-ftpd/conf/MinUID
+  echo "yes" > /etc/pure-ftpd/conf/ChrootEveryone
+  echo "30000 30100" > /etc/pure-ftpd/conf/PassivePortRange
+  [ -f /etc/pure-ftpd/pureftpd.passwd ] || : > /etc/pure-ftpd/pureftpd.passwd
+  chown root:root /etc/pure-ftpd/pureftpd.passwd
+  chmod 0600 /etc/pure-ftpd/pureftpd.passwd
+  pure-pw mkdb
+  systemctl enable --now pure-ftpd >/dev/null 2>&1 || warn "pure-ftpd is not running"
+  if command -v ufw >/dev/null 2>&1; then
+    ufw allow 21/tcp >/dev/null 2>&1 || true
+    ufw allow 30000:30100/tcp >/dev/null 2>&1 || true
+  fi
+  ok "pure-ftpd ready (virtual users, chrooted)"
+fi
 
 # =============================================================================
 #  4. Copy the application to /srv/fpanel

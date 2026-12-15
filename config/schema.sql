@@ -413,3 +413,13 @@ CREATE TABLE IF NOT EXISTS dir_privacy (
   UNIQUE (domain_id, path, user)
 );
 CREATE INDEX IF NOT EXISTS idx_dir_privacy_domain ON dir_privacy (domain_id);
+
+-- FTP accounts (pure-ftpd virtual users, chrooted to the account home).
+CREATE TABLE IF NOT EXISTS ftp_accounts (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL UNIQUE,
+  home       TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_ftp_accounts_user ON ftp_accounts (user_id);

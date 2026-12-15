@@ -1,0 +1,46 @@
+#!/bin/sh
+# fpanel-ftp — manage pure-ftpd virtual accounts. Called by www-data through sudo.
+# Usage:
+#   fpanel-ftp add <name> <paneluser>   (password on stdin, twice)
+#   fpanel-ftp pass <name>              (password on stdin, twice)
+#   fpanel-ftp del <name>
+#   fpanel-ftp list
+set -eu
+PASSWD=/etc/pure-ftpd/pureftpd.passwd
+
+valid_name() {
+  printf '%s' "$1" | grep -qE '^[a-z0-9][a-z0-9_]{2,15}$' || { echo "invalid ftp username" >&2; exit 2; }
+}
+valid_user() {
+  printf '%s' "$1" | grep -qE '^[a-z0-9][a-z0-9_.-]{0,31}$' || { echo "invalid panel user" >&2; exit 2; }
+}
+
+cmd="${1:-}"
+case "$cmd" in
+  add)
+    name="${2:-}"; user="${3:-}"
+    valid_name "$name"; valid_user "$user"
+    [ -d "/var/www/$user" ] || { echo "panel user has no home directory" >&2; exit 3; }
+    read -r p1; read -r p2
+    [ -n "$p1" ] && [ "$p1" = "$p2" ] || { echo "passwords do not match" >&2; exit 4; }
+    printf '%s\n%s\n' "$p1" "$p2" | pure-pw useradd "$name" -f "$PASSWD" -u 33 -g 33 -d "/var/www/$user" -m >/dev/null
+    echo "ok"
+    ;;
+  pass)
+    name="${2:-}"; valid_name "$name"
+    read -r p1; read -r p2
+    [ -n "$p1" ] && [ "$p1" = "$p2" ] || { echo "passwords do not match" >&2; exit 4; }
+    printf '%s\n%s\n' "$p1" "$p2" | pure-pw passwd "$name" -f "$PASSWD" -m >/dev/null
+    echo "ok"
+    ;;
+  del)
+    name="${2:-}"; valid_name "$name"
+    pure-pw userdel "$name" -f "$PASSWD" -m >/dev/null
+    echo "ok"
+    ;;
+  list)
+    pure-pw list -f "$PASSWD" 2>/dev/null || true
+    ;;
+  *)
+    echo "usage: fpanel-ftp add|pass|del|list" >&2; exit 1 ;;
+esac

@@ -18,6 +18,7 @@ use Fpanel\Service\Backup;
 use Fpanel\Service\Catalog;
 use Fpanel\Service\Cron;
 use Fpanel\Service\DirectoryPrivacy;
+use Fpanel\Service\Ftp;
 use Fpanel\Service\DiskUsage;
 use Fpanel\Service\DomainManager;
 use Fpanel\Service\FileManager;
@@ -1542,6 +1543,48 @@ $router->get('/files', fn (Request $req) => $fileView($req));
 
 // Disk Usage (cPanel: Files > Disk Usage)
 // Directory Privacy (cPanel: Files > Directory Privacy)
+// FTP Accounts (pure-ftpd virtual users)
+$router->get('/ftp-accounts', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    return $page('ftp-accounts', [
+        'active'    => '/files',
+        'title'     => 'FTP Accounts',
+        'rows'      => Ftp::listing((int)$me['id']),
+        'available' => Ftp::available(),
+        'home'      => FileManager::home((string)$me['username']),
+        'error'     => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'ok'        => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+    ]);
+});
+
+$router->post('/ftp-accounts', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $r = Ftp::create((int)$me['id'], (string)$me['username'],
+        (string)$req->post_('user', ''), (string)$req->post_('pass', ''), (string)$req->post_('pass2', ''));
+    return Response::redirect('/ftp-accounts?' . ($r['ok'] ? 'ok=' . rawurlencode('FTP account created.') : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+$router->post('/ftp-accounts/pass', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $r = Ftp::setPassword((int)$me['id'], (int)$req->post_('id', '0'), (string)$req->post_('pass', ''), (string)$req->post_('pass2', ''));
+    return Response::redirect('/ftp-accounts?' . ($r['ok'] ? 'ok=' . rawurlencode('Password changed.') : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+$router->post('/ftp-accounts/delete', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $r = Ftp::delete((int)$me['id'], (int)$req->post_('id', '0'));
+    return Response::redirect('/ftp-accounts?' . ($r['ok'] ? 'ok=' . rawurlencode('FTP account deleted.') : 'err=' . rawurlencode((string)$r['error'])));
+});
+
 $router->get('/directory-privacy', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();
     if ($me === null) {

@@ -73,7 +73,7 @@ final class Catalog
             ['tile' => 'tile.directoryPrivacy', 'icon' => 'lock-keyhole', 'href' => '/directory-privacy', 'requires' => null],
             ['tile' => 'tile.diskUsage',        'icon' => 'hard-drive',   'href' => '/disk-usage','requires' => null],
             ['tile' => 'tile.webDisk',          'icon' => 'hard-drive-upload', 'href' => '#',     'requires' => null, 'soon' => true, 'oss' => 'webdav'],
-            ['tile' => 'tile.ftpAccounts',      'icon' => 'network',      'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'pure-ftpd / proftpd'],
+            ['tile' => 'tile.ftpAccounts',      'icon' => 'network',      'href' => '/ftp-accounts', 'requires' => null],
             ['tile' => 'tile.backup',           'icon' => 'archive',      'href' => '/backups',   'requires' => null],
             ['tile' => 'tile.backupWizard',     'icon' => 'archive-restore', 'href' => '/backups','requires' => null],
         ]],
