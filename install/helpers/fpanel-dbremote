@@ -1,0 +1,24 @@
+#!/bin/sh
+# fpanel-dbremote — enable/disable MariaDB remote TCP access (bind-address) for the panel.
+# Usage: fpanel-dbremote status|enable|disable
+set -eu
+CONF=/etc/mysql/mariadb.conf.d/50-server.cnf
+case "${1:-status}" in
+  status)
+    grep -E '^[[:space:]]*bind-address' "$CONF" | head -1
+    ;;
+  enable)
+    sed -i -E 's/^[[:space:]]*bind-address[[:space:]]*=.*/bind-address            = 0.0.0.0/' "$CONF"
+    systemctl restart mariadb
+    ufw allow 3306/tcp >/dev/null 2>&1 || true
+    echo ok
+    ;;
+  disable)
+    sed -i -E 's/^[[:space:]]*bind-address[[:space:]]*=.*/bind-address            = 127.0.0.1/' "$CONF"
+    systemctl restart mariadb
+    ufw delete allow 3306/tcp >/dev/null 2>&1 || true
+    echo ok
+    ;;
+  *)
+    echo "usage: fpanel-dbremote status|enable|disable" >&2; exit 1;;
+esac

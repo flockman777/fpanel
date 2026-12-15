@@ -22,6 +22,7 @@ use Fpanel\Service\CacheService;
 use Fpanel\Service\GoAccess;
 use Fpanel\Service\PanelCleaner;
 use Fpanel\Service\Postgres;
+use Fpanel\Service\RemoteDb;
 use Fpanel\Service\Scanner;
 use Fpanel\Service\ApiToken;
 use Fpanel\Service\DirectoryPrivacy;
@@ -1569,6 +1570,40 @@ $router->get('/files', fn (Request $req) => $fileView($req));
 // Disk Usage (cPanel: Files > Disk Usage)
 // Directory Privacy (cPanel: Files > Directory Privacy)
 // API Tokens + Dynamic DNS
+// Remote Database Access (MariaDB)
+$remoteDbView = static function (Request $req, ?string $err = null, ?string $ok = null, ?array $newCred = null) use ($page, $auth) {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('remote-mysql', [
+        'active' => '/databases', 'title' => 'Remote Database Access',
+        'dbs' => MariaDb::listing((string)$me['username'])['databases'] ?? [],
+        'enabled' => RemoteDb::enabled(), 'available' => RemoteDb::available(),
+        'newCred' => $newCred, 'error' => $err, 'ok' => $ok,
+    ]);
+};
+$router->get('/remote-mysql', fn (Request $req) => $remoteDbView($req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null));
+
+$router->post('/remote-mysql/toggle', function (Request $req) use ($remoteDbView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $on = $req->post_('on', '0') === '1';
+    $r = RemoteDb::set($on);
+    return $remoteDbView($req, $r['ok'] ? null : (string)$r['error'], $r['ok'] ? ('Remote access ' . ($on ? 'enabled' : 'disabled') . '.') : null);
+});
+
+$router->post('/remote-mysql/add', function (Request $req) use ($remoteDbView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $r = RemoteDb::addHost((string)$me['username'], (int)$req->post_('dbuser', '0'), (string)$req->post_('host', ''));
+    if (!$r['ok']) { return $remoteDbView($req, (string)$r['error']); }
+    return $remoteDbView($req, null, 'Remote access added.', $r);
+});
+
 // Security Scanner (ClamAV, on demand)
 $router->get('/security-scanner', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();

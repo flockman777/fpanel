@@ -42,7 +42,7 @@ final class MariaDb
      * Passwords go through STDIN, not argv: argv can be read by other
      * processes on this machine through `ps`.
      */
-    private static function helper(array $args, ?string $stdin = null): array
+    public static function helper(array $args, ?string $stdin = null): array
     {
         if (!is_executable(self::HELPER)) {
             return ['ok' => false, 'error' => 'The MariaDB helper is not installed on the server.'];

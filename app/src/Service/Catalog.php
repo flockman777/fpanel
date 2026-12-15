@@ -83,7 +83,7 @@ final class Catalog
             ['tile' => 'tile.phpmyadmin',   'icon' => 'table',        'href' => '/databases', 'requires' => 'database'],
             ['tile' => 'tile.manageDb',     'icon' => 'database',     'href' => '/databases', 'requires' => 'database'],
             ['tile' => 'tile.dbWizard',     'icon' => 'wand-sparkles','href' => '/databases', 'requires' => 'database'],
-            ['tile' => 'tile.remoteMysql',  'icon' => 'globe-lock',   'href' => '#',          'requires' => 'database', 'soon' => true],
+            ['tile' => 'tile.remoteMysql',  'icon' => 'globe-lock',   'href' => '/remote-mysql', 'requires' => 'database'],
             ['tile' => 'tile.pgDatabases',  'icon' => 'database',     'href' => '/postgres',  'requires' => null],
             ['tile' => 'tile.pgWizard',     'icon' => 'wand-sparkles','href' => '#',          'requires' => null, 'soon' => true],
             ['tile' => 'tile.phppgadmin',   'icon' => 'table',        'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'phppgadmin / adminer'],

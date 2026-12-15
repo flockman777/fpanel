@@ -1,0 +1,4 @@
+# FPanel: toggle MariaDB remote TCP access through a validated helper.
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-dbremote status, \
+    /usr/local/sbin/fpanel-dbremote enable, \
+    /usr/local/sbin/fpanel-dbremote disable
