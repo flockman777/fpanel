@@ -18,6 +18,7 @@ use Fpanel\Service\Backup;
 use Fpanel\Service\Catalog;
 use Fpanel\Service\Cron;
 use Fpanel\Service\DirectoryPrivacy;
+use Fpanel\Service\Dns;
 use Fpanel\Service\Ftp;
 use Fpanel\Service\DiskUsage;
 use Fpanel\Service\DomainManager;
@@ -1543,6 +1544,50 @@ $router->get('/files', fn (Request $req) => $fileView($req));
 
 // Disk Usage (cPanel: Files > Disk Usage)
 // Directory Privacy (cPanel: Files > Directory Privacy)
+// Zone Editor (cPanel: Domains > Zone Editor) — authoritative NSD records.
+$router->get('/zone-editor', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $zones = Dns::zones();
+    $want  = (int)$req->query('zone', 0);
+    $zone  = null;
+    foreach ($zones as $z) {
+        if ($want === 0 || (int)$z['id'] === $want) { $zone = $z; break; }
+    }
+    return $page('zone-editor', [
+        'active' => '/domains', 'title' => 'Zone Editor',
+        'zones' => $zones, 'zone' => $zone,
+        'records' => $zone ? Dns::records((int)$zone['id']) : [],
+        'available' => Dns::available(),
+        'error' => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'ok'    => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+    ]);
+});
+
+$router->post('/zone-editor/record', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $zid = (int)$req->post_('zone_id', '0');
+    $prio = $req->post_('priority', '');
+    $r = Dns::addRecord($zid, (string)$req->post_('name', ''), (string)$req->post_('type', 'A'),
+        (string)$req->post_('content', ''), (int)$req->post_('ttl', '300'),
+        $prio === '' ? null : (int)$prio);
+    return Response::redirect('/zone-editor?zone=' . $zid . '&' . ($r['ok'] ? 'ok=' . rawurlencode('Record added.') : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+$router->post('/zone-editor/delete', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $zid = (int)$req->post_('zone_id', '0');
+    $r = Dns::deleteRecord($zid, (int)$req->post_('record_id', '0'));
+    return Response::redirect('/zone-editor?zone=' . $zid . '&' . ($r['ok'] ? 'ok=' . rawurlencode('Record deleted.') : 'err=' . rawurlencode((string)$r['error'])));
+});
+
 // FTP Accounts (pure-ftpd virtual users)
 $router->get('/ftp-accounts', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();
@@ -1575,6 +1620,52 @@ $router->post('/ftp-accounts/pass', function (Request $req) use ($auth): Respons
     if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
     $r = Ftp::setPassword((int)$me['id'], (int)$req->post_('id', '0'), (string)$req->post_('pass', ''), (string)$req->post_('pass2', ''));
     return Response::redirect('/ftp-accounts?' . ($r['ok'] ? 'ok=' . rawurlencode('Password changed.') : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// Backup Wizard (cPanel: Files > Backup Wizard)
+$router->get('/backup-wizard', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    return $page('backup-wizard', [
+        'active' => '/files', 'title' => 'Backup Wizard',
+        'data'   => Backup::listing(),
+        'ready'  => Backup::available(),
+        'dbs'    => [],
+        'step'   => 'choose', 'kind' => 'full', 'db' => '',
+        'error'  => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'ok'     => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+    ]);
+});
+
+$router->post('/backup-wizard', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $step = (string)$req->post_('step', 'choose');
+    $kind = (string)$req->post_('kind', 'full');
+    $ok   = null; $err = null;
+    if ($step === 'run') {
+        $r = Backup::create();
+        if ($r['ok']) {
+            $ok = (string)($r['message'] ?? 'Backup finished.');
+            Audit::log('backup.wizard', (int)$me['id'], (string)$me['username'], 'backup', 'wizard', $req->ip(), 'ok', []);
+        } else {
+            $err = (string)$r['error'];
+        }
+        $step = 'done';
+    } elseif ($step !== 'confirm') {
+        $step = 'choose';
+    }
+    return $page('backup-wizard', [
+        'active' => '/files', 'title' => 'Backup Wizard',
+        'data'   => Backup::listing(),
+        'ready'  => Backup::available(),
+        'dbs'    => [],
+        'step'   => $step, 'kind' => $kind, 'db' => '',
+        'error'  => $err, 'ok' => $ok,
+    ]);
 });
 
 $router->post('/ftp-accounts/delete', function (Request $req) use ($auth): Response {

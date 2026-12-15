@@ -494,3 +494,19 @@ body.bg-navy .logo-on-navy {
 .fp-du-total { font-size: 12.5px; font-weight: 600; color: #5a6d7c; }
 .fp-du-bar { height: 8px; border-radius: 4px; background: #eef2f5; overflow: hidden; min-width: 120px; }
 .fp-du-bar > span { display: block; height: 100%; background: linear-gradient(90deg, #0d9488, #2dd4bf); }
+
+/* ------------------------------------------------------------ backup wizard */
+.fp-wiz-steps { display: flex; gap: 0; list-style: none; margin: 0; padding: 0; }
+.fp-wiz-steps li { flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--fp-border); background: #f7f9fb; font-size: 12px; font-weight: 600; color: #6b7d8d; }
+.fp-wiz-steps li + li { border-left: 0; }
+.fp-wiz-steps li b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #dbe3ea; color: #5a6d7c; font-size: 11px; }
+.fp-wiz-steps li.is-on { background: #e6f4f3; color: #0f766e; border-color: #a7dcd6; }
+.fp-wiz-steps li.is-on b { background: var(--fp-teal); color: #fff; }
+.fp-wiz-steps li.is-done { color: #2f7a52; }
+.fp-wiz-steps li.is-done b { background: #2f9e62; color: #fff; }
+.fp-wiz-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 12px; border: 1px solid var(--fp-border); border-radius: 3px; background: #fff; text-align: center; cursor: pointer; }
+.fp-wiz-card:has(input:checked) { border-color: var(--fp-teal); box-shadow: 0 0 0 2px rgba(13,148,136,.14); background: #f6fbfb; }
+.fp-wiz-card > input[type=radio] { position: absolute; opacity: 0; }
+.fp-wiz-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 6px; background: #eef7f6; color: var(--fp-teal); }
+.fp-wiz-name { font-size: 13px; font-weight: 700; color: #2f3f4d; }
+.fp-wiz-desc { font-size: 11.5px; color: #6b7d8d; line-height: 1.4; }

@@ -63,7 +63,7 @@ final class Catalog
         ['key' => 'cat.domains', 'icon' => 'globe', 'tiles' => [
             ['tile' => 'tile.domains',     'icon' => 'globe',       'href' => '/domains',   'requires' => 'domain'],
             ['tile' => 'tile.redirects',   'icon' => 'shuffle',     'href' => '/domains',   'requires' => 'domain'],
-            ['tile' => 'tile.zoneEditor',  'icon' => 'list',        'href' => '#',          'requires' => 'domain', 'soon' => true],
+            ['tile' => 'tile.zoneEditor',  'icon' => 'list',        'href' => '/zone-editor', 'requires' => 'domain'],
             ['tile' => 'tile.dynamicDns',  'icon' => 'refresh-cw',  'href' => '#',          'requires' => 'domain', 'soon' => true],
         ]],
 
@@ -75,7 +75,7 @@ final class Catalog
             ['tile' => 'tile.webDisk',          'icon' => 'hard-drive-upload', 'href' => '#',     'requires' => null, 'soon' => true, 'oss' => 'webdav'],
             ['tile' => 'tile.ftpAccounts',      'icon' => 'network',      'href' => '/ftp-accounts', 'requires' => null],
             ['tile' => 'tile.backup',           'icon' => 'archive',      'href' => '/backups',   'requires' => null],
-            ['tile' => 'tile.backupWizard',     'icon' => 'archive-restore', 'href' => '/backups','requires' => null],
+            ['tile' => 'tile.backupWizard',     'icon' => 'archive-restore', 'href' => '/backup-wizard','requires' => null],
         ]],
 
         // ---- 6. Databases ----------------------------------------------

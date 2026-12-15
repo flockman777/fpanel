@@ -1,0 +1,3 @@
+# FPanel: Zone Editor validates zone files and reloads NSD through this helper.
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-dns /etc/nsd/zones/*, \
+    /usr/local/sbin/fpanel-dns reload

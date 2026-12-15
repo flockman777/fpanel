@@ -1,0 +1,24 @@
+#!/bin/sh
+# fpanel-dns — zone file validation + NSD reload for the panel's Zone Editor.
+# Called by www-data through sudo. Arguments are strictly checked:
+#   fpanel-dns /etc/nsd/zones/<name>.zone   -> nsd-checkzone on that file
+#   fpanel-dns reload                      -> nsd-control reload
+set -eu
+case "${1:-}" in
+  reload)
+    exec nsd-control reload
+    ;;
+  /etc/nsd/zones/*.zone|/etc/nsd/zones/*.zone.new)
+    file="$1"
+    base="$(basename "$file")"
+    zone="${base%.new}"
+    zone="${zone%.zone}"
+    printf '%s' "$zone" | grep -qE '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' || { echo "invalid zone name" >&2; exit 2; }
+    [ -f "$file" ] || { echo "zone file missing" >&2; exit 3; }
+    exec nsd-checkzone "$zone" "$file"
+    ;;
+  *)
+    echo "usage: fpanel-dns <zonefile>|reload" >&2
+    exit 1
+    ;;
+esac

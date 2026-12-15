@@ -423,3 +423,24 @@ CREATE TABLE IF NOT EXISTS ftp_accounts (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_ftp_accounts_user ON ftp_accounts (user_id);
+
+-- Authoritative DNS (NSD) — Zone Editor data. The zone file is generated
+-- from dns_records on every change.
+CREATE TABLE IF NOT EXISTS dns_zones (
+  id         INTEGER PRIMARY KEY,
+  name       TEXT NOT NULL UNIQUE,
+  ip         TEXT NOT NULL,
+  serial     INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS dns_records (
+  id         INTEGER PRIMARY KEY,
+  zone_id    INTEGER NOT NULL REFERENCES dns_zones(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  type       TEXT NOT NULL,
+  content    TEXT NOT NULL,
+  ttl        INTEGER NOT NULL DEFAULT 300,
+  priority   INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_dns_records_zone ON dns_records (zone_id, name, type);
