@@ -23,7 +23,7 @@ final class Catalog
             ['tile' => 'tile.valkey',          'icon' => 'database-zap',      'href' => '/cache',           'requires' => null],
             ['tile' => 'tile.memcached',       'icon' => 'memory-stick',      'href' => '/cache',           'requires' => null],
             ['tile' => 'tile.mongodb',         'icon' => 'leaf',              'href' => '#',                'requires' => null, 'soon' => true,  'oss' => 'mongodb (SSPL) / ferretdb'],
-            ['tile' => 'tile.postgresql',      'icon' => 'database',          'href' => '#',                'requires' => null, 'soon' => true,  'oss' => 'postgresql'],
+            ['tile' => 'tile.postgresql',      'icon' => 'database',          'href' => '/postgres',        'requires' => null],
             ['tile' => 'tile.nginxCache',      'icon' => 'zap',               'href' => '#',                'requires' => null, 'soon' => true,  'oss' => 'nginx proxy_cache'],
             ['tile' => 'tile.panelCleaner',    'icon' => 'brush-cleaning',             'href' => '#',                'requires' => null, 'soon' => true,  'oss' => 'housekeeping job'],
             ['tile' => 'tile.xmlrpc',          'icon' => 'code-xml',          'href' => '/domains',         'requires' => null],
@@ -84,7 +84,7 @@ final class Catalog
             ['tile' => 'tile.manageDb',     'icon' => 'database',     'href' => '/databases', 'requires' => 'database'],
             ['tile' => 'tile.dbWizard',     'icon' => 'wand-sparkles','href' => '/databases', 'requires' => 'database'],
             ['tile' => 'tile.remoteMysql',  'icon' => 'globe-lock',   'href' => '#',          'requires' => 'database', 'soon' => true],
-            ['tile' => 'tile.pgDatabases',  'icon' => 'database',     'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'postgresql'],
+            ['tile' => 'tile.pgDatabases',  'icon' => 'database',     'href' => '/postgres',  'requires' => null],
             ['tile' => 'tile.pgWizard',     'icon' => 'wand-sparkles','href' => '#',          'requires' => null, 'soon' => true],
             ['tile' => 'tile.phppgadmin',   'icon' => 'table',        'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'phppgadmin / adminer'],
         ]],
@@ -99,7 +99,7 @@ final class Catalog
             ['tile' => 'tile.leech',            'icon' => 'shield-off',   'href' => '/domains',   'requires' => null],
             ['tile' => 'tile.modsec',           'icon' => 'shield-half',  'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'modsecurity + owasp crs'],
             ['tile' => 'tile.twoFa',            'icon' => 'smartphone',   'href' => '/security',  'requires' => null],
-            ['tile' => 'tile.securityScanner',  'icon' => 'scan',         'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'clamav / imunifyav alternative'],
+            ['tile' => 'tile.securityScanner',  'icon' => 'scan',         'href' => '/security-scanner', 'requires' => null],
         ]],
 
         // ---- 8. Metrics ------------------------------------------------
@@ -109,7 +109,7 @@ final class Catalog
             ['tile' => 'tile.errors',        'icon' => 'circle-x',     'href' => '/metrics?view=errors', 'requires' => null],
             ['tile' => 'tile.bandwidth',     'icon' => 'activity',     'href' => '/usage',     'requires' => null],
             ['tile' => 'tile.rawAccess',     'icon' => 'file-text',    'href' => '/metrics?view=raw', 'requires' => null],
-            ['tile' => 'tile.awstats',       'icon' => 'chart-column', 'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'awstats / goaccess'],
+            ['tile' => 'tile.awstats',       'icon' => 'chart-column', 'href' => '/awstats',   'requires' => null],
             ['tile' => 'tile.resourceUsage', 'icon' => 'cpu',          'href' => '/usage',     'requires' => null],
         ]],
 

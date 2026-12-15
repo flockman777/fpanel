@@ -1,0 +1,2 @@
+# FPanel: on-demand ClamAV scan of the account home (never a daemon).
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-clamd scan *

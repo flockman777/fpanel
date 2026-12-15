@@ -19,6 +19,10 @@ use Fpanel\Service\Catalog;
 use Fpanel\Service\Cron;
 use Fpanel\Service\Advanced;
 use Fpanel\Service\CacheService;
+use Fpanel\Service\GoAccess;
+use Fpanel\Service\PanelCleaner;
+use Fpanel\Service\Postgres;
+use Fpanel\Service\Scanner;
 use Fpanel\Service\ApiToken;
 use Fpanel\Service\DirectoryPrivacy;
 use Fpanel\Service\DomainLogs;
@@ -1565,6 +1569,120 @@ $router->get('/files', fn (Request $req) => $fileView($req));
 // Disk Usage (cPanel: Files > Disk Usage)
 // Directory Privacy (cPanel: Files > Directory Privacy)
 // API Tokens + Dynamic DNS
+// Security Scanner (ClamAV, on demand)
+$router->get('/security-scanner', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('security-scanner', [
+        'active' => '/security', 'title' => 'Security Scanner',
+        'available' => Scanner::available(), 'result' => null,
+        'error' => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    ]);
+});
+
+$router->post('/security-scanner', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $r = Scanner::scan((string)$me['username']);
+    Audit::log('security.scan', (int)$me['id'], (string)$me['username'], 'scan', 'home', $req->ip(), $r['ok'] ? 'ok' : 'error', ['infected' => $r['infected'] ?? 0]);
+    return $page('security-scanner', [
+        'active' => '/security', 'title' => 'Security Scanner',
+        'available' => Scanner::available(), 'result' => $r,
+        'error' => $r['ok'] ? null : (string)$r['error'],
+    ]);
+});
+
+// Panel Cleaner (Exclusive)
+$router->get('/panel-cleaner', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    return $page('panel-cleaner', [
+        'active' => '/dashboard', 'title' => 'Panel Cleaner',
+        'result' => null,
+        'error' => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'ok'    => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+    ]);
+});
+
+$router->post('/panel-cleaner', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $act = (string)$req->post_('act', 'clean');
+    $r = $act === 'dry' ? PanelCleaner::dryRun() : PanelCleaner::clean();
+    return $page('panel-cleaner', [
+        'active' => '/dashboard', 'title' => 'Panel Cleaner',
+        'result' => $r,
+        'error' => $r['ok'] ? null : (string)($r['error'] ?? 'Cleanup failed.'),
+        'ok' => $r['ok'] ? ($act === 'dry' ? 'Preview (nothing was deleted).' : 'Cleanup finished.') : null,
+    ]);
+});
+
+// Awstats (GoAccess on demand)
+$router->get('/awstats', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $domains = Connection::all('SELECT name FROM domains WHERE user_id = :u ORDER BY name', ['u' => (int)$me['id']]);
+    $want = (string)$req->query('domain', '');
+    $domain = null;
+    foreach ($domains as $d) { if ($want === '' || $d['name'] === $want) { $domain = $d; break; } }
+    $report = null;
+    if ($domain !== null && ($req->query('run') ?? '') === '1') {
+        $report = GoAccess::report((string)$domain['name']);
+    }
+    return $page('awstats', [
+        'active' => '/dashboard', 'title' => 'Awstats (GoAccess)',
+        'domains' => $domains, 'domain' => $domain, 'report' => $report,
+        'available' => GoAccess::available(),
+    ]);
+});
+
+// PostgreSQL Databases (optional service)
+$pgView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth) {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $u = (string)$me['username'];
+    return $page('postgres', [
+        'active' => '/databases', 'title' => 'PostgreSQL Databases',
+        'active_service' => Postgres::serviceActive(),
+        'dbs' => Postgres::listing($u),
+        'prefix' => strtolower(preg_replace('/[^a-z0-9]/i', '', $u) ?? 'user') . '_',
+        'error' => $err, 'ok' => $ok,
+    ]);
+};
+$router->get('/postgres', fn (Request $req) => $pgView($req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null));
+
+$router->post('/postgres/service', function (Request $req) use ($pgView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $r = (string)$req->post_('act', 'start') === 'stop' ? Postgres::stop() : Postgres::start();
+    return $pgView($req, $r['ok'] ? null : (string)$r['error'], $r['ok'] ? 'PostgreSQL service updated.' : null);
+});
+
+$router->post('/postgres/create', function (Request $req) use ($pgView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $r = Postgres::create((int)$me['id'], (string)$me['username'], (string)$req->post_('name', ''), (string)$req->post_('pass', ''));
+    return $pgView($req, $r['ok'] ? null : (string)$r['error'],
+        $r['ok'] ? 'Database ' . $r['db'] . ' created (user ' . $r['user'] . ').' : null);
+});
+
+$router->post('/postgres/delete', function (Request $req) use ($pgView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $r = Postgres::delete((int)$me['id'], (int)$req->post_('id', '0'));
+    return $pgView($req, $r['ok'] ? null : (string)$r['error'], $r['ok'] ? 'PostgreSQL database deleted.' : null);
+});
+
 // Cache Services (Exclusive: Redis / Valkey / Memcached, off by default)
 $router->get('/cache', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();

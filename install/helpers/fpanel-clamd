@@ -1,0 +1,12 @@
+#!/bin/sh
+# fpanel-clamd — on-demand ClamAV scan of one account's home directory.
+# Usage: fpanel-clamd scan <username>   (never runs a daemon)
+set -eu
+[ "${1:-}" = "scan" ] || { echo "usage: fpanel-clamd scan <username>" >&2; exit 1; }
+user="${2:-}"
+printf '%s' "$user" | grep -qE '^[a-z0-9][a-z0-9_.-]{0,31}$' || { echo "invalid user" >&2; exit 2; }
+home="/var/www/$user"
+[ -d "$home" ] || { echo "home directory not found" >&2; exit 3; }
+command -v clamscan >/dev/null 2>&1 || { echo "clamscan is not installed" >&2; exit 4; }
+# freshclam updates are disabled; use the database that is already present.
+exec timeout 240 clamscan --infected --no-summary -r --max-filesize=20M --max-scansize=200M "$home" 2>&1 || true

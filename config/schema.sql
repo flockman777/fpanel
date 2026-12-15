@@ -468,6 +468,17 @@ CREATE TABLE IF NOT EXISTS api_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens (user_id);
 
+-- PostgreSQL databases (cPanel: Databases > PostgreSQL Databases)
+CREATE TABLE IF NOT EXISTS pg_databases (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  dbname     TEXT NOT NULL UNIQUE,
+  dbuser     TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_pg_databases_user ON pg_databases (user_id);
+
 -- Preferences columns on users (added to fresh installs here; upgrades run
 -- ALTER TABLE from db:migrate-prefs).
 -- users.language TEXT NOT NULL DEFAULT 'en', users.contact_email TEXT

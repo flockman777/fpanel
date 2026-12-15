@@ -1,0 +1,5 @@
+# FPanel: PostgreSQL start/stop + validated single-statement SQL.
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-pg start, \
+    /usr/local/sbin/fpanel-pg stop, \
+    /usr/local/sbin/fpanel-pg status, \
+    /usr/local/sbin/fpanel-pg sql *

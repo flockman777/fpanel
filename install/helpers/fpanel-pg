@@ -1,0 +1,26 @@
+#!/bin/sh
+# fpanel-pg — start/stop PostgreSQL and run validated SQL for the panel's
+# PostgreSQL Databases page. Called by www-data through sudo.
+#   fpanel-pg start | stop | status
+#   fpanel-pg sql '<single SQL statement>'
+set -eu
+case "${1:-}" in
+  start)  systemctl enable --now postgresql >/dev/null 2>&1 || systemctl start postgresql >/dev/null; echo ok;;
+  stop)   systemctl stop postgresql >/dev/null; echo ok;;
+  status) systemctl is-active postgresql || true;;
+  sql)
+    sql="${2:-}"
+    [ -n "$sql" ] || { echo "missing sql" >&2; exit 2; }
+    # No multi-statement payloads and no psql meta-commands.
+    printf '%s' "$sql" | grep -qE ";" && { echo "semicolon not allowed" >&2; exit 3; }
+    case "$sql" in
+      \\*) echo "meta-commands not allowed" >&2; exit 3 ;;
+    esac
+    # Only the statements the PostgreSQL Databases page issues.
+    printf '%s' "$sql" | grep -qiE "^(SELECT 1 FROM pg_(roles|database)|CREATE (ROLE|DATABASE) [a-z0-9_]+|ALTER ROLE [a-z0-9_]+|DROP (DATABASE|ROLE) IF EXISTS [a-z0-9_]+)" \
+      || { echo "statement not allowed" >&2; exit 4; }
+    exec runuser -u postgres -- psql -At -v ON_ERROR_STOP=1 -c "$sql"
+    ;;
+  *)
+    echo "usage: fpanel-pg start|stop|status|sql <statement>" >&2; exit 1;;
+esac
