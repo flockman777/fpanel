@@ -1,0 +1,4 @@
+# FPanel: optional cache services are toggled through this helper.
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-cache status, \
+    /usr/local/sbin/fpanel-cache enable *, \
+    /usr/local/sbin/fpanel-cache disable *

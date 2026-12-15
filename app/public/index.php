@@ -18,6 +18,7 @@ use Fpanel\Service\Backup;
 use Fpanel\Service\Catalog;
 use Fpanel\Service\Cron;
 use Fpanel\Service\Advanced;
+use Fpanel\Service\CacheService;
 use Fpanel\Service\ApiToken;
 use Fpanel\Service\DirectoryPrivacy;
 use Fpanel\Service\DomainLogs;
@@ -1564,6 +1565,31 @@ $router->get('/files', fn (Request $req) => $fileView($req));
 // Disk Usage (cPanel: Files > Disk Usage)
 // Directory Privacy (cPanel: Files > Directory Privacy)
 // API Tokens + Dynamic DNS
+// Cache Services (Exclusive: Redis / Valkey / Memcached, off by default)
+$router->get('/cache', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    return $page('cache', [
+        'active' => '/dashboard', 'title' => 'Cache Services',
+        'status' => CacheService::status(), 'available' => CacheService::available(),
+        'error' => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'ok'    => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+    ]);
+});
+
+$router->post('/cache', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $svc = (string)$req->post_('svc', '');
+    $on  = $req->post_('on', '0') === '1';
+    $r   = CacheService::set($svc, $on);
+    Audit::log('cache.toggle', (int)$me['id'], (string)$me['username'], 'cache', $svc, $req->ip(), $r['ok'] ? 'ok' : 'error', ['on' => $on]);
+    return Response::redirect('/cache?' . ($r['ok'] ? 'ok=' . rawurlencode($svc . ($on ? ' started.' : ' stopped.')) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
 // Advanced: Track DNS + MIME Types
 $router->get('/track-dns', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();

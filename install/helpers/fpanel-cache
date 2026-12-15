@@ -1,0 +1,33 @@
+#!/bin/sh
+# fpanel-cache — start/stop optional cache services on demand.
+# Redis and Valkey both use port 6379, so enabling one disables the other.
+# Usage: fpanel-cache status | enable <redis|valkey|memcached> | disable <...>
+set -eu
+cmd="${1:-status}"; svc="${2:-}"
+case "$cmd" in
+  status)
+    for s in redis-server valkey-server memcached; do
+      printf '%s=%s\n' "$s" "$(systemctl is-active "$s" 2>/dev/null || true)"
+    done
+    ;;
+  enable)
+    case "$svc" in
+      redis)     systemctl disable --now valkey-server >/dev/null 2>&1 || true; systemctl enable --now redis-server >/dev/null;;
+      valkey)    systemctl disable --now redis-server >/dev/null 2>&1 || true; systemctl enable --now valkey-server >/dev/null;;
+      memcached) systemctl enable --now memcached >/dev/null;;
+      *) echo "unknown service" >&2; exit 2;;
+    esac
+    echo ok
+    ;;
+  disable)
+    case "$svc" in
+      redis)     systemctl disable --now redis-server >/dev/null;;
+      valkey)    systemctl disable --now valkey-server >/dev/null;;
+      memcached) systemctl disable --now memcached >/dev/null;;
+      *) echo "unknown service" >&2; exit 2;;
+    esac
+    echo ok
+    ;;
+  *)
+    echo "usage: fpanel-cache status|enable|disable <service>" >&2; exit 1;;
+esac
