@@ -197,6 +197,18 @@ switch ($cmd) {
         out("OK schema applied");
         break;
 
+    case 'db:migrate-prefs':
+        // Preferences (language, contact email) live on the users row.
+        $cols = array_column(Connection::all('PRAGMA table_info(users)'), 'name');
+        foreach ([['language', "TEXT NOT NULL DEFAULT 'en'"], ['contact_email', 'TEXT']] as [$c, $def]) {
+            if (!in_array($c, $cols, true)) {
+                Connection::pdo()->exec("ALTER TABLE users ADD COLUMN {$c} {$def}");
+                out("+ users.{$c}");
+            }
+        }
+        out('OK preferences columns ready');
+        break;
+
     case 'db:migrate-domain-extras':
         // Aliases (parked domains) + path redirects. schema.sql uses CREATE
         // TABLE IF NOT EXISTS, which is enough here because both are new

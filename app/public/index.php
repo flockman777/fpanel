@@ -17,6 +17,7 @@ use Fpanel\Service\AppRuntime;
 use Fpanel\Service\Backup;
 use Fpanel\Service\Catalog;
 use Fpanel\Service\Cron;
+use Fpanel\Service\Advanced;
 use Fpanel\Service\ApiToken;
 use Fpanel\Service\DirectoryPrivacy;
 use Fpanel\Service\DomainLogs;
@@ -1563,6 +1564,83 @@ $router->get('/files', fn (Request $req) => $fileView($req));
 // Disk Usage (cPanel: Files > Disk Usage)
 // Directory Privacy (cPanel: Files > Directory Privacy)
 // API Tokens + Dynamic DNS
+// Advanced: Track DNS + MIME Types
+$router->get('/track-dns', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $host = trim((string)$req->query('host', ''));
+    return $page('track-dns', [
+        'active' => '/dashboard', 'title' => 'Track DNS',
+        'host' => $host,
+        'result' => $host === '' ? null : Advanced::lookup($host),
+    ]);
+});
+
+$router->get('/mime-types', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    return $page('mime-types', [
+        'active' => '/dashboard', 'title' => 'MIME Types',
+        'mimes' => Advanced::mimeTypes(),
+        'error' => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'ok'    => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+    ]);
+});
+
+$router->post('/mime-types', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $type = trim((string)$req->post_('type', ''));
+    $ext  = trim((string)$req->post_('ext', ''));
+    $map  = Advanced::mimeTypes();
+    $map[$type] = $ext;
+    $r = Advanced::saveMimeTypes($map);
+    return Response::redirect('/mime-types?' . ($r['ok'] ? 'ok=' . rawurlencode('MIME type saved.') : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// Preferences: language + contact information (per user, stored in the users row)
+$prefView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth) {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('preferences', [
+        'active' => '/account', 'title' => 'Preferences',
+        'lang' => (string)($me['language'] ?? 'en'),
+        'contactEmail' => (string)($me['contact_email'] ?? $me['email']),
+        'contactNotify' => (string)($me['contact_notify'] ?? '1'),
+        'error' => $err, 'ok' => $ok,
+    ]);
+};
+$router->get('/preferences', fn (Request $req) => $prefView(
+    $req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null
+));
+
+$router->post('/preferences/language', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $lang = (string)$req->post_('lang', 'en');
+    if (!in_array($lang, ['en', 'id'], true)) { $lang = 'en'; }
+    Connection::run('UPDATE users SET language = :l WHERE id = :i', ['l' => $lang, 'i' => (int)$me['id']]);
+    return Response::redirect('/preferences?ok=' . rawurlencode('Language changed.'));
+});
+
+$router->post('/preferences/contact', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $email = trim((string)$req->post_('contact_email', ''));
+    if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        return Response::redirect('/preferences?err=' . rawurlencode('Enter a valid email address.'));
+    }
+    Connection::run('UPDATE users SET contact_email = :e WHERE id = :i', ['e' => $email, 'i' => (int)$me['id']]);
+    return Response::redirect('/preferences?ok=' . rawurlencode('Contact information saved.'));
+});
+
 // Metrics: Visitors / Errors / Raw Access (cPanel Metrics group)
 $router->get('/metrics', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();

@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS users (
   totp_secret     TEXT,
   totp_enabled    INTEGER NOT NULL DEFAULT 0,
   ssh_keys        TEXT NOT NULL DEFAULT '[]',        -- JSON
+  language        TEXT NOT NULL DEFAULT 'en',
+  contact_email   TEXT,
   failed_logins   INTEGER NOT NULL DEFAULT 0,
   locked_until    TEXT,
   last_login_at   TEXT,
@@ -465,3 +467,7 @@ CREATE TABLE IF NOT EXISTS api_tokens (
   last_used_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens (user_id);
+
+-- Preferences columns on users (added to fresh installs here; upgrades run
+-- ALTER TABLE from db:migrate-prefs).
+-- users.language TEXT NOT NULL DEFAULT 'en', users.contact_email TEXT
