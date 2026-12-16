@@ -105,10 +105,10 @@ foreach ($sites as $w) {
               <a href="/wordpress/<?= (int)$w['id'] ?>/manage" class="fp-fm-btn" title="Manage"><i data-lucide="sliders-horizontal" class="h-4 w-4"></i><span>Manage</span></a>
               <a href="https://<?= $e($dname) ?>/wp-admin/" target="_blank" rel="noopener" class="fp-fm-btn" title="wp-admin"><i data-lucide="external-link" class="h-4 w-4"></i><span>Login</span></a>
               <form method="post" action="/wordpress/forget" class="inline"
-                    onsubmit="return confirm('Remove from the list? Files and database will not be deleted.')">
+                    onsubmit="return confirm('Remove WordPress? Files and database will be deleted.')">
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                 <input type="hidden" name="id" value="<?= (int)$w['id'] ?>">
-                <button class="btn-icon text-rose-600" title="Remove from list"><i data-lucide="trash" class="h-4 w-4"></i></button>
+                <button class="btn-icon text-rose-600" title="Remove WordPress (files + database)"><i data-lucide="trash" class="h-4 w-4"></i></button>
               </form>
             </td>
           </tr>

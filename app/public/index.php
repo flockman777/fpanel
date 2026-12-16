@@ -1449,7 +1449,7 @@ $router->post('/wordpress/forget', function (Request $req) use ($auth, $wpView):
         return Response::text('419 invalid CSRF', 419);
     }
     $id = (int)$req->post_('id', 0);
-    $r  = Wp::forget((string)$me['username'], $id);
+    $r  = Wp::uninstall((string)$me['username'], $id);
     Audit::log('wp.forget', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id,
         $req->ip(), $r['ok'] ? 'ok' : 'error', []);
     if (!$r['ok']) {

@@ -179,7 +179,21 @@ final class Wp
         }
 
         if (is_file($docroot . '/wp-load.php')) {
-            return self::err('This domain already has WordPress. Delete it through the File Manager to install again.');
+            // A leftover from a manual delete? If wp_sites has no row for this
+            // domain we can safely remove the old core files + its database.
+            $tracked = Connection::value('SELECT id FROM wp_sites WHERE domain_id = :d', ['d' => (int)$domain['id']]);
+            if ($tracked !== null) {
+                return self::err('This domain already has a WordPress installation. Remove it first.');
+            }
+            $dbId = 0;
+            $cfg  = $docroot . '/wp-config.php';
+            if (is_file($cfg) && preg_match("/define\\(\\s*'DB_NAME'\\s*,\\s*'([^']+)'/", (string)file_get_contents($cfg), $m)) {
+                $prefix = strtolower(preg_replace('/[^a-z0-9]/i', '', $username) ?? '') . '_';
+                $short  = str_starts_with($m[1], $prefix) ? substr($m[1], strlen($prefix)) : $m[1];
+                $rowDb  = Connection::one('SELECT id FROM databases WHERE name = :n', ['n' => $short]);
+                if ($rowDb !== null) { $dbId = (int)$rowDb['id']; }
+            }
+            self::cleanup($username, $dbId, $docroot);
         }
 
         // Version: use the requested one when listed, otherwise the newest.
@@ -625,6 +639,40 @@ final class Wp
      *
      * @return array{ok: bool, error: string|null, message: string|null}
      */
+    /**
+     * Fully remove an installation: WordPress files in the docroot + its
+     * database and database user (cPanel's "Remove").
+     */
+    public static function uninstall(string $username, int $id): array
+    {
+        $row = self::own($username, $id);
+        if ($row === null) {
+            return self::err('Installation not found.');
+        }
+        $docroot = (string)$row['docroot'];
+        $dbId = 0;
+        // Find the database name in wp-config.php before the files go away.
+        $cfg = $docroot . '/wp-config.php';
+        $dbName = '';
+        if (is_file($cfg)) {
+            if (preg_match("/define\\(\\s*'DB_NAME'\\s*,\\s*'([^']+)'/", (string)file_get_contents($cfg), $m)) {
+                $dbName = (string)$m[1];
+            }
+        }
+        if ($dbName !== '') {
+            $prefix = strtolower(preg_replace('/[^a-z0-9]/i', '', $username) ?? '') . '_';
+            $short  = str_starts_with($dbName, $prefix) ? substr($dbName, strlen($prefix)) : $dbName;
+            $rowDb  = Connection::one('SELECT id FROM databases WHERE name = :n', ['n' => $short]);
+            if ($rowDb !== null) {
+                $dbId = (int)$rowDb['id'];
+            }
+        }
+        self::cleanup($username, $dbId, $docroot);
+        Connection::run('DELETE FROM wp_sites WHERE id = :i', ['i' => $id]);
+        Audit::log('wp.uninstall', (int)$row['user_id'], $username, 'wp_site', (string)$id, '-', 'ok', ['db' => $dbName]);
+        return ['ok' => true, 'error' => null, 'message' => 'WordPress removed: files and database deleted.'];
+    }
+
     public static function forget(string $username, int $id): array
     {
         $row = self::own($username, $id);
@@ -947,7 +995,8 @@ final class Wp
         // Only WordPress core files are deleted; other users' files in the
         // docroot must not be touched.
         foreach (['wp-admin', 'wp-includes', 'wp-login.php', 'wp-settings.php',
-                  'wp-load.php', 'index.php', 'wp-config.php', 'wp-content',
+                  'wp-load.php', 'index.php', 'wp-config.php', 'wp-config-sample.php',
+                  'wp-activate.php', 'wp-content',
                   'wp-blog-header.php', 'wp-comments-post.php', 'wp-cron.php',
                   'wp-links-opml.php', 'wp-mail.php', 'wp-signup.php',
                   'wp-trackback.php', 'xmlrpc.php', 'readme.html', 'license.txt'] as $f) {
@@ -978,8 +1027,14 @@ final class Wp
         if ($id < 1) {
             return null;
         }
+        // Join the domain: callers need docroot, domain_name and domain_type
+        // (Manage page, uninstall, staging...). Returning only w.* left those
+        // keys undefined and broke uninstall/manage.
         return Connection::one(
-            'SELECT w.* FROM wp_sites w JOIN users u ON u.id = w.user_id
+            'SELECT w.*, d.docroot, d.name AS domain_name, d.type AS domain_type
+               FROM wp_sites w
+               JOIN domains d ON d.id = w.domain_id
+               JOIN users u ON u.id = w.user_id
               WHERE u.username = :u AND w.id = :i',
             ['u' => $username, 'i' => $id]
         );
