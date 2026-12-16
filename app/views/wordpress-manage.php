@@ -40,10 +40,13 @@ $hasUpdates = ((int)($up['core'] ?? 0)) + ((int)($up['plugins'] ?? 0)) + ((int)(
           &middot; staging <span class="font-mono"><?= (int)($ov['is_staging'] ?? 0) === 1 ? 'yes' : 'no' ?></span>
         </p>
       </div>
-      <a href="https://<?= $e($dom) ?>/wp-admin/" target="_blank" rel="noopener"
-         class="btn-secondary h-9 px-3 text-sm">
-        <i data-lucide="layout-dashboard" class="h-4 w-4"></i><span>Open wp-admin</span>
-      </a>
+      <form method="post" action="/wordpress/login" target="_blank" rel="noopener" class="inline">
+        <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+        <input type="hidden" name="id" value="<?= (int)$id ?>">
+        <button class="btn-primary h-9 px-3 text-sm">
+          <i data-lucide="log-in" class="h-4 w-4"></i><span>Login to wp-admin</span>
+        </button>
+      </form>
     </div>
 
     <!-- ===== status update ===== -->
