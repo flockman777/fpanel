@@ -206,6 +206,7 @@ final class Wp
         self::writeJob($job, [
             'state'   => 'running',
             'step'    => 'waiting',
+            'percent' => 2,
             'version' => $version,
             'started' => gmdate('Y-m-d H:i:s'),
         ]);
@@ -257,7 +258,7 @@ final class Wp
             return self::err('Invalid docroot.');
         }
 
-        self::writeJob($job, ['step' => 'creating the database']);
+        self::writeJob($job, ['step' => 'creating the database', 'percent' => 12]);
         $suffix  = bin2hex(random_bytes(5));
         $dbName  = 'wp_' . $suffix;
         $dbUser  = 'wpu_' . $suffix;
@@ -295,7 +296,7 @@ final class Wp
                 (string)($args['admin_email'] ?? ''),
                 $dbNameReal, $dbUserReal, $dbPass,
                 static function (string $step) use ($job): void {
-                    self::writeJob($job, ['step' => $step]);
+                    self::writeJob($job, ['step' => $step, 'percent' => self::percentFor($step)]);
                 }
             );
             if (!$r['ok']) {
@@ -331,6 +332,7 @@ final class Wp
         self::writeJob($job, [
             'state'    => 'done',
             'step'     => "WordPress $installed installed",
+            'percent'  => 100,
             'finished' => gmdate('Y-m-d H:i:s'),
         ]);
         self::pruneJobs();
@@ -361,6 +363,19 @@ final class Wp
     {
         $j = self::latestJob($username);
         return $j !== null && (string)($j['state'] ?? '') === 'running';
+    }
+
+    /** Coarse progress (0-100) from the human-readable step text. */
+    public static function percentFor(string $step): int
+    {
+        $s = strtolower($step);
+        if (str_contains($s, 'installed') || str_contains($s, 'done')) { return 100; }
+        if (str_contains($s, 'core install')) { return 88; }
+        if (str_contains($s, 'wp-config')) { return 74; }
+        if (str_contains($s, 'extract')) { return 58; }
+        if (str_contains($s, 'download') || str_contains($s, 'cache')) { return 32; }
+        if (str_contains($s, 'database')) { return 12; }
+        return 5;
     }
 
     private static function newJob(string $username, string $domain): int

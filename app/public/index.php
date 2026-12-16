@@ -1366,6 +1366,25 @@ $wpView = function (Request $req, ?string $err = null, ?string $ok = null) use (
 
 $router->get('/wordpress', fn (Request $req) => $wpView($req));
 
+// Live progress of the latest WordPress install/update job (polled by the page).
+$router->get('/wordpress/job', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::json(['ok' => false, 'error' => 'login required'], 401); }
+    $j = Wp::latestJob((string)$me['username']);
+    if ($j === null) { return Response::json(['ok' => false, 'error' => 'no job']); }
+    $state = (string)($j['state'] ?? '');
+    $step  = (string)($j['step'] ?? '');
+    return Response::json([
+        'ok'      => true,
+        'job'     => (int)($j['job'] ?? 0),
+        'domain'  => (string)($j['domain'] ?? ''),
+        'state'   => $state,
+        'step'    => $step,
+        'percent' => isset($j['percent']) ? (int)$j['percent'] : ($state === 'done' ? 100 : Wp::percentFor($step)),
+        'running' => $state === 'running',
+    ]);
+});
+
 $router->post('/wordpress/install', function (Request $req) use ($auth, $wpView): Response {
     $me = $auth->user();
     if ($me === null) {

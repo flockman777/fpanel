@@ -47,14 +47,27 @@ foreach ($sites as $w) {
     <?php if (($ok ?? '') !== ''): ?><p class="fp-fm-alert is-ok"><?= $e($ok) ?></p><?php endif; ?>
 
     <?php if ($job !== []): ?>
-      <?php $state = (string)($job['state'] ?? ''); $done = $state === 'done'; $fail = $state === 'error'; ?>
-      <section class="fp-fm-pane" id="wp-job" <?= $running ? 'data-refresh="6"' : '' ?>>
+      <?php
+        $state = (string)($job['state'] ?? '');
+        $done  = $state === 'done';
+        $fail  = $state === 'error';
+        $pct   = isset($job['percent']) ? (int)$job['percent'] : ($done ? 100 : \Fpanel\Service\Wp::percentFor((string)($job['step'] ?? '')));
+        $pct   = max(0, min(100, $pct));
+      ?>
+      <section class="fp-fm-pane" id="wp-job" data-job="<?= (int)($job['job'] ?? 0) ?>" data-state="<?= $e($state) ?>">
         <div class="fp-fm-toolbar">
-          <b style="font-size:12px;color:<?= $fail ? '#a02525' : ($done ? '#1f7a43' : '#40596b') ?>">
+          <b id="wp-job-title" style="font-size:12px;color:<?= $fail ? '#a02525' : ($done ? '#1f7a43' : '#40596b') ?>">
             <?= $running ? 'Installing WordPress' : ($done ? 'Installation complete' : 'Installation failed') ?>
-            at <?= $e((string)($job['domain'] ?? '')) ?>
+            at <span id="wp-job-domain"><?= $e((string)($job['domain'] ?? '')) ?></span>
           </b>
-          <span class="ml-auto text-[11.5px] text-slate-500"><?= $e((string)($job['step'] ?? '')) ?></span>
+          <span class="ml-auto text-[11.5px] text-slate-500" id="wp-job-step"><?= $e((string)($job['step'] ?? '')) ?></span>
+        </div>
+        <div class="px-4 py-3">
+          <div class="fp-wp-progress"><span id="wp-job-bar" style="width:<?= $pct ?>%"></span></div>
+          <div class="mt-1 flex items-center justify-between text-[11.5px] text-slate-500">
+            <span><?= $running ? 'This runs in the background — you can leave the page.' : ($done ? 'WordPress is ready. The list below has been refreshed.' : 'Installation failed.') ?></span>
+            <span id="wp-job-pct"><?= $pct ?>%</span>
+          </div>
         </div>
       </section>
     <?php endif; ?>
@@ -171,17 +184,53 @@ foreach ($sites as $w) {
 <script>
   (function () {
     var input = document.getElementById('wp-filter');
-    if (!input) { return; }
-    input.addEventListener('input', function () {
-      var q = this.value.trim().toLowerCase();
-      document.querySelectorAll('#wp-list tbody tr[data-search]').forEach(function (tr) {
-        tr.hidden = !!q && tr.getAttribute('data-search').indexOf(q) === -1;
+    if (input) {
+      input.addEventListener('input', function () {
+        var q = this.value.trim().toLowerCase();
+        document.querySelectorAll('#wp-list tbody tr[data-search]').forEach(function (tr) {
+          tr.hidden = !!q && tr.getAttribute('data-search').indexOf(q) === -1;
+        });
       });
-    });
-    var el = document.getElementById('wp-job');
-    if (el) {
-      var wait = parseInt(el.getAttribute('data-refresh') || '0', 10);
-      if (wait > 0) { setTimeout(function () { location.reload(); }, wait * 1000); }
+    }
+
+    var job = document.getElementById('wp-job');
+    if (!job) { return; }
+    var state = job.getAttribute('data-state');
+    var title = document.getElementById('wp-job-title');
+    var step  = document.getElementById('wp-job-step');
+    var bar   = document.getElementById('wp-job-bar');
+    var pct   = document.getElementById('wp-job-pct');
+
+    function paint(j) {
+      if (step) { step.textContent = j.step || ''; }
+      if (bar)  { bar.style.width = (j.percent || 0) + '%'; }
+      if (pct)  { pct.textContent = (j.percent || 0) + '%'; }
+      if (j.state === 'done') {
+        if (bar) { bar.style.background = '#2f9e62'; }
+        if (title) { title.textContent = 'Installation complete at ' + (j.domain || ''); title.style.color = '#1f7a43'; }
+      } else if (j.state === 'error') {
+        if (bar) { bar.style.background = '#c0392b'; }
+        if (title) { title.textContent = 'Installation failed at ' + (j.domain || ''); title.style.color = '#a02525'; }
+      } else if (title) {
+        title.textContent = 'Installing WordPress at ' + (j.domain || '');
+      }
+    }
+
+    if (state === 'running') {
+      var timer = setInterval(function () {
+        fetch('/wordpress/job', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (!j || !j.ok) { return; }
+            paint(j);
+            if (!j.running) {
+              clearInterval(timer);
+              // Let the final state be seen for a moment, then refresh the list.
+              setTimeout(function () { location.reload(); }, 900);
+            }
+          })
+          .catch(function () { /* keep the last state, retry next tick */ });
+      }, 900);
     }
   })();
 </script>

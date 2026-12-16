@@ -524,3 +524,7 @@ body.bg-navy .logo-on-navy {
 /* WordPress Manager */
 .fp-wp-mark { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 4px; background: #f3f7fa; border: 1px solid #e1e8ee; flex-shrink: 0; }
 .fp-wp-mark img { display: block; }
+
+/* WordPress install progress */
+.fp-wp-progress { height: 10px; border-radius: 5px; background: #e8eef3; overflow: hidden; }
+.fp-wp-progress > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #0d9488, #2dd4bf); transition: width .35s ease; }
