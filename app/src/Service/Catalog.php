@@ -128,7 +128,7 @@ final class Catalog
             ['tile' => 'tile.cronJobs',       'icon' => 'timer',        'href' => '/cron',      'requires' => 'cron'],
             ['tile' => 'tile.trackDns',       'icon' => 'search',       'href' => '/track-dns', 'requires' => null],
             ['tile' => 'tile.indexes',        'icon' => 'list',         'href' => '/domains',   'requires' => null],
-            ['tile' => 'tile.errorPages',     'icon' => 'file-x',       'href' => '#',          'requires' => null, 'soon' => true],
+            ['tile' => 'tile.errorPages',     'icon' => 'file-x',       'href' => '/error-pages', 'requires' => null],
             ['tile' => 'tile.apacheHandlers', 'icon' => 'file-cog',     'href' => '#',          'requires' => null, 'soon' => true],
             ['tile' => 'tile.mimeTypes',      'icon' => 'file-type',    'href' => '/mime-types', 'requires' => null],
         ]],

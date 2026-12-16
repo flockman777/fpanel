@@ -149,7 +149,11 @@ final class Vhost
         $common .= "    access_log {$access};\n";
         $common .= "    error_log  {$error};\n";
         $common .= "    client_max_body_size 128M;\n";
-        $common .= "    server_tokens off;\n\n";
+        $common .= "    server_tokens off;\n";
+        // Custom error pages, edited from the panel (cPanel: Advanced > Error Pages).
+        $common .= "    error_page 404 /404.html;\n";
+        $common .= "    error_page 403 /403.html;\n";
+        $common .= "    error_page 500 502 503 504 /50x.html;\n\n";
         $common .= "    # hide dotfiles, except .well-known (used by ACME)\n";
         $common .= "    location ~ /\.(?!well-known) {\n        deny all;\n        access_log off;\n    }\n\n";
 

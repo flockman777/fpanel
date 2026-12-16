@@ -26,6 +26,7 @@ use Fpanel\Service\RemoteDb;
 use Fpanel\Service\Scanner;
 use Fpanel\Service\ApiToken;
 use Fpanel\Service\DirectoryPrivacy;
+use Fpanel\Service\ErrorPages;
 use Fpanel\Service\DomainLogs;
 use Fpanel\Service\Dns;
 use Fpanel\Service\Ftp;
@@ -1741,6 +1742,40 @@ $router->post('/cache', function (Request $req) use ($auth): Response {
     $r   = CacheService::set($svc, $on);
     Audit::log('cache.toggle', (int)$me['id'], (string)$me['username'], 'cache', $svc, $req->ip(), $r['ok'] ? 'ok' : 'error', ['on' => $on]);
     return Response::redirect('/cache?' . ($r['ok'] ? 'ok=' . rawurlencode($svc . ($on ? ' started.' : ' stopped.')) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// Error Pages (cPanel: Advanced > Error Pages)
+$errPageView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth) {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $domains = Connection::all('SELECT id, name, docroot FROM domains WHERE user_id = :u ORDER BY name', ['u' => (int)$me['id']]);
+    $want = (string)$req->query('domain', '');
+    $domain = null;
+    foreach ($domains as $d) { if ($want === '' || $d['name'] === $want) { $domain = $d; break; } }
+    $key = (string)$req->query('key', '404');
+    if (!isset(ErrorPages::PAGES[$key])) { $key = '404'; }
+    return $page('error-pages', [
+        'active' => '/dashboard', 'title' => 'Error Pages',
+        'domains' => $domains, 'domain' => $domain, 'key' => $key,
+        'body' => $domain ? (string)ErrorPages::read((string)$me['username'], $domain, $key) : '',
+        'error' => $err, 'ok' => $ok,
+    ]);
+};
+$router->get('/error-pages', fn (Request $req) => $errPageView($req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null));
+
+$router->post('/error-pages', function (Request $req) use ($errPageView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $d = Connection::one('SELECT id, name, docroot FROM domains WHERE id = :i AND user_id = :u',
+        ['i' => (int)$req->post_('domain_id', '0'), 'u' => (int)$me['id']]);
+    if ($d === null) { return Response::redirect('/error-pages?err=' . rawurlencode('Domain not found.')); }
+    $key = (string)$req->post_('key', '404');
+    $r = ErrorPages::save((string)$me['username'], $d, $key, (string)$req->post_('body', ''));
+    return Response::redirect('/error-pages?domain=' . rawurlencode((string)$d['name']) . '&key=' . rawurlencode($key) . '&' .
+        ($r['ok'] ? 'ok=' . rawurlencode('Error page saved.') : 'err=' . rawurlencode((string)$r['error'])));
 });
 
 // Advanced: Track DNS + MIME Types

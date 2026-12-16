@@ -520,3 +520,7 @@ body.bg-navy .logo-on-navy {
 .fp-code { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 3px; background: #e9f7ef; color: #1f7a43; font-size: 12px; font-weight: 700; }
 .fp-code.is-warn { background: #fff6e0; color: #8a5a00; }
 .fp-code.is-bad { background: #fdecec; color: #a02525; }
+
+/* WordPress Manager */
+.fp-wp-mark { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 4px; background: #f3f7fa; border: 1px solid #e1e8ee; flex-shrink: 0; }
+.fp-wp-mark img { display: block; }
