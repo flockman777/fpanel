@@ -479,6 +479,17 @@ CREATE TABLE IF NOT EXISTS pg_databases (
 );
 CREATE INDEX IF NOT EXISTS idx_pg_databases_user ON pg_databases (user_id);
 
+-- Git Deploy: repository + branch deployed to a domain docroot.
+CREATE TABLE IF NOT EXISTS git_deploys (
+  id             INTEGER PRIMARY KEY,
+  domain_id      INTEGER NOT NULL UNIQUE REFERENCES domains(id) ON DELETE CASCADE,
+  repo           TEXT NOT NULL,
+  branch         TEXT NOT NULL DEFAULT 'main',
+  last_deploy_at TEXT,
+  last_status    TEXT,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Preferences columns on users (added to fresh installs here; upgrades run
 -- ALTER TABLE from db:migrate-prefs).
 -- users.language TEXT NOT NULL DEFAULT 'en', users.contact_email TEXT

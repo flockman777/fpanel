@@ -26,6 +26,7 @@ use Fpanel\Service\RemoteDb;
 use Fpanel\Service\Scanner;
 use Fpanel\Service\ApiToken;
 use Fpanel\Service\DirectoryPrivacy;
+use Fpanel\Service\GitDeploy;
 use Fpanel\Service\ErrorPages;
 use Fpanel\Service\DomainLogs;
 use Fpanel\Service\Dns;
@@ -1789,6 +1790,33 @@ $router->post('/cache', function (Request $req) use ($auth): Response {
     $r   = CacheService::set($svc, $on);
     Audit::log('cache.toggle', (int)$me['id'], (string)$me['username'], 'cache', $svc, $req->ip(), $r['ok'] ? 'ok' : 'error', ['on' => $on]);
     return Response::redirect('/cache?' . ($r['ok'] ? 'ok=' . rawurlencode($svc . ($on ? ' started.' : ' stopped.')) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// Git Deploy (cPanel: Git Version Control)
+$gitView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth) {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $domains = Connection::all('SELECT id, name FROM domains WHERE user_id = :u ORDER BY name', ['u' => (int)$me['id']]);
+    $rows = Connection::all(
+        'SELECT g.*, d.name AS domain FROM git_deploys g JOIN domains d ON d.id = g.domain_id
+          WHERE d.user_id = :u ORDER BY d.name', ['u' => (int)$me['id']]
+    );
+    return $page('git-deploy', [
+        'active' => '/dashboard', 'title' => 'Git Deploy',
+        'domains' => $domains, 'rows' => $rows, 'error' => $err, 'ok' => $ok,
+    ]);
+};
+$router->get('/git-deploy', fn (Request $req) => $gitView($req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null));
+
+$router->post('/git-deploy', function (Request $req) use ($gitView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $r = GitDeploy::deploy((int)$me['id'], (string)$me['username'], (int)$req->post_('domain_id', '0'),
+        (string)$req->post_('repo', ''), (string)$req->post_('branch', 'main'));
+    return $gitView($req, $r['ok'] ? null : (string)$r['error'], $r['ok'] ? 'Repository deployed.' : null);
 });
 
 // Error Pages (cPanel: Advanced > Error Pages)
