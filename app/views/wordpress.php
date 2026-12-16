@@ -116,7 +116,11 @@ foreach ($sites as $w) {
             <td class="c-date"><?= $e(substr((string)$w['created_at'], 0, 10)) ?></td>
             <td class="c-act" style="white-space:nowrap">
               <a href="/wordpress/<?= (int)$w['id'] ?>/manage" class="fp-fm-btn" title="Manage"><i data-lucide="sliders-horizontal" class="h-4 w-4"></i><span>Manage</span></a>
-              <a href="https://<?= $e($dname) ?>/wp-admin/" target="_blank" rel="noopener" class="fp-fm-btn" title="wp-admin"><i data-lucide="external-link" class="h-4 w-4"></i><span>Login</span></a>
+              <form method="post" action="/wordpress/login" class="inline">
+                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                <input type="hidden" name="id" value="<?= (int)$w['id'] ?>">
+                <button class="fp-fm-btn" title="Log in to wp-admin without typing a password"><i data-lucide="log-in" class="h-4 w-4"></i><span>Login</span></button>
+              </form>
               <button type="button" class="btn-icon text-rose-600" title="Remove WordPress (files + database)"
                       data-wp-remove="<?= (int)$w['id'] ?>" data-wp-domain="<?= $e($dname) ?>"><i data-lucide="trash" class="h-4 w-4"></i></button>
             </td>

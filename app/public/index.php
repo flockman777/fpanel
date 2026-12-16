@@ -1456,6 +1456,21 @@ $router->post('/wordpress/update', function (Request $req) use ($auth, $wpView):
     return $wpView($req, $r['ok'] ? null : (string)$r['error'], $r['ok'] ? (string)$r['message'] : null);
 });
 
+// One-time WordPress auto-login (cPanel-style "Login"): POST with CSRF, then redirect
+// the browser to the domain with a short-lived token consumed by the mu-plugin.
+$router->post('/wordpress/login', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)$req->post_('id', '0');
+    $r  = Wp::loginUrl((string)$me['username'], $id);
+    if (!$r['ok']) {
+        return Response::redirect('/wordpress?err=' . rawurlencode((string)$r['error']));
+    }
+    Audit::log('wp.login', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), 'ok', ['user' => $r['user'] ?? '']);
+    return Response::redirect((string)$r['url']);
+});
+
 $router->post('/wordpress/staging', function (Request $req) use ($auth, $wpView): Response {
     $me = $auth->user();
     if ($me === null) {

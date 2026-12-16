@@ -482,6 +482,47 @@ final class Wp
      *
      * @return array{ok:bool,error?:string,data?:array<string,mixed>}
      */
+    /**
+     * One-time login URL for an installation (cPanel's "Login" button).
+     * Stores a hashed token option through WP-CLI and returns the URL that
+     * the FPanel Auto-Login mu-plugin consumes to set the WP auth cookie.
+     *
+     * @return array{ok:bool,url?:string,error?:?string}
+     */
+    public static function loginUrl(string $username, int $id): array
+    {
+        $row = self::own($username, $id);
+        if ($row === null) {
+            return ['ok' => false, 'error' => 'Installation not found.'];
+        }
+        $docroot = (string)$row['docroot'];
+        if (!is_file($docroot . '/wp-load.php')) {
+            return ['ok' => false, 'error' => 'WordPress files are missing in the docroot.'];
+        }
+        // Make sure the mu-plugin is present (also covers older installs).
+        $muDir = $docroot . '/wp-content/mu-plugins';
+        $mu    = $muDir . '/fpanel-autologin.php';
+        $src   = dirname(__DIR__, 3) . '/app/wp-autologin.php';
+        if (!is_dir($muDir)) { @mkdir($muDir, 0755, true); }
+        if (!is_file($mu) || @filesize($mu) === 0) {
+            if (is_file($src)) { @copy($src, $mu); @chmod($mu, 0644); }
+        }
+        [$rc, $out] = self::wpCli(['--path=' . $docroot, 'user', 'list', '--role=administrator', '--field=user_login', '--number=1', '--allow-root']);
+        $login = trim(strtok($out, "\n") ?: '');
+        if ($rc !== 0 || $login === '') {
+            return ['ok' => false, 'error' => 'No administrator user found in this WordPress.'];
+        }
+        $token = bin2hex(random_bytes(32));
+        $key   = 'fpanel_autologin_' . substr(hash('sha256', $token), 0, 20);
+        $value = (string)json_encode(['user' => $login, 'exp' => time() + 120]);
+        [$rc2, $out2] = self::wpCli(['--path=' . $docroot, 'option', 'update', $key, $value, '--format=json', '--allow-root']);
+        if ($rc2 !== 0) {
+            return ['ok' => false, 'error' => 'Could not create the login token: ' . $out2];
+        }
+        $url = 'https://' . (string)$row['domain_name'] . '/?fp_autologin=' . $token;
+        return ['ok' => true, 'url' => $url, 'error' => null, 'user' => $login];
+    }
+
     public static function overview(string $username, int $id): array
     {
         $w = self::own($username, $id);
