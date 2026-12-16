@@ -105,7 +105,7 @@ final class Catalog
         // ---- 8. Metrics ------------------------------------------------
         ['key' => 'cat.metrics', 'icon' => 'chart-line', 'tiles' => [
             ['tile' => 'tile.visitors',      'icon' => 'users',        'href' => '/metrics',   'requires' => null],
-            ['tile' => 'tile.siteQuality',   'icon' => 'gauge',        'href' => '#',          'requires' => null, 'soon' => true],
+            ['tile' => 'tile.siteQuality',   'icon' => 'gauge',        'href' => '/site-quality', 'requires' => null],
             ['tile' => 'tile.errors',        'icon' => 'circle-x',     'href' => '/metrics?view=errors', 'requires' => null],
             ['tile' => 'tile.bandwidth',     'icon' => 'activity',     'href' => '/usage',     'requires' => null],
             ['tile' => 'tile.rawAccess',     'icon' => 'file-text',    'href' => '/metrics?view=raw', 'requires' => null],
@@ -124,12 +124,12 @@ final class Catalog
 
         // ---- 10. Advanced ----------------------------------------------
         ['key' => 'cat.advanced', 'icon' => 'terminal', 'tiles' => [
-            ['tile' => 'tile.terminal',       'icon' => 'terminal',     'href' => '#',          'requires' => null, 'soon' => true, 'oss' => 'ttyd / shellinabox'],
+            ['tile' => 'tile.terminal',       'icon' => 'terminal',     'href' => '/terminal',  'requires' => null],
             ['tile' => 'tile.cronJobs',       'icon' => 'timer',        'href' => '/cron',      'requires' => 'cron'],
             ['tile' => 'tile.trackDns',       'icon' => 'search',       'href' => '/track-dns', 'requires' => null],
             ['tile' => 'tile.indexes',        'icon' => 'list',         'href' => '/domains',   'requires' => null],
             ['tile' => 'tile.errorPages',     'icon' => 'file-x',       'href' => '/error-pages', 'requires' => null],
-            ['tile' => 'tile.apacheHandlers', 'icon' => 'file-cog',     'href' => '#',          'requires' => null, 'soon' => true],
+            ['tile' => 'tile.apacheHandlers', 'icon' => 'file-cog',     'href' => '/apache-handlers', 'requires' => null],
             ['tile' => 'tile.mimeTypes',      'icon' => 'file-type',    'href' => '/mime-types', 'requires' => null],
         ]],
     ];

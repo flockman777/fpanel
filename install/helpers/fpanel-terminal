@@ -1,0 +1,44 @@
+#!/bin/sh
+# fpanel-terminal — on-demand web terminal (ttyd) for the panel admin.
+# Usage: fpanel-terminal start <token> | stop | status
+# ttyd binds 127.0.0.1:7681 only and is reachable through the panel nginx
+# at /terminal/<token>/ ; it runs as www-data (same user as the panel).
+set -eu
+TOKEN_FILE=/etc/fpanel/terminal-token
+CONF=/etc/nginx/snippets/fpanel-terminal.conf
+case "${1:-status}" in
+  start)
+    token="${2:-}"
+    printf '%s' "$token" | grep -qE '^[a-f0-9]{32}$' || { echo "invalid token" >&2; exit 2; }
+    pkill -f 'ttyd -p 7681' 2>/dev/null || true
+    printf '%s' "$token" > "$TOKEN_FILE"
+    chmod 600 "$TOKEN_FILE"
+    {
+      printf 'location = /terminal/%s { return 301 /terminal/%s/; }\n' "$token" "$token"
+      printf 'location ^~ /terminal/%s/ {\n' "$token"
+      printf '    proxy_pass http://127.0.0.1:7681;\n'
+      printf '    proxy_http_version 1.1;\n'
+      printf '    proxy_set_header Upgrade $http_upgrade;\n'
+      printf '    proxy_set_header Connection "upgrade";\n'
+      printf '    proxy_set_header Host $host;\n'
+      printf '    proxy_set_header X-Real-IP $remote_addr;\n'
+      printf '    proxy_read_timeout 3600s;\n'
+      printf '}\n'
+    } > "$CONF"
+    if ! nginx -t >/dev/null 2>&1; then rm -f "$CONF"; echo "nginx test failed" >&2; exit 3; fi
+    systemctl reload nginx
+    setsid runuser -u www-data -- /usr/bin/ttyd -p 7681 -i 127.0.0.1 -b "/terminal/$token/" -W /bin/bash -l >/dev/null 2>&1 &
+    echo ok
+    ;;
+  stop)
+    pkill -f 'ttyd -p 7681' 2>/dev/null || true
+    rm -f "$CONF" "$TOKEN_FILE"
+    if nginx -t >/dev/null 2>&1; then systemctl reload nginx; fi
+    echo ok
+    ;;
+  status)
+    if pgrep -f 'ttyd -p 7681' >/dev/null 2>&1; then echo running; else echo stopped; fi
+    ;;
+  *)
+    echo "usage: fpanel-terminal start <token>|stop|status" >&2; exit 1;;
+esac

@@ -1,0 +1,4 @@
+# FPanel: on-demand web terminal (ttyd behind nginx, token in the path).
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-terminal start *, \
+    /usr/local/sbin/fpanel-terminal stop, \
+    /usr/local/sbin/fpanel-terminal status

@@ -27,6 +27,8 @@ use Fpanel\Service\Scanner;
 use Fpanel\Service\ApiToken;
 use Fpanel\Service\DirectoryPrivacy;
 use Fpanel\Service\GitDeploy;
+use Fpanel\Service\SiteQuality;
+use Fpanel\Service\Terminal;
 use Fpanel\Service\ErrorPages;
 use Fpanel\Service\DomainLogs;
 use Fpanel\Service\Dns;
@@ -1790,6 +1792,55 @@ $router->post('/cache', function (Request $req) use ($auth): Response {
     $r   = CacheService::set($svc, $on);
     Audit::log('cache.toggle', (int)$me['id'], (string)$me['username'], 'cache', $svc, $req->ip(), $r['ok'] ? 'ok' : 'error', ['on' => $on]);
     return Response::redirect('/cache?' . ($r['ok'] ? 'ok=' . rawurlencode($svc . ($on ? ' started.' : ' stopped.')) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// Terminal (ttyd, on demand, admin only)
+$termView = static function (Request $req, ?string $err = null) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $running = Terminal::running();
+    return $page('terminal', [
+        'active' => '/dashboard', 'title' => 'Terminal',
+        'running' => $running, 'available' => Terminal::available(),
+        'url' => $running ? '/terminal/' . Terminal::token() . '/' : '',
+        'error' => $err,
+    ]);
+};
+$router->get('/terminal', fn (Request $req) => $termView($req));
+$router->post('/terminal/start', function (Request $req) use ($termView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $r = Terminal::start();
+    Audit::log('terminal.start', (int)$me['id'], (string)$me['username'], 'terminal', 'ttyd', $req->ip(), $r['ok'] ? 'ok' : 'error', []);
+    return $termView($req, $r['ok'] ? null : (string)$r['error']);
+});
+$router->post('/terminal/stop', function (Request $req) use ($termView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $r = Terminal::stop();
+    return $termView($req, $r['ok'] ? null : (string)$r['error']);
+});
+
+// Site Quality Monitoring
+$router->get('/site-quality', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $domains = Connection::all('SELECT name FROM domains WHERE user_id = :u ORDER BY name', ['u' => (int)$me['id']]);
+    $rows = [];
+    foreach ($domains as $d) { $rows[] = SiteQuality::check((string)$d['name']); }
+    return $page('site-quality', ['active' => '/dashboard', 'title' => 'Site Quality Monitoring', 'rows' => $rows]);
+});
+
+// Apache Handlers (nginx handler mapping)
+$router->get('/apache-handlers', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('apache-handlers', ['active' => '/dashboard', 'title' => 'Apache Handlers']);
 });
 
 // Git Deploy (cPanel: Git Version Control)
