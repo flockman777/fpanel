@@ -684,6 +684,7 @@ final class Wp
         }
         self::cleanup($username, $dbId, $docroot);
         Connection::run('DELETE FROM wp_sites WHERE id = :i', ['i' => $id]);
+        self::forgetJobs($username, (string)($row['domain_name'] ?? ''));
         Audit::log('wp.uninstall', (int)$row['user_id'], $username, 'wp_site', (string)$id, '-', 'ok', ['db' => $dbName]);
         return ['ok' => true, 'error' => null, 'message' => 'WordPress removed: files and database deleted.'];
     }
@@ -999,6 +1000,19 @@ final class Wp
         @fclose($pipes[1]);
         @fclose($pipes[2]);
         return [proc_close($proc), trim($out . "\n" . $err)];
+    }
+
+    /** Remove job files of one user/domain so a finished banner never lingers. */
+    public static function forgetJobs(string $username, string $domain = ''): void
+    {
+        self::ensureJobDir();
+        foreach (glob(self::JOB_DIR . '/*.json') ?: [] as $f) {
+            $j = self::readJob((int)basename($f, '.json'));
+            if ($j === null || (string)($j['username'] ?? '') !== $username) { continue; }
+            if ($domain === '' || (string)($j['domain'] ?? '') === $domain) {
+                @unlink($f);
+            }
+        }
     }
 
     /** Drop the leftovers of a failed installation: WP files and the database. */

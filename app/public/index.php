@@ -1345,11 +1345,22 @@ $wpView = function (Request $req, ?string $err = null, ?string $ok = null) use (
     }
     $u = (string)$me['username'];
     $versions = Wp::versions();
+    $sites = Wp::listing($u);
+    // A finished job banner is only relevant while that installation exists;
+    // a running job is always shown so progress survives a reload.
+    $job = Wp::latestJob($u);
+    if ($job !== null && (string)($job['state'] ?? '') !== 'running') {
+        $stillThere = false;
+        foreach ($sites as $sw) {
+            if ((string)$sw['domain_name'] === (string)($job['domain'] ?? '')) { $stillThere = true; break; }
+        }
+        if (!$stillThere) { $job = null; }
+    }
 
     return $page('wordpress', [
         'active'   => '/wordpress',
         'title'    => 'WordPress Manager',
-        'sites'    => Wp::listing($u),
+        'sites'    => $sites,
         'versions' => $versions,
         'latest'   => (string)($versions[0] ?? ''),
         // Only PHP domains can be install targets.
@@ -1357,8 +1368,8 @@ $wpView = function (Request $req, ?string $err = null, ?string $ok = null) use (
             "SELECT name, type FROM domains WHERE user_id = :u AND type = 'php' ORDER BY name",
             ['u' => (int)$me['id']]
         ),
-        'job'      => Wp::latestJob($u),
-        'running'  => Wp::jobRunning($u),
+        'job'      => $job,
+        'running'  => $job !== null && (string)($job['state'] ?? '') === 'running',
         'error'    => $err,
         'ok'       => $ok,
     ]);
