@@ -528,3 +528,7 @@ body.bg-navy .logo-on-navy {
 /* WordPress install progress */
 .fp-wp-progress { height: 10px; border-radius: 5px; background: #e8eef3; overflow: hidden; }
 .fp-wp-progress > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #0d9488, #2dd4bf); transition: width .35s ease; }
+
+/* WordPress remove modal overlay (reuses the file-manager dialog box) */
+#wp-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(15,25,35,.45); }
+#wp-modal[hidden] { display: none; }

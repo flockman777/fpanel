@@ -60,7 +60,7 @@ foreach ($sites as $w) {
             <?= $running ? 'Installing WordPress' : ($done ? 'Installation complete' : 'Installation failed') ?>
             at <span id="wp-job-domain"><?= $e((string)($job['domain'] ?? '')) ?></span>
           </b>
-          <span class="ml-auto text-[11.5px] text-slate-500" id="wp-job-step"><?= $e((string)($job['step'] ?? '')) ?></span>
+          <span class="ml-auto text-[11.5px] <?= $fail ? 'font-semibold text-rose-700' : 'text-slate-500' ?>" id="wp-job-step"><?= $e((string)($job['step'] ?? '')) ?></span>
         </div>
         <div class="px-4 py-3">
           <div class="fp-wp-progress"><span id="wp-job-bar" style="width:<?= $pct ?>%"></span></div>
@@ -117,12 +117,8 @@ foreach ($sites as $w) {
             <td class="c-act" style="white-space:nowrap">
               <a href="/wordpress/<?= (int)$w['id'] ?>/manage" class="fp-fm-btn" title="Manage"><i data-lucide="sliders-horizontal" class="h-4 w-4"></i><span>Manage</span></a>
               <a href="https://<?= $e($dname) ?>/wp-admin/" target="_blank" rel="noopener" class="fp-fm-btn" title="wp-admin"><i data-lucide="external-link" class="h-4 w-4"></i><span>Login</span></a>
-              <form method="post" action="/wordpress/forget" class="inline"
-                    onsubmit="return confirm('Remove WordPress? Files and database will be deleted.')">
-                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                <input type="hidden" name="id" value="<?= (int)$w['id'] ?>">
-                <button class="btn-icon text-rose-600" title="Remove WordPress (files + database)"><i data-lucide="trash" class="h-4 w-4"></i></button>
-              </form>
+              <button type="button" class="btn-icon text-rose-600" title="Remove WordPress (files + database)"
+                      data-wp-remove="<?= (int)$w['id'] ?>" data-wp-domain="<?= $e($dname) ?>"><i data-lucide="trash" class="h-4 w-4"></i></button>
             </td>
           </tr>
           <?php endforeach; ?>
@@ -179,6 +175,28 @@ foreach ($sites as $w) {
       </form>
       <?php endif; ?>
     </section>
+
+    <!-- remove confirmation (in-page, no browser dialog) -->
+    <div id="wp-modal" hidden>
+      <div class="fp-modal-box" role="dialog" aria-modal="true" aria-labelledby="wp-modal-title">
+        <div class="fp-modal-head">
+          <h2 id="wp-modal-title">Remove WordPress</h2>
+          <button type="button" class="fp-modal-x" data-wp-cancel aria-label="Close">×</button>
+        </div>
+        <form method="post" action="/wordpress/forget">
+          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+          <input type="hidden" name="id" id="wp-modal-id" value="">
+          <div class="fp-modal-body">
+            <p class="fp-modal-note">Remove <b id="wp-modal-domain"></b> from WordPress Manager?</p>
+            <p class="fp-modal-note" style="color:#a02525">All WordPress files in the document root and its database will be deleted. This cannot be undone.</p>
+          </div>
+          <div class="fp-modal-foot">
+            <button type="button" class="fp-btn-plain" data-wp-cancel>Cancel</button>
+            <button type="submit" class="btn-primary" style="background:#c0392b">Remove WordPress</button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </main>
 <script>
@@ -191,6 +209,23 @@ foreach ($sites as $w) {
           tr.hidden = !!q && tr.getAttribute('data-search').indexOf(q) === -1;
         });
       });
+    }
+
+    // Remove confirmation modal (no browser confirm popup).
+    var wpModal = document.getElementById('wp-modal');
+    if (wpModal) {
+      document.querySelectorAll('[data-wp-remove]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          document.getElementById('wp-modal-id').value = b.getAttribute('data-wp-remove');
+          document.getElementById('wp-modal-domain').textContent = b.getAttribute('data-wp-domain') || '';
+          wpModal.hidden = false;
+        });
+      });
+      document.querySelectorAll('[data-wp-cancel]').forEach(function (b) {
+        b.addEventListener('click', function () { wpModal.hidden = true; });
+      });
+      wpModal.addEventListener('click', function (e) { if (e.target === wpModal) { wpModal.hidden = true; } });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { wpModal.hidden = true; } });
     }
 
     var job = document.getElementById('wp-job');

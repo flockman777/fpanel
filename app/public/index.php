@@ -1349,7 +1349,9 @@ $wpView = function (Request $req, ?string $err = null, ?string $ok = null) use (
     // A finished job banner is only relevant while that installation exists;
     // a running job is always shown so progress survives a reload.
     $job = Wp::latestJob($u);
-    if ($job !== null && (string)($job['state'] ?? '') !== 'running') {
+    // Only a *finished success* needs a matching installation; running jobs and
+    // failures must always be shown so the user sees progress and the error.
+    if ($job !== null && (string)($job['state'] ?? '') === 'done') {
         $stillThere = false;
         foreach ($sites as $sw) {
             if ((string)$sw['domain_name'] === (string)($job['domain'] ?? '')) { $stillThere = true; break; }
