@@ -274,6 +274,8 @@ install -d -o www-data -g www-data -m 0750 /etc/fpanel/htpasswd
 install -d -o root    -g root     -m 0700 /var/backups/fpanel
 install -d -o root    -g root     -m 0755 /var/log/fpanel-cron
 install -d -o root    -g root     -m 0755 /var/lib/fpanel
+# WordPress job state (written by www-data while installing).
+install -d -o www-data -g www-data -m 0755 /var/lib/fpanel/wp
 install -d -o root    -g root     -m 0755 /var/lib/fpanel/php-ext
 install -d -o root    -g root     -m 0755 /var/lib/fpanel/cron
 install -d -o root    -g root     -m 0700 /var/cache/fpanel 2>/dev/null || true

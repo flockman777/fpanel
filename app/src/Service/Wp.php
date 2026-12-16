@@ -160,7 +160,8 @@ final class Wp
             'SELECT COUNT(*) FROM wp_sites w JOIN users u ON u.id = w.user_id WHERE u.username = :u',
             ['u' => $username]
         );
-        if ($used >= $q['max_wp']) {
+        // Users without a package (e.g. the admin account) are unlimited.
+        if (empty($q['unlimited']) && $used >= $q['max_wp']) {
             return self::err("WordPress quota is full ({$used}/{$q['max_wp']}).");
         }
 
@@ -994,12 +995,19 @@ final class Wp
     /** @return array{max_wp: int} */
     private static function quota(string $username): array
     {
-        $v = (int)Connection::value(
-            'SELECT COALESCE(p.max_wp_sites, 0) FROM users u LEFT JOIN packages p ON p.id = u.package_id
+        $row = Connection::one(
+            'SELECT u.role, u.package_id, p.max_wp_sites FROM users u LEFT JOIN packages p ON p.id = u.package_id
               WHERE u.username = :u',
             ['u' => $username]
         );
-        return ['max_wp' => $v];
+        if ($row === null) {
+            return ['max_wp' => 0, 'unlimited' => false];
+        }
+        // Admin accounts and accounts without a package are not limited.
+        if ((string)$row['role'] === 'admin' || $row['package_id'] === null) {
+            return ['max_wp' => 0, 'unlimited' => true];
+        }
+        return ['max_wp' => (int)($row['max_wp_sites'] ?? 0), 'unlimited' => false];
     }
 
     private static function randomPassword(int $len): string
