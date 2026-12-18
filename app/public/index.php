@@ -481,6 +481,7 @@ $router->post('/domains/features', function (Request $req) use ($auth): Response
         'hotlink'      => $req->post_('hotlink', ''),
         'xmlrpc_block' => $req->post_('xmlrpc_block', ''),
         'autoindex'    => $req->post_('autoindex', ''),
+        'page_cache'   => $req->post_('page_cache', ''),
     ]);
     return Response::redirect('/domains/manage?id=' . $id . '&' . ($r['ok'] ? 'ok=' . rawurlencode('Domain features saved.') : 'err=' . rawurlencode((string)$r['error'])));
 });

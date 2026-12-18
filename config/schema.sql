@@ -454,7 +454,8 @@ CREATE TABLE IF NOT EXISTS domain_features (
   csp          INTEGER NOT NULL DEFAULT 0,
   hotlink      INTEGER NOT NULL DEFAULT 0,
   xmlrpc_block INTEGER NOT NULL DEFAULT 0,
-  autoindex    INTEGER NOT NULL DEFAULT 0
+  autoindex    INTEGER NOT NULL DEFAULT 0,
+  page_cache   INTEGER NOT NULL DEFAULT 0
 );
 
 -- API tokens (used by Dynamic DNS and future integrations). Only hashes stored.

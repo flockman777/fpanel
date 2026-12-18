@@ -17,14 +17,14 @@ final class Catalog
         // ---- 1. Exclusive For FPanel Customers --------------------------
         ['key' => 'cat.exclusive', 'icon' => 'badge-check', 'tiles' => [
             ['tile' => 'tile.letsEncrypt',     'icon' => 'lock',              'href' => '/domains',         'requires' => 'domain'],
-            ['tile' => 'tile.speedBooster',    'icon' => 'gauge',             'href' => '#',                'requires' => null, 'soon' => true,  'oss' => 'nginx fastcgi/proxy cache'],
-            ['tile' => 'tile.wpAccelerator',   'icon' => 'rocket',            'href' => '#',                'requires' => null, 'soon' => true,  'oss' => 'object cache (redis) + nginx'],
+            ['tile' => 'tile.speedBooster',    'icon' => 'gauge',             'href' => '/domains',                'requires' => null,  'oss' => 'nginx fastcgi/proxy cache'],
+            ['tile' => 'tile.wpAccelerator',   'icon' => 'rocket',            'href' => '/domains',                'requires' => null,  'oss' => 'object cache (redis) + nginx'],
             ['tile' => 'tile.redis',           'icon' => 'database-zap',      'href' => '/cache',           'requires' => null],
             ['tile' => 'tile.valkey',          'icon' => 'database-zap',      'href' => '/cache',           'requires' => null],
             ['tile' => 'tile.memcached',       'icon' => 'memory-stick',      'href' => '/cache',           'requires' => null],
             ['tile' => 'tile.mongodb',         'icon' => 'leaf',              'href' => '#',                'requires' => null, 'soon' => true,  'oss' => 'mongodb (SSPL) / ferretdb'],
             ['tile' => 'tile.postgresql',      'icon' => 'database',          'href' => '/postgres',        'requires' => null],
-            ['tile' => 'tile.nginxCache',      'icon' => 'zap',               'href' => '#',                'requires' => null, 'soon' => true,  'oss' => 'nginx proxy_cache'],
+            ['tile' => 'tile.nginxCache',      'icon' => 'zap',               'href' => '/domains',                'requires' => null,  'oss' => 'nginx proxy_cache'],
             ['tile' => 'tile.panelCleaner',    'icon' => 'brush-cleaning',             'href' => '/panel-cleaner',                'requires' => null],
             ['tile' => 'tile.xmlrpc',          'icon' => 'code-xml',          'href' => '/domains',         'requires' => null],
             ['tile' => 'tile.csp',             'icon' => 'shield-check',      'href' => '/domains',         'requires' => null],

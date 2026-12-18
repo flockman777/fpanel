@@ -197,6 +197,16 @@ switch ($cmd) {
         out("OK schema applied");
         break;
 
+    case 'db:migrate-cache':
+        // page_cache toggle for Speed Booster / Nginx Cache on existing installs.
+        $cols = array_column(Connection::all('PRAGMA table_info(domain_features)'), 'name');
+        if (!in_array('page_cache', $cols, true)) {
+            Connection::pdo()->exec('ALTER TABLE domain_features ADD COLUMN page_cache INTEGER NOT NULL DEFAULT 0');
+            out('+ domain_features.page_cache');
+        }
+        out('OK page cache column ready');
+        break;
+
     case 'db:migrate-prefs':
         // Preferences (language, contact email) live on the users row.
         $cols = array_column(Connection::all('PRAGMA table_info(users)'), 'name');

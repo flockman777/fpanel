@@ -444,6 +444,7 @@ final class DomainManager
             'hotlink'      => $row === null ? 0 : (int)$row['hotlink'],
             'xmlrpc_block' => $row === null ? 0 : (int)$row['xmlrpc_block'],
             'autoindex'    => $row === null ? 0 : (int)$row['autoindex'],
+            'page_cache'   => $row === null ? 0 : (int)($row['page_cache'] ?? 0),
         ];
     }
 
@@ -459,13 +460,15 @@ final class DomainManager
             'hotlink'      => !empty($in['hotlink']) ? 1 : 0,
             'xmlrpc_block' => !empty($in['xmlrpc_block']) ? 1 : 0,
             'autoindex'    => !empty($in['autoindex']) ? 1 : 0,
+            'page_cache'   => !empty($in['page_cache']) ? 1 : 0,
         ];
         Connection::run(
-            'INSERT INTO domain_features (domain_id, force_https, csp, hotlink, xmlrpc_block, autoindex)
-             VALUES (:d, :f, :c, :h, :x, :a)
+            'INSERT INTO domain_features (domain_id, force_https, csp, hotlink, xmlrpc_block, autoindex, page_cache)
+             VALUES (:d, :f, :c, :h, :x, :a, :p)
              ON CONFLICT(domain_id) DO UPDATE SET force_https=excluded.force_https, csp=excluded.csp,
-                hotlink=excluded.hotlink, xmlrpc_block=excluded.xmlrpc_block, autoindex=excluded.autoindex',
-            ['d' => $domainId, 'f' => $f['force_https'], 'c' => $f['csp'], 'h' => $f['hotlink'], 'x' => $f['xmlrpc_block'], 'a' => $f['autoindex']]
+                hotlink=excluded.hotlink, xmlrpc_block=excluded.xmlrpc_block, autoindex=excluded.autoindex,
+                page_cache=excluded.page_cache',
+            ['d' => $domainId, 'f' => $f['force_https'], 'c' => $f['csp'], 'h' => $f['hotlink'], 'x' => $f['xmlrpc_block'], 'a' => $f['autoindex'], 'p' => $f['page_cache']]
         );
         try {
             self::redeploy($userId, $domainId);

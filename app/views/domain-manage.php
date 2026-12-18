@@ -200,6 +200,7 @@ $id = (int)$d['id'];
             'hotlink'      => ['Hotlink Protection', 'Static files only load from this site itself.'],
             'xmlrpc_block' => ['Block XML-RPC', 'Disables /xmlrpc.php (common attack target).'],
             'autoindex'    => ['Directory Indexes', 'Show a file listing when there is no index file.'],
+            'page_cache'   => ['Page Cache (Speed Booster / Nginx Cache)', 'Cache anonymous PHP pages for 30 minutes (logged-in users bypass it).'],
         ];
         foreach ($opts as $k => [$label, $hint]): ?>
           <label class="flex items-start gap-2 rounded border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">

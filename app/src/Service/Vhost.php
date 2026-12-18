@@ -291,6 +291,20 @@ final class Vhost
             $common .= "        try_files \$uri =404;\n";
             $common .= "    }\n\n";
         }
+        if (!empty($features['page_cache'])) {
+            // FastCGI page cache (Speed Booster / Nginx Cache). The cache zone
+            // is declared once at http{} level in /etc/nginx/conf.d/fpanel-cache.conf;
+            // here we only reference it. Anonymous visitors get cached pages;
+            // WordPress login cookies bypass the cache.
+            $common .= "    # page cache (Speed Booster)\n";
+            $common .= "    fastcgi_cache fpcache;\n";
+            $common .= "    fastcgi_cache_valid 200 30m;\n";
+            $common .= "    fastcgi_cache_methods GET HEAD;\n";
+            $common .= "    fastcgi_cache_bypass \$fp_skip_cache;\n";
+            $common .= "    fastcgi_no_cache \$fp_skip_cache;\n";
+            $common .= "    add_header X-FastCGI-Cache \$upstream_cache_status always;\n\n";
+        }
+
         if (!empty($features['csp'])) {
             $common .= "    add_header Content-Security-Policy \"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'\" always;\n\n";
         }

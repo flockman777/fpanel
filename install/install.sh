@@ -467,6 +467,12 @@ chown root:root /etc/nginx/sites-available/fpanel-catchall.conf
 install -o root -g root -m 0644 "$SRC/install/nginx/fpanel-ssl.conf" \
   /etc/nginx/snippets/fpanel-ssl.conf 2>/dev/null || true
 
+# shared FastCGI cache zone + cache dir (Speed Booster / Nginx Cache feature)
+if [ -f "$SRC/install/nginx/fpanel-cache.conf" ]; then
+  install -d -o www-data -g www-data -m 0755 /var/cache/nginx/fpanel
+  install -o root -g root -m 0644 "$SRC/install/nginx/fpanel-cache.conf" /etc/nginx/conf.d/fpanel-cache.conf
+fi
+
 ln -sf /etc/nginx/sites-available/fpanel /etc/nginx/sites-enabled/fpanel
 
 # Public domain vhosts are complete `server {}` blocks written by the panel to
