@@ -27,6 +27,7 @@ use Fpanel\Service\Scanner;
 use Fpanel\Service\ApiToken;
 use Fpanel\Service\DirectoryPrivacy;
 use Fpanel\Service\GitDeploy;
+use Fpanel\Service\Runtimes;
 use Fpanel\Service\SiteQuality;
 use Fpanel\Service\Terminal;
 use Fpanel\Service\ErrorPages;
@@ -1793,6 +1794,37 @@ $router->post('/cache', function (Request $req) use ($auth): Response {
     $r   = CacheService::set($svc, $on);
     Audit::log('cache.toggle', (int)$me['id'], (string)$me['username'], 'cache', $svc, $req->ip(), $r['ok'] ? 'ok' : 'error', ['on' => $on]);
     return Response::redirect('/cache?' . ($r['ok'] ? 'ok=' . rawurlencode($svc . ($on ? ' started.' : ' stopped.')) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// Web Disk + MongoDB (FerretDB) status pages
+$router->get('/webdisk', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('webdisk', ['active' => '/files', 'title' => 'Web Disk']);
+});
+$router->get('/mongodb', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('mongodb', ['active' => '/databases', 'title' => 'MongoDB (FerretDB)']);
+});
+
+// FPanel Apps (one-click catalog) + ModSecurity status page
+$router->get('/fpanel-apps', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('fpanel-apps', ['active' => '/software', 'title' => 'FPanel Apps']);
+});
+$router->get('/modsecurity', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('modsecurity', ['active' => '/security', 'title' => 'ModSecurity / WAF']);
+});
+
+// Runtime Manager (which language runtimes/version managers are installed)
+$router->get('/runtime-manager', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('runtime-manager', ['active' => '/apps', 'title' => 'Runtime Manager', 'runtimes' => Runtimes::detect()]);
 });
 
 // Terminal (ttyd, on demand, admin only)
