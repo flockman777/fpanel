@@ -178,7 +178,13 @@ final class Dns
         $out .= "\t" . (int)$zone['serial'] . " ; serial\n\t3600 ; refresh\n\t600 ; retry\n\t86400 ; expire\n\t300 ) ; minimum\n";
         foreach ($recs as $r) {
             $prio = $r['priority'] !== null ? (int)$r['priority'] . ' ' : '';
-            $out .= $r['name'] . "\t" . (int)$r['ttl'] . "\tIN\t" . $r['type'] . "\t" . $prio . $r['content'] . "\n";
+            // Target names of NS/MX/CNAME must be absolute, otherwise BIND/NSD
+            // append the zone origin and you end up with ns1.example.com.example.com.
+            $content = (string)$r['content'];
+            if (in_array($r['type'], ['NS', 'MX', 'CNAME'], true) && !str_ends_with($content, '.')) {
+                $content .= '.';
+            }
+            $out .= $r['name'] . "\t" . (int)$r['ttl'] . "\tIN\t" . $r['type'] . "\t" . $prio . $content . "\n";
         }
         $path = self::zonePath($name);
         $tmp  = $path . '.new';
