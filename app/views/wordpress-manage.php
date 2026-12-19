@@ -18,39 +18,34 @@ $hasUpdates = ((int)($up['core'] ?? 0)) + ((int)($up['plugins'] ?? 0)) + ((int)(
 <?php require __DIR__ . '/layout/topbar.php'; ?>
 <?php require __DIR__ . '/layout/nav.php'; ?>
 
-<main class="px-4 py-5 sm:px-6 lg:pl-[264px]">
-  <div class="mx-auto max-w-4xl space-y-4">
+<main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
+  <div class="w-full space-y-3">
 
-    <div class="flex flex-wrap items-start gap-3">
-      <a href="/wordpress" class="btn-icon mt-1" title="Back to WordPress Manager">
-        <i data-lucide="arrow-left" class="h-4 w-4"></i>
+    <div class="fp-fm-top">
+      <a href="/wordpress" class="fp-fm-btn" title="Back to WordPress Manager">
+        <i data-lucide="arrow-left" class="h-4 w-4"></i><span>WordPress Manager</span>
       </a>
-      <span class="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl ring-1 ring-slate-900/5 dark:ring-white/10">
-        <img src="/assets/img/wordpress-wmark.png" alt="WordPress" width="44" height="44" class="h-11 w-11">
+      <img src="/assets/img/wordpress-standard.png" alt="WordPress" width="22" height="22">
+      <h1 class="fp-fm-title"><?= $e($dom) ?></h1>
+      <span class="text-[11.5px] text-slate-500">
+        Core <span class="font-mono"><?= $e((string)($ov['core'] ?? '-')) ?></span>
+        <?php if ((string)($ov['running_core'] ?? '-') !== '-'): ?> · reported <span class="font-mono"><?= $e((string)$ov['running_core']) ?></span><?php endif; ?>
+        · staging <span class="font-mono"><?= (int)($ov['is_staging'] ?? 0) === 1 ? 'yes' : 'no' ?></span>
       </span>
-      <div class="min-w-0 flex-1">
-        <h1 class="truncate text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
-          <?= $e($dom) ?>
-        </h1>
-        <p class="mt-0.5 text-sm text-slate-500">
-          Core <span class="font-mono"><?= $e((string)($ov['core'] ?? '-')) ?></span>
-          <?php if ((string)($ov['running_core'] ?? '-') !== '-'): ?>
-            &middot;reported installation <span class="font-mono"><?= $e((string)$ov['running_core']) ?></span>
-          <?php endif; ?>
-          &middot; staging <span class="font-mono"><?= (int)($ov['is_staging'] ?? 0) === 1 ? 'yes' : 'no' ?></span>
-        </p>
-      </div>
-      <form method="post" action="/wordpress/login" target="_blank" rel="noopener" class="inline">
+      <form method="post" action="/wordpress/login" target="_blank" rel="noopener" class="ml-auto">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <input type="hidden" name="id" value="<?= (int)$id ?>">
-        <button class="btn-primary h-9 px-3 text-sm">
-          <i data-lucide="log-in" class="h-4 w-4"></i><span>Login to wp-admin</span>
-        </button>
+        <button class="fp-fm-btn"><i data-lucide="log-in" class="h-4 w-4"></i><span>Login to wp-admin</span></button>
       </form>
     </div>
+    <nav class="fp-fm-crumbs">
+      <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
+      <span class="sep">›</span><a href="/wordpress">WordPress Manager</a>
+      <span class="sep">›</span><span class="is-current"><?= $e($dom) ?></span>
+    </nav>
 
     <!-- ===== status update ===== -->
-    <section class="card p-4">
+    <section class="fp-fm-pane p-4">
       <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Updates</h2>
       <?php if (!$hasUpdates): ?>
         <p class="mt-1.5 flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-300">
@@ -98,7 +93,7 @@ $hasUpdates = ((int)($up['core'] ?? 0)) + ((int)($up['plugins'] ?? 0)) + ((int)(
     </section>
 
     <!-- ===== detail ===== -->
-    <section class="card overflow-hidden">
+    <section class="fp-fm-pane overflow-hidden">
       <div class="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
         <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Detail</h2>
       </div>
@@ -119,7 +114,7 @@ $hasUpdates = ((int)($up['core'] ?? 0)) + ((int)($up['plugins'] ?? 0)) + ((int)(
     </section>
 
     <!-- ===== other actions ===== -->
-    <section class="card p-4">
+    <section class="fp-fm-pane p-4">
       <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Other actions</h2>
       <div class="mt-3 flex flex-wrap items-center gap-2">
         <a href="https://<?= $e($dom) ?>/" target="_blank" rel="noopener" class="btn-secondary h-9 px-3 text-sm">
@@ -129,7 +124,7 @@ $hasUpdates = ((int)($up['core'] ?? 0)) + ((int)($up['plugins'] ?? 0)) + ((int)(
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
           <input type="hidden" name="id" value="<?= $id ?>">
           <button class="btn-secondary h-9 px-3 text-sm">
-            <i data-lucide="<?= (int)($ov['is_staging'] ?? 0) === 1 ? 'rocket' : 'flask-conical' ?>" class="h-4 w-4"></i>
+            <i data-lucide="<?= (int)($ov['is_staging'] ?? 0) === 1 ? 'rocket' : 'rocket' ?>" class="h-4 w-4"></i>
             <span><?= (int)($ov['is_staging'] ?? 0) === 1 ? 'Jadikan produksi' : 'Tandai staging' ?></span>
           </button>
         </form>

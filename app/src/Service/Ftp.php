@@ -18,6 +18,17 @@ final class Ftp
         return is_executable(self::HELPER);
     }
 
+    /** FTPS (explicit TLS on port 21) enabled through pure-ftpd's TLS option. */
+    public static function tlsEnabled(): bool
+    {
+        $f = '/etc/pure-ftpd/conf/TLS';
+        if (!is_readable($f)) {
+            return false;
+        }
+        $v = trim((string)file_get_contents($f));
+        return $v === '1' || $v === '2';
+    }
+
     public static function listing(int $userId): array
     {
         return Connection::all(

@@ -27,6 +27,12 @@ final class AppRuntime
 
     // ------------------------------------------------------------------ listing
 
+    /** Human label for a runtime kind. */
+    public static function label(string $kind): string
+    {
+        return (string)(Runtimes::APP_KINDS[$kind]['label'] ?? ucfirst($kind));
+    }
+
     /** All apps owned by one user. */
     public static function listing(string $username): array
     {
@@ -57,8 +63,12 @@ final class AppRuntime
     public static function create(string $username, string $kind, string $name,
                                  string $domainName, string $root, string $entry): array
     {
-        if (!in_array($kind, ['node', 'python'], true)) {
-            return ['ok' => false, 'error' => 'Runtime kind must be node or python.'];
+        if (!array_key_exists($kind, Runtimes::APP_KINDS)) {
+            return ['ok' => false, 'error' => 'Runtime kind must be node, python, bun, deno, ruby, go or rust.'];
+        }
+        $kinds = Runtimes::forApp();
+        if (empty($kinds[$kind]['installed'])) {
+            return ['ok' => false, 'error' => $kinds[$kind]['label'] . ' runtime is not installed on this server.'];
         }
         $name = strtolower(trim($name));
         if (!preg_match('/^[a-z0-9][a-z0-9_-]{1,30}$/', $name)) {
@@ -100,7 +110,7 @@ final class AppRuntime
                 return ['ok' => false, 'error' => "Node app quota is full ({$q['used_node']}/{$q['max_node']})."];
             }
         } elseif ($q['max_python'] > 0 && $q['used_python'] >= $q['max_python']) {
-            return ['ok' => false, 'error' => "Python app quota is full ({$q['used_python']}/{$q['max_python']})."];
+            return ['ok' => false, 'error' => "App quota is full ({$q['used_python']}/{$q['max_python']})."];
         }
 
         $port = self::allocatePort();
@@ -126,7 +136,7 @@ final class AppRuntime
             'kind'      => $kind,
             'root'      => $root,
             'entry'     => ltrim($entry, '/'),
-            'node_version' => $kind === 'node' ? self::nodeVersion() : null,
+            'node_version' => $kind === 'node' ? self::nodeVersion() : Runtimes::versionFor($kind),
             'port'      => $port,
             'status'    => 'stopped',
             'created_at' => gmdate('c'),
@@ -220,6 +230,7 @@ final class AppRuntime
             'helper' => $h['ok'],
             'node'   => self::nodeVersion() !== '',
             'python' => self::pythonVersion() !== '',
+            'kinds'  => Runtimes::forApp(),
         ];
     }
 

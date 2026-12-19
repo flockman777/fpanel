@@ -18,6 +18,45 @@ final class Runtimes
         'pear'   => ['PEAR',       'pear',   ['pear', 'version']],
     ];
 
+    /** App runtime kinds that can be registered as a systemd-backed app. */
+    public const APP_KINDS = [
+        'node'   => ['label' => 'Node.js', 'runtime' => 'node',   'entry' => 'server.js'],
+        'python' => ['label' => 'Python',  'runtime' => 'python', 'entry' => 'wsgi.py'],
+        'bun'    => ['label' => 'Bun',     'runtime' => 'bun',    'entry' => 'server.js'],
+        'deno'   => ['label' => 'Deno',    'runtime' => 'deno',   'entry' => 'main.ts'],
+        'ruby'   => ['label' => 'Ruby',    'runtime' => 'ruby',   'entry' => 'app.rb'],
+        'go'     => ['label' => 'Go',      'runtime' => 'go',     'entry' => 'main.go'],
+        'rust'   => ['label' => 'Rust',    'runtime' => 'rust',   'entry' => 'src/main.rs'],
+    ];
+
+    /** App kinds with availability and version for the UI. */
+    public static function forApp(): array
+    {
+        $det = self::detect();
+        $out = [];
+        foreach (self::APP_KINDS as $kind => $meta) {
+            $r = $det[$meta['runtime']] ?? ['installed' => false, 'version' => '', 'path' => ''];
+            $out[$kind] = $meta + [
+                'installed' => (bool)($r['installed'] ?? false),
+                'version'   => (string)($r['version'] ?? ''),
+                'path'      => (string)($r['path'] ?? ''),
+            ];
+        }
+        return $out;
+    }
+
+    public static function versionFor(string $kind): string
+    {
+        $all = self::forApp();
+        return (string)($all[$kind]['version'] ?? '');
+    }
+
+    public static function installedAppKinds(): array
+    {
+        return array_keys(array_filter(self::forApp(),
+            static fn (array $r): bool => (bool)$r['installed']));
+    }
+
     /** @return array<string,array{name:string,installed:bool,version:string,path:string}> */
     public static function detect(): array
     {

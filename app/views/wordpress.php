@@ -36,7 +36,7 @@ foreach ($sites as $w) {
       <h1 class="fp-fm-title">WordPress Manager</h1>
       <span class="fp-du-total"><?= count($sites) ?> installation<?= count($sites) === 1 ? '' : 's' ?><?= $outdated > 0 ? ' · ' . $outdated . ' outdated' : '' ?></span>
       <a href="/wordpress" class="fp-fm-btn ml-auto"><i data-lucide="refresh-cw" class="h-4 w-4"></i><span>Reload</span></a>
-      <a href="#install" class="fp-fm-btn"><i data-lucide="plus" class="h-4 w-4"></i><span>Install WordPress</span></a>
+      <a href="#install" id="wp-install-link" class="fp-fm-btn"><i data-lucide="plus" class="h-4 w-4"></i><span>Install WordPress</span></a>
     </div>
     <nav class="fp-fm-crumbs">
       <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
@@ -132,7 +132,7 @@ foreach ($sites as $w) {
 
     <!-- install -->
     <section id="install" class="fp-fm-pane scroll-mt-4">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Install WordPress</b>
+      <div class="fp-fm-toolbar"><img src="/assets/img/wordpress-standard.png" alt="WordPress" width="20" height="20" style="margin-right:6px"><b style="font-size:12px;color:#40596b">Install WordPress</b>
         <span class="ml-auto text-[11.5px] text-slate-500">Database + user are created automatically. Ready in 1–2 minutes.</span></div>
       <?php if ($domains === []): ?>
         <p class="p-6 text-sm text-slate-500">WordPress needs a <b>PHP</b> domain. <a href="/domains" class="font-medium text-brand-600 hover:underline">Create a domain</a> first.</p>
@@ -187,7 +187,7 @@ foreach ($sites as $w) {
           <h2 id="wp-modal-title">Remove WordPress</h2>
           <button type="button" class="fp-modal-x" data-wp-cancel aria-label="Close">×</button>
         </div>
-        <form method="post" action="/wordpress/forget">
+        <form method="post" action="/wordpress/uninstall">
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
           <input type="hidden" name="id" id="wp-modal-id" value="">
           <div class="fp-modal-body">

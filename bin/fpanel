@@ -303,13 +303,31 @@ switch ($cmd) {
               WHERE u.username = :u',
             ['u' => 'admin']
         );
-        if ($pk === null) {
-            out('Error: admin plan not found');
-            exit(1);
-        }
         $save = '/var/lib/fpanel/test-quota.json';
         @mkdir(dirname($save), 0750, true);
-        if (!is_file($save)) {
+        $uid = (int)Connection::value('SELECT id FROM users WHERE username = :n', ['n' => 'admin']);
+        if ($pk === null) {
+            // The production admin has no package (unlimited). For the suite
+            // we attach a temporary package so quota enforcement can be tested,
+            // and remember that the original package_id was NULL so restore
+            // puts the account back to unlimited.
+            $pkgId = Connection::insert('packages', [
+                'name' => 'fpanel-test-temp-' . bin2hex(random_bytes(4)),
+                'max_domains' => 5, 'max_subdomains' => 5, 'max_databases' => 5,
+                'max_db_users' => 5, 'max_apps' => 5, 'max_wp_sites' => 5,
+                'max_cron' => 10, 'max_disk_mb' => 2048, 'max_bandwidth_mb' => 10240,
+                'max_memory_mb' => 256, 'max_node_apps' => 1, 'max_python_apps' => 1,
+            ]);
+            if (!is_file($save)) {
+                file_put_contents($save, json_encode(['id' => $pkgId, 'package_id' => null,
+                    'max_domains' => 0, 'max_subdomains' => 0, 'max_databases' => 0,
+                    'max_db_users' => 0, 'max_node_apps' => 0, 'max_python_apps' => 0]));
+            }
+            Connection::run('UPDATE users SET package_id = :p WHERE id = :i', ['p' => $pkgId, 'i' => $uid]);
+            $pk = Connection::one('SELECT id, max_domains, max_subdomains, max_databases, max_db_users, max_node_apps, max_python_apps FROM packages WHERE id = :i', ['i' => $pkgId]);
+        } elseif (!is_file($save)) {
+            $orig = Connection::one('SELECT package_id FROM users WHERE username = :u', ['u' => 'admin']);
+            $pk['package_id'] = $orig['package_id'] ?? null;
             file_put_contents($save, json_encode($pk, JSON_PRETTY_PRINT));
         }
         // Without an argument: quota becomes (used domains + 5). Using a fixed
@@ -317,8 +335,7 @@ switch ($cmd) {
         // create dozens of test domains too and leave residue behind.
         $n = (int)($argvIn[0] ?? 0);
         if ($n < 1) {
-            $used = (int)Connection::value('SELECT COUNT(*) FROM domains WHERE user_id = :u',
-                ['u' => (int)Connection::value('SELECT id FROM users WHERE username = :n', ['n' => 'admin'])]);
+            $used = (int)Connection::value('SELECT COUNT(*) FROM domains WHERE user_id = :u', ['u' => $uid]);
             $n = $used + 5;
         }
         Connection::update('packages', [
@@ -343,6 +360,16 @@ switch ($cmd) {
             out('Error: quota file is corrupt');
             exit(1);
         }
+        if (array_key_exists('package_id', $pk) && ($pk['package_id'] === null || $pk['package_id'] === '')) {
+            // Temporary package for an admin that originally had none (unlimited).
+            Connection::run('UPDATE users SET package_id = NULL WHERE username = :u', ['u' => 'admin']);
+            if (isset($pk['id'])) {
+                Connection::run('DELETE FROM packages WHERE id = :i', ['i' => (int)$pk['id']]);
+            }
+            @unlink($save);
+            out('OK temporary quota removed (admin unlimited again)');
+            break;
+        }
         Connection::update('packages', [
             'max_domains'     => (int)$pk['max_domains'],
             'max_subdomains'  => (int)$pk['max_subdomains'],
@@ -351,6 +378,10 @@ switch ($cmd) {
             'max_node_apps'   => (int)$pk['max_node_apps'],
             'max_python_apps' => (int)$pk['max_python_apps'],
         ], 'id = :i', ['i' => (int)$pk['id']]);
+        if (!empty($pk['package_id'])) {
+            Connection::run('UPDATE users SET package_id = :p WHERE username = :u',
+                ['p' => (int)$pk['package_id'], 'u' => 'admin']);
+        }
         @unlink($save);
         out('OK plan quota restored: ' . (int)$pk['max_domains'] . ' domain');
         break;

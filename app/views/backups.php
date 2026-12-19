@@ -25,24 +25,20 @@ $oErr  = (string)($oData['error'] ?? $oCfg['error'] ?? 'Offsite is not configure
 <?php require __DIR__ . '/layout/topbar.php'; ?>
 <?php require __DIR__ . '/layout/nav.php'; ?>
 
-<main class="px-4 py-5 sm:px-6 lg:pl-[264px]">
-  <div class="mx-auto max-w-6xl space-y-4">
+<main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
+  <div class="w-full space-y-3">
 
-    <div class="flex flex-wrap items-start gap-3">
-      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
-        <i data-lucide="archive" class="h-5 w-5"></i>
-      </span>
-      <div class="min-w-0 flex-1">
-        <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">Backup</h1>
-        <p class="mt-0.5 text-sm text-slate-500">
-          Stores panel metadata, website files, databases, nginx config, and certificates.
-          Scheduled automatically every day at <strong>03:17 UTC</strong>.
-        </p>
-      </div>
-      <a href="/backups" class="btn-icon" title="Reload"><i data-lucide="refresh-cw" class="h-4 w-4"></i></a>
+    <div class="fp-fm-top">
+      <h1 class="fp-fm-title">Backup</h1>
+      <span class="ml-auto text-[11.5px] text-slate-500">Stores panel metadata, website files, databases, nginx config, and certificates. Daily at <strong>03:17 UTC</strong>.</span>
+      <a href="/backups" class="fp-fm-btn"><i data-lucide="refresh-cw" class="h-4 w-4"></i><span>Reload</span></a>
     </div>
+    <nav class="fp-fm-crumbs">
+      <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
+      <span class="sep">›</span><span class="is-current">Backup</span>
+    </nav>
 
-    <?php foreach ([['error', 'rose', 'alert-circle'], ['ok', 'emerald', 'check-circle-2']] as [$key, $tone, $icon]): ?>
+    <?php foreach ([['error', 'rose', 'circle-alert'], ['ok', 'emerald', 'circle-check-big']] as [$key, $tone, $icon]): ?>
       <?php if ((${$key} ?? '') !== ''): ?>
         <div class="flex items-start gap-2 rounded-xl border border-<?= $tone ?>-200 bg-<?= $tone ?>-50 px-4 py-3 text-sm text-<?= $tone ?>-800 dark:border-<?= $tone ?>-500/30 dark:bg-<?= $tone ?>-500/10 dark:text-<?= $tone ?>-200">
           <i data-lucide="<?= $icon ?>" class="mt-0.5 h-4 w-4 shrink-0"></i>
@@ -59,7 +55,7 @@ $oErr  = (string)($oData['error'] ?? $oCfg['error'] ?? 'Offsite is not configure
     <?php endif; ?>
 
     <?php if (($report ?? '') !== ''): ?>
-      <section class="card overflow-hidden">
+      <section class="fp-fm-pane overflow-hidden">
         <div class="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
           <i data-lucide="shield-check" class="h-4 w-4 text-slate-500"></i>
           <span class="text-sm font-semibold text-slate-900 dark:text-slate-100">Verification report</span>
@@ -72,7 +68,7 @@ $oErr  = (string)($oData['error'] ?? $oCfg['error'] ?? 'Offsite is not configure
     <div class="flex flex-wrap items-end gap-2">
       <!-- Offsite: a copy outside this server. The only thing that saves
            the data if the server or its hosting provider disappears. -->
-      <section class="card p-4">
+      <section class="fp-fm-pane p-4">
         <div class="flex flex-wrap items-start gap-3">
           <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg <?= $oOk ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-700' ?>">
             <i data-lucide="cloud-upload" class="h-[18px] w-[18px]"></i>
@@ -144,18 +140,18 @@ $oErr  = (string)($oData['error'] ?? $oCfg['error'] ?? 'Offsite is not configure
     </div>
 
     <?php if (!$dOk): ?>
-      <section class="card p-10 text-center">
+      <section class="fp-fm-pane p-10 text-center">
         <i data-lucide="server-off" class="mx-auto h-8 w-8 text-slate-300"></i>
         <p class="mt-3 text-sm text-slate-500"><?= $e($err) ?></p>
       </section>
     <?php elseif ($items === []): ?>
-      <section class="card p-10 text-center">
+      <section class="fp-fm-pane p-10 text-center">
         <i data-lucide="archive" class="mx-auto h-8 w-8 text-slate-300"></i>
         <p class="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">No backups yet</p>
         <p class="mt-1 text-sm text-slate-500">Click &ldquo;Back up now&rdquo;, or wait for the automatic schedule at 03:17 UTC.</p>
       </section>
     <?php else: ?>
-      <section class="card overflow-hidden">
+      <section class="fp-fm-pane overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-sm">
             <thead>
@@ -197,7 +193,7 @@ $oErr  = (string)($oData['error'] ?? $oCfg['error'] ?? 'Offsite is not configure
       </section>
     <?php endif; ?>
 
-    <section class="card overflow-hidden">
+    <section class="fp-fm-pane overflow-hidden">
       <div class="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
         <i data-lucide="scroll-text" class="h-4 w-4 text-slate-500"></i>
         <span class="text-sm font-semibold text-slate-900 dark:text-slate-100">Last run log</span>

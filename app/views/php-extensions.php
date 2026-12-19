@@ -70,7 +70,7 @@ $PHP_HOST = (string)(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION);
       </div>
     </div>
 
-    <?php foreach ([['error', 'rose', 'alert-circle'], ['ok', 'emerald', 'check-circle-2']] as [$k, $tone, $icon]): ?>
+    <?php foreach ([['error', 'rose', 'circle-alert'], ['ok', 'emerald', 'circle-check-big']] as [$k, $tone, $icon]): ?>
       <?php if ((${$k} ?? '') !== ''): ?>
         <div class="flex items-start gap-2 rounded-xl border border-<?= $tone ?>-200 bg-<?= $tone ?>-50 px-4 py-3 text-sm text-<?= $tone ?>-800 dark:border-<?= $tone ?>-500/30 dark:bg-<?= $tone ?>-500/10 dark:text-<?= $tone ?>-200">
           <i data-lucide="<?= $icon ?>" class="mt-0.5 h-4 w-4 shrink-0"></i><span><?= $e((string)${$k}) ?></span>

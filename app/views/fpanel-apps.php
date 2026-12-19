@@ -6,6 +6,16 @@ $apps = [
     ['Adminer', 'adminer', 'Single-file database manager for MySQL/MariaDB and PostgreSQL.', '/adminer/', 'Open'],
     ['phpMyAdmin', 'phpmyadmin', 'Web MySQL/MariaDB client. Per-database one-time tokens.', '/databases', 'Open'],
     ['Static site', 'static', 'Plain HTML/CSS/JS — create a static domain and edit files with the File Manager.', '/domains', 'Create domain'],
+    ['Node.js app', 'node', 'Run a Node.js app behind a domain with systemd supervision and nginx proxy.', '/apps', 'Setup app'],
+    ['Python app', 'python', 'Run a Python (gunicorn/WSGI) app behind a domain with its own virtualenv.', '/apps', 'Setup app'],
+    ['Ruby app', 'ruby', 'Run a Ruby app behind a domain using the installed Ruby runtime.', '/apps', 'Setup app'],
+    ['Bun app', 'bun', 'Run a Bun app behind a domain when Bun is installed on the server.', '/apps', 'Setup app'],
+    ['Deno app', 'deno', 'Run a Deno app behind a domain when Deno is installed on the server.', '/apps', 'Setup app'],
+    ['Go app', 'go', 'Run a Go service behind a domain when the Go toolchain is installed.', '/apps', 'Setup app'],
+    ['Rust app', 'rust', 'Run a Rust (Cargo) service behind a domain when Cargo is installed.', '/apps', 'Setup app'],
+    ['Git Deploy', 'git', 'Clone and deploy a Git repository into a domain docroot and pull updates.', '/git-deploy', 'Open'],
+    ['Let’s Encrypt SSL', 'ssl', 'Issue and manage Let’s Encrypt certificates per domain (HTTP-01 or DNS-01).', '/domains', 'Manage SSL'],
+    ['PostgreSQL + Adminer', 'postgres', 'Optional PostgreSQL service with Adminer for web administration.', '/postgres', 'Open'],
 ];
 ?>
 <?php require __DIR__ . '/layout/head.php'; ?>
@@ -32,7 +42,7 @@ $apps = [
         </section>
       <?php endforeach; ?>
     </div>
-    <p class="text-[11.5px] text-slate-500">More one-click apps (open source) can be added to this catalog as they are packaged.</p>
+    <p class="text-[11.5px] text-slate-500">All catalog entries point to working panel pages. Additional open-source apps can be added as they are packaged.</p>
   </div>
 </main>
 </body>

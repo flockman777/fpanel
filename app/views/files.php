@@ -105,7 +105,7 @@ $isText = static function (string $n) use ($TEXT): bool {
 
       <aside class="fp-fm-tree">
         <div class="fp-fm-tree-head">
-          <i data-lucide="folder-tree" class="h-4 w-4"></i>Folders
+          <i data-lucide="folder-open" class="h-4 w-4"></i>Folders
         </div>
         <div class="fp-fm-tree-body">
           <a class="fp-tree-link<?= $cur === '.' ? ' is-active' : '' ?>" href="/files">Home</a>
@@ -166,7 +166,7 @@ $isText = static function (string $n) use ($TEXT): bool {
 
           <button type="button" class="fp-fm-btn" data-fm="copy"><i data-lucide="copy" class="h-4 w-4"></i><span>Copy</span></button>
           <button type="button" class="fp-fm-btn" data-fm="move"><i data-lucide="folder-symlink" class="h-4 w-4"></i><span>Move</span></button>
-          <button type="button" class="fp-fm-btn" data-fm="rename"><i data-lucide="file-pen" class="h-4 w-4"></i><span>Rename</span></button>
+          <button type="button" class="fp-fm-btn" data-fm="rename"><i data-lucide="pencil" class="h-4 w-4"></i><span>Rename</span></button>
           <button type="button" class="fp-fm-btn" data-fm="chmod"><i data-lucide="lock-keyhole" class="h-4 w-4"></i><span>Permissions</span></button>
           <button type="button" class="fp-fm-btn" data-fm="compress"><i data-lucide="file-archive" class="h-4 w-4"></i><span>Compress</span></button>
           <button type="button" class="fp-fm-btn" data-fm="extract"><i data-lucide="folder-input" class="h-4 w-4"></i><span>Extract</span></button>

@@ -60,23 +60,55 @@ write_unit() {
   local name="$1" kind="$2" root="$3" entry="$4" port="$5" home="$6"
   local unit; unit="$(unit_name "$name")"
   local file="/etc/systemd/system/$unit"
-  local workdir exec
+  local workdir exec bin
 
-  if [ "$kind" = "node" ]; then
-    workdir="$root"
-    exec="/usr/bin/node $root/$entry"
-  else
-    workdir="$root"
-    # Use python from the app's virtualenv when present; this is what lets a
-    # Python app have its own dependencies without touching the system.
-    local py=""
-    for cand in "$root/.venv/bin/python3" "$root/venv/bin/python3" "/var/www/.venv/bin/python3" "/usr/bin/python3"; do
-      if [ -x "$cand" ]; then py="$cand"; break; fi
-    done
-    [ -n "$py" ] || die "no python found for app $name"
-    if command -v gunicorn3 >/dev/null 2>&1; then G=gunicorn3; else G=gunicorn; fi
-    exec="$py -m gunicorn --chdir $root --bind 127.0.0.1:$port --workers 2 --timeout 60 wsgi:application"
-  fi
+  workdir="$root"
+  case "$kind" in
+    node)
+      bin="$(command -v node 2>/dev/null || true)"
+      [ -n "$bin" ] || die "node runtime is not installed"
+      exec="$bin $root/$entry"
+      ;;
+    python)
+      # Use python from the app's virtualenv when present; this is what lets a
+      # Python app have its own dependencies without touching the system.
+      local py=""
+      for cand in "$root/.venv/bin/python3" "$root/venv/bin/python3" "/var/www/.venv/bin/python3" "/usr/bin/python3"; do
+        if [ -x "$cand" ]; then py="$cand"; break; fi
+      done
+      [ -n "$py" ] || die "no python found for app $name"
+      if command -v gunicorn3 >/dev/null 2>&1; then G=gunicorn3; else G=gunicorn; fi
+      exec="$py -m gunicorn --chdir $root --bind 127.0.0.1:$port --workers 2 --timeout 60 wsgi:application"
+      ;;
+    bun)
+      bin="$(command -v bun 2>/dev/null || true)"
+      [ -n "$bin" ] || die "bun runtime is not installed"
+      exec="$bin run $root/$entry"
+      ;;
+    deno)
+      bin="$(command -v deno 2>/dev/null || true)"
+      [ -n "$bin" ] || die "deno runtime is not installed"
+      exec="$bin run --allow-net --allow-read --allow-env --allow-write $root/$entry"
+      ;;
+    ruby)
+      bin="$(command -v ruby 2>/dev/null || true)"
+      [ -n "$bin" ] || die "ruby runtime is not installed"
+      exec="$bin $root/$entry"
+      ;;
+    go)
+      bin="$(command -v go 2>/dev/null || true)"
+      [ -n "$bin" ] || die "go runtime is not installed"
+      exec="$bin run $root/$entry"
+      ;;
+    rust)
+      bin="$(command -v cargo 2>/dev/null || true)"
+      [ -n "$bin" ] || die "cargo runtime is not installed"
+      exec="$bin run --release"
+      ;;
+    *)
+      die "invalid kind: $kind"
+      ;;
+  esac
 
   cat > "$file" <<UNIT
 [Unit]
@@ -125,7 +157,7 @@ case "$cmd" in
     HOME_DIR="${1:-/var/www}"
     [ -d "$ROOT" ] || die "the app folder does not exist: $ROOT"
     [ -f "$ROOT/$ENTRY" ] || die "the entry does not exist: $ROOT/$ENTRY"
-    case "$KIND" in node|python) ;; *) die "invalid kind: $KIND" ;; esac
+    case "$KIND" in node|python|bun|deno|ruby|go|rust) ;; *) die "invalid kind: $KIND" ;; esac
     # The port must really not be in use by another app.
     if ss -ltn 2>/dev/null | awk 'NR>1{print $4}' | sed 's/.*://' | grep -qx "$PORT"; then
       die "port $PORT is already in use by another process"

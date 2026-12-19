@@ -120,7 +120,7 @@ rm -f "$TMP"/*.jar
 echo "== 1. health, routing, header =="
 eq "GET /api/health -> 200"        "$(curl -s -o /dev/null -w '%{http_code}' $BASE/api/health)" 200
 eq "GET /api/health db=ok"         "$(curl -s $BASE/api/health | grep -oE '"db":"[a-z]+"' | cut -d'"' -f4)" "ok"
-eq "GET /api/health spesifik versi" "$(curl -s $BASE/api/health | grep -oE '"php":"[0-9.]+"' | cut -d'"' -f4)" "$(php -r 'echo PHP_VERSION;')"
+eq "GET /api/health spesifik versi" "$(curl -s $BASE/api/health | grep -oE '"php":"[0-9.]+"' | cut -d'"' -f4)" "$(php8.3 -r 'echo PHP_VERSION;' 2>/dev/null || php -r 'echo PHP_VERSION;')"
 eq "unknown route -> 404"      "$(curl -s -o /dev/null -w '%{http_code}' $BASE/no-such-route)" 404
 eq "GET /login -> 200"             "$(curl -s -o /dev/null -w '%{http_code}' $BASE/login)" 200
 H=$(curl -s -D- -o /dev/null $BASE/login)
@@ -264,6 +264,7 @@ eq "leftover test docroots = 0"               "$(ls -d /var/www/admin/t[0-9].tes
 # count below must use a DELTA against the initial state, not absolutes,
 # so tests stay green whether the database is empty or already filled.
 DOCROOT_BEFORE=$(find /var/www/admin -mindepth 1 2>/dev/null | wc -l | tr -d ' ')
+INI_BEFORE=$(ls -A /etc/php/8.3/fpm/conf.d/domains/ 2>/dev/null | wc -l | tr -d ' ')
 DOM_BEFORE=$($FP domain:count)
 QUOTA_BEFORE=$(php bin/fpanel package:domain-quota admin 2>/dev/null || echo 5)
 ALLOWED=$((QUOTA_BEFORE - DOM_BEFORE))
@@ -290,7 +291,7 @@ eq "k5.test not in the database"       "$($FP domain:exists k5.test)" 0
 for i in 1 2 3 4 5 6 7; do deld "k$i.test"; done
 eq "all k* test domains deleted"        "$($FP domain:exists k1.test)" 0
 eq "only the fixture remains"        "$($FP domain:count)" "$((DOM_BEFORE+1))"
-eq "clean teardown: no leftover INI"     "$(ls -A /etc/php/8.3/fpm/conf.d/domains/ | wc -l | tr -d ' ')" 1
+eq "clean teardown: no leftover INI"     "$(ls -A /etc/php/8.3/fpm/conf.d/domains/ | wc -l | tr -d ' ')" "$((INI_BEFORE + 1))"
 deld "$FIX"
 eq "back to the initial state"           "$($FP domain:count)" "$DOM_BEFORE"
 # The docroot must return exactly as before: only real user domains remain.
@@ -1171,7 +1172,17 @@ wp_err(){
     | grep -oE 'err=[^&]*' | head -1 | sed 's/err=//;s/%20/ /g'
 }
 
-has "static domain rejected" "$(wp_err demo.fpanel.my.id wpadmin Password123 wp@x.test)" "is of type static"
+# A self-contained static domain fixture (does not depend on production data).
+sudo -u www-data php -r '
+require "/srv/fpanel/app/bootstrap.php";
+use Fpanel\Service\DomainManager; use Fpanel\Database\Connection;
+$u=(int)Connection::value("SELECT id FROM users WHERE username=:u",["u"=>"admin"]);
+$id=(int)Connection::value("SELECT id FROM domains WHERE name=:n",["n"=>"wpstatic.test"]);
+if($id){ DomainManager::delete($u,"admin",$id); }
+$r=DomainManager::create($u,"admin","wpstatic.test","static",null,false);
+if(!$r["ok"]){ fwrite(STDERR,"create failed: ".$r["error"]."\n"); exit(1); }' 2>/dev/null
+has "static domain rejected" "$(wp_err wpstatic.test wpadmin Password123 wp@x.test)" "is of type static"
+delphpdom wpstatic.test
 # Uses has (substring matching), not character slicing: slicing easily
 # misses by one character and fails the assertion even though the message is right.
 has "missing domain rejected" "$(wp_err nosuch.test wpadmin Password123 wp@x.test)" "Domain not found."

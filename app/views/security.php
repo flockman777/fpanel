@@ -35,18 +35,18 @@ $linkPath = (string)($loginLinkPath ?? '');
 <?php require __DIR__ . '/layout/topbar.php'; ?>
 <?php require __DIR__ . '/layout/nav.php'; ?>
 
-<main class="px-4 py-5 sm:px-6 lg:pl-[264px]">
-  <div class="mx-auto max-w-4xl space-y-4">
+<main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
+  <div class="w-full space-y-3">
 
-    <div class="flex flex-wrap items-start gap-3">
-      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
-        <i data-lucide="shield" class="h-5 w-5"></i>
-      </span>
-      <div class="min-w-0 flex-1">
-        <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">Security</h1>
-        <p class="mt-0.5 text-sm text-slate-500">SSL certificates and two-factor authentication for your account.</p>
-      </div>
+    <div class="fp-fm-top">
+      <span class="fp-wp-mark"><i data-lucide="shield" class="h-4 w-4"></i></span>
+      <h1 class="fp-fm-title">Security</h1>
+      <span class="ml-auto text-[11.5px] text-slate-500">SSL certificates and two-factor authentication for your account.</span>
     </div>
+    <nav class="fp-fm-crumbs">
+      <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
+      <span class="sep">›</span><span class="is-current">Security</span>
+    </nav>
 
     <?php if (!empty($totpNotice)): ?>
       <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
@@ -54,7 +54,7 @@ $linkPath = (string)($loginLinkPath ?? '');
       </div>
     <?php endif; ?>
 
-    <?php foreach ([['error', 'rose', 'alert-circle'], ['ok', 'emerald', 'check-circle-2']] as [$k, $tone, $icon]): ?>
+    <?php foreach ([['error', 'rose', 'circle-alert'], ['ok', 'emerald', 'circle-check-big']] as [$k, $tone, $icon]): ?>
       <?php if ((${$k} ?? '') !== ''): ?>
         <div class="flex items-start gap-2 rounded-xl border border-<?= $tone ?>-200 bg-<?= $tone ?>-50 px-4 py-3 text-sm text-<?= $tone ?>-800 dark:border-<?= $tone ?>-500/30 dark:bg-<?= $tone ?>-500/10 dark:text-<?= $tone ?>-200">
           <i data-lucide="<?= $icon ?>" class="mt-0.5 h-4 w-4 shrink-0"></i><span><?= $e((string)${$k}) ?></span>
@@ -63,7 +63,7 @@ $linkPath = (string)($loginLinkPath ?? '');
     <?php endforeach; ?>
 
     <!-- ====== 2FA ====== -->
-    <section class="card overflow-hidden">
+    <section class="fp-fm-pane overflow-hidden">
       <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
         <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Two-Factor Authentication (2FA)</h2>
         <?php if ($enabled): ?>
@@ -162,7 +162,7 @@ $linkPath = (string)($loginLinkPath ?? '');
     </section>
 
     <!-- ====== Remembered devices ====== -->
-    <section class="card overflow-hidden">
+    <section class="fp-fm-pane overflow-hidden">
       <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
         <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Remembered Devices</h2>
         <?php if ($devices !== []): ?>
@@ -247,7 +247,7 @@ $linkPath = (string)($loginLinkPath ?? '');
     </section>
 
     <!-- ====== SSL ====== -->
-    <section class="card overflow-hidden">
+    <section class="fp-fm-pane overflow-hidden">
       <div class="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
         <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">SSL/TLS Certificates</h2>
       </div>

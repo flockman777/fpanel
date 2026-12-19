@@ -33,23 +33,20 @@ $form = [
 <?php require __DIR__ . '/layout/topbar.php'; ?>
 <?php require __DIR__ . '/layout/nav.php'; ?>
 
-<main class="px-4 py-5 sm:px-6 lg:pl-[264px]">
-  <div class="mx-auto max-w-5xl space-y-4">
+<main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
+  <div class="w-full space-y-3">
 
-    <div class="flex flex-wrap items-start gap-3">
-      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
-        <i data-lucide="timer" class="h-5 w-5"></i>
-      </span>
-      <div class="min-w-0 flex-1">
-        <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">Cron Jobs</h1>
-        <p class="mt-0.5 text-sm text-slate-500">Schedule commands to run automatically. Every command runs as the web user.</p>
-      </div>
-      <span class="rounded bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-        <?= $e(count($jobs)) ?>/<?= $e(Cron::MAX_JOBS) ?> job
-      </span>
+    <div class="fp-fm-top">
+      <h1 class="fp-fm-title">Cron Jobs</h1>
+      <span class="fp-du-total"><?= $e(count($jobs)) ?>/<?= $e(Cron::MAX_JOBS) ?> job</span>
+      <span class="ml-auto text-[11.5px] text-slate-500">Schedule commands to run automatically. Every command runs as the web user.</span>
     </div>
+    <nav class="fp-fm-crumbs">
+      <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
+      <span class="sep">›</span><span class="is-current">Cron Jobs</span>
+    </nav>
 
-    <?php foreach ([['error', 'rose', 'alert-circle'], ['ok', 'emerald', 'check-circle-2']] as [$k, $tone, $icon]): ?>
+    <?php foreach ([['error', 'rose', 'circle-alert'], ['ok', 'emerald', 'circle-check-big']] as [$k, $tone, $icon]): ?>
       <?php if ((${$k} ?? '') !== ''): ?>
         <div class="flex items-start gap-2 rounded-xl border border-<?= $tone ?>-200 bg-<?= $tone ?>-50 px-4 py-3 text-sm text-<?= $tone ?>-800 dark:border-<?= $tone ?>-500/30 dark:bg-<?= $tone ?>-500/10 dark:text-<?= $tone ?>-200">
           <i data-lucide="<?= $icon ?>" class="mt-0.5 h-4 w-4 shrink-0"></i><span><?= $e((string)${$k}) ?></span>
@@ -58,7 +55,7 @@ $form = [
     <?php endforeach; ?>
 
     <!-- ===== add / edit form ===== -->
-    <section class="card p-4">
+    <section class="fp-fm-pane p-4">
       <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
         <?= $isEdit ? 'Edit Cron Job' : 'Add Cron Job' ?>
       </h2>
@@ -114,7 +111,7 @@ $form = [
     </section>
 
     <!-- ===== job list ===== -->
-    <section class="card overflow-hidden">
+    <section class="fp-fm-pane overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
           <thead>
@@ -172,7 +169,7 @@ $form = [
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                     <input type="hidden" name="id" value="<?= $e($id) ?>">
                     <button class="btn-icon" title="<?= $on ? 'Disable' : 'Enable' ?>">
-                      <i data-lucide="<?= $on ? 'pause' : 'play-circle' ?>" class="h-4 w-4"></i>
+                      <i data-lucide="<?= $on ? 'minus' : 'play' ?>" class="h-4 w-4"></i>
                     </button>
                   </form>
                   <form method="post" action="/cron/delete" class="inline"
@@ -197,7 +194,7 @@ $form = [
 
     <!-- ===== log ===== -->
     <?php if ($logJobId > 0): ?>
-      <section class="card overflow-hidden" id="log">
+      <section class="fp-fm-pane overflow-hidden" id="log">
         <div class="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Job log #<?= $e($logJobId) ?></h2>
           <a href="/cron" class="btn-icon ml-auto" title="Close"><i data-lucide="x" class="h-4 w-4"></i></a>

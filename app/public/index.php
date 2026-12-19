@@ -780,6 +780,8 @@ $appsView = function (Request $req, ?string $err = null, ?string $ok = null,
         'domains' => Connection::all(
             'SELECT id, name, type, docroot FROM domains WHERE user_id = :u ORDER BY name',
             ['u' => (int)$me['id']]),
+        'kinds'   => Runtimes::forApp(),
+        'kind'    => (string)$req->query('kind', ''),
         'error'   => $err,
         'ok'      => $ok,
         'log'     => $log,
@@ -826,7 +828,10 @@ $appsAction('/apps/create', function (array $me, Request $req): array {
     $type = (string)Connection::value(
         'SELECT type FROM domains WHERE name = :n AND user_id = :u',
         ['n' => $domain, 'u' => (int)$me['id']]);
-    $kind = $type === 'python' ? 'python' : 'node';
+    $kind = (string)$req->post_('kind', '');
+    if ($kind === '') {
+        $kind = $type === 'python' ? 'python' : 'node';
+    }
 
     $r = AppRuntime::create((string)$me['username'], $kind,
         (string)$req->post_('name', ''), $domain, $root, (string)$req->post_('entry', ''));
@@ -1501,8 +1506,26 @@ $router->post('/wordpress/forget', function (Request $req) use ($auth, $wpView):
         return Response::text('419 invalid CSRF', 419);
     }
     $id = (int)$req->post_('id', 0);
-    $r  = Wp::uninstall((string)$me['username'], $id);
+    $r  = Wp::forget((string)$me['username'], $id);
     Audit::log('wp.forget', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id,
+        $req->ip(), $r['ok'] ? 'ok' : 'error', []);
+    if (!$r['ok']) {
+        return Response::redirect('/wordpress?err=' . rawurlencode((string)$r['error']));
+    }
+    return Response::redirect('/wordpress?ok=' . rawurlencode((string)$r['message']));
+});
+
+$router->post('/wordpress/uninstall', function (Request $req) use ($auth, $wpView): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
+        return Response::text('419 invalid CSRF', 419);
+    }
+    $id = (int)$req->post_('id', 0);
+    $r  = Wp::uninstall((string)$me['username'], $id);
+    Audit::log('wp.uninstall', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id,
         $req->ip(), $r['ok'] ? 'ok' : 'error', []);
     if (!$r['ok']) {
         return Response::redirect('/wordpress?err=' . rawurlencode((string)$r['error']));
@@ -1824,7 +1847,7 @@ $router->get('/modsecurity', function (Request $req) use ($page, $auth): Respons
 $router->get('/runtime-manager', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
-    return $page('runtime-manager', ['active' => '/apps', 'title' => 'Runtime Manager', 'runtimes' => Runtimes::detect()]);
+    return $page('runtime-manager', ['active' => '/apps', 'title' => 'Runtime Manager', 'runtimes' => Runtimes::detect(), 'appKinds' => Runtimes::forApp()]);
 });
 
 // Terminal (ttyd, on demand, admin only)
@@ -2147,6 +2170,7 @@ $router->get('/ftp-accounts', function (Request $req) use ($page, $auth): Respon
         'title'     => 'FTP Accounts',
         'rows'      => Ftp::listing((int)$me['id']),
         'available' => Ftp::available(),
+        'tls'       => Ftp::tlsEnabled(),
         'home'      => FileManager::home((string)$me['username']),
         'error'     => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
         'ok'        => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,

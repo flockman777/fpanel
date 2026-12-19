@@ -18,11 +18,11 @@ final class Panel
         $dDom = Stats::usedDomains($uid);
         $dDb  = Stats::usedDatabases($uid);
 
-        $maxDisk = ((int)($q['max_disk_mb']      ?: 0)) * $mb;
-        $maxBw   = ((int)($q['max_bandwidth_mb'] ?: 0)) * $mb;
-        $maxDom  = (int)($q['max_domains'] ?: 0);
-        $maxDb   = (int)($q['max_databases'] ?: 0);
-        $maxMail = (int)($q['max_emails'] ?: 0);
+        $maxDisk = ((int)($q['max_disk_mb']      ?? 0)) * $mb;
+        $maxBw   = ((int)($q['max_bandwidth_mb'] ?? 0)) * $mb;
+        $maxDom  = (int)($q['max_domains'] ?? 0);
+        $maxDb   = (int)($q['max_databases'] ?? 0);
+        $maxMail = (int)($q['max_emails'] ?? 0);
 
         $phpDefault = (string)Config::get('php.default', '8.3');
         $installed  = self::installedPhp();

@@ -9,6 +9,7 @@
  * @var string|null $error, string|null $ok
  */
 $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$tls = (bool)($tls ?? false);
 ?>
 <?php require __DIR__ . '/layout/head.php'; ?>
 <?php require __DIR__ . '/layout/topbar.php'; ?>
@@ -57,7 +58,8 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
             <i data-lucide="user-plus" class="h-3.5 w-3.5"></i>Create FTP Account
           </button>
           <span class="text-[11.5px] text-slate-500">
-            Host <b class="font-mono"><?= $e(\Fpanel\Service\Stats::publicIp()) ?></b> · port <b>21</b> (plain FTP) ·
+            Host <b class="font-mono"><?= $e(\Fpanel\Service\Stats::publicIp()) ?></b> · port <b>21</b>
+            <?php if ($tls): ?> · <b>FTPS (explicit TLS)</b> available<?php else: ?> (plain FTP)<?php endif; ?> ·
             folder <b class="font-mono"><?= $e($home) ?></b>
           </span>
         </div>

@@ -89,18 +89,26 @@ $tiles = [
       </div>
       <form method="post" action="/domains" class="flex flex-wrap items-end gap-2 px-4 py-3.5">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-        <input type="hidden" name="type" value="php">
         <label class="min-w-0 flex-1">
           <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Domain</span>
           <input type="text" name="name" required placeholder="example.com" autocomplete="off"
                  pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+"
                  class="input font-mono">
         </label>
+        <label class="block">
+          <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Type</span>
+          <select name="type" class="input">
+            <option value="php" selected>PHP (default)</option>
+            <option value="static">Static (HTML/CSS only)</option>
+          </select>
+        </label>
         <button class="btn-primary h-9"><i data-lucide="plus" class="h-4 w-4"></i>Submit</button>
         <p class="w-full text-[11.5px] leading-relaxed text-slate-500">
           PHP version default <span class="font-mono"><?= $e($phpDefault) ?></span> — change per domain in
           <a href="/multiphp" class="font-medium text-brand-600 hover:underline">MultiPHP Manager</a>.
           Docroot <span class="font-mono">/var/www/<?= $e($me['username']) ?>/&lt;domain&gt;/public</span>.
+          For Node.js, Python and other runtimes, open the
+          <a href="/apps" class="font-medium text-brand-600 hover:underline">Node.js / Python App</a> page.
         </p>
       </form>
     </section>

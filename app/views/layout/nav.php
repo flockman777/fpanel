@@ -9,13 +9,14 @@
 $items = [
     ['/dashboard', 'Home',             'house'],
     ['/software',  'Services',         'server'],
-    ['/apps',      'Apps',             'box'],
+    ['/apps',      'Apps',             'box', 'Node.js / Python App'],
     ['/domains',   'Domains',          'globe'],
     ['/files',     'File Manager',     'folder-open'],
     ['/databases', 'Database',         'database'],
     ['/email',     'Email',            'mail'],
-    ['/wordpress', 'WP Manager',       'panels-top-left'],
+    ['/wordpress', 'WP Manager',       'panels-top-left', 'WordPress Manager'],
 ];
+$items = array_map(static fn (array $i): array => [$i[0], $i[1], $i[2], $i[3] ?? $i[1]], $items);
 ?>
 <aside id="fp-nav"
        class="fp-nav fixed inset-y-0 left-0 z-40 w-[248px] -translate-x-full overflow-y-auto
@@ -32,11 +33,12 @@ $items = [
 
   <nav class="fp-nav-menu" aria-label="Main menu">
     <ul>
-      <?php foreach ($items as [$href, $label, $icon]):
+      <?php foreach ($items as [$href, $label, $icon, $full]):
         $on = $active === $href; ?>
         <li>
           <a href="<?= htmlspecialchars($href) ?>"
              class="fp-nav-item<?= $on ? ' is-active' : '' ?>"
+             aria-label="<?= htmlspecialchars($full) ?>" title="<?= htmlspecialchars($full) ?>"
              <?= $on ? 'aria-current="page"' : '' ?>>
             <i data-lucide="<?= htmlspecialchars($icon) ?>" class="fp-nav-icon"></i>
             <span><?= htmlspecialchars($label) ?></span>

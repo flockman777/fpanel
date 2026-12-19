@@ -35,33 +35,28 @@ $bar = static function (int $pct, string $tone = 'brand'): string {
 <?php require __DIR__ . '/layout/topbar.php'; ?>
 <?php require __DIR__ . '/layout/nav.php'; ?>
 
-<main class="px-4 py-5 sm:px-6 lg:pl-[264px]">
-  <div class="mx-auto max-w-6xl space-y-4">
+<main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
+  <div class="w-full space-y-3">
 
-    <div class="flex flex-wrap items-start gap-3">
-      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
-        <i data-lucide="gauge" class="h-5 w-5"></i>
+    <div class="fp-fm-top">
+      <h1 class="fp-fm-title">Resource Usage</h1>
+      <span class="ml-auto text-[11.5px] text-slate-500">
+        Disk, bandwidth, and request count per domain.
+        <?php if ($lastRun !== ''): ?>Last measured <?= $e($lastRun) ?> UTC.<?php else: ?>Never measured.<?php endif; ?>
       </span>
-      <div class="min-w-0 flex-1">
-        <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">Resource Usage</h1>
-        <p class="mt-0.5 text-sm text-slate-500">
-          Disk, bandwidth, and request count per domain.
-          <?php if ($lastRun !== ''): ?>
-            Last measured <?= $e($lastRun) ?> UTC.
-          <?php else: ?>
-            Never measured.
-          <?php endif; ?>
-        </p>
-      </div>
       <?php if ($isAdmin): ?>
         <form method="post" action="/usage/collect">
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <button class="btn-secondary h-9 px-3 text-sm"><i data-lucide="refresh-cw" class="h-4 w-4"></i><span>Recalculate</span></button>
+          <button class="fp-fm-btn"><i data-lucide="refresh-cw" class="h-4 w-4"></i><span>Recalculate</span></button>
         </form>
       <?php endif; ?>
     </div>
+    <nav class="fp-fm-crumbs">
+      <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
+      <span class="sep">›</span><span class="is-current">Resource Usage</span>
+    </nav>
 
-    <?php foreach ([['error', 'rose', 'alert-circle'], ['ok', 'emerald', 'check-circle-2']] as [$k, $tone, $icon]): ?>
+    <?php foreach ([['error', 'rose', 'circle-alert'], ['ok', 'emerald', 'circle-check-big']] as [$k, $tone, $icon]): ?>
       <?php if ((${$k} ?? '') !== ''): ?>
         <div class="flex items-start gap-2 rounded-xl border border-<?= $tone ?>-200 bg-<?= $tone ?>-50 px-4 py-3 text-sm text-<?= $tone ?>-800 dark:border-<?= $tone ?>-500/30 dark:bg-<?= $tone ?>-500/10 dark:text-<?= $tone ?>-200">
           <i data-lucide="<?= $icon ?>" class="mt-0.5 h-4 w-4 shrink-0"></i><span><?= $e((string)${$k}) ?></span>
@@ -83,7 +78,7 @@ $bar = static function (int $pct, string $tone = 'brand'): string {
            . number_format((int)$sum['errors_5xx'], 0, ',', '.') . '× 5xx', null, 'from the access log'],
       ];
       foreach ($cards as [$label, $value, $sub, $pct, $foot]): ?>
-        <section class="card p-4">
+        <section class="fp-fm-pane p-4">
           <p class="text-xs font-medium text-slate-500 dark:text-slate-400"><?= $e($label) ?></p>
           <p class="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50"><?= $value ?></p>
           <p class="mt-0.5 text-[11px] text-slate-500"><?= $sub ?></p>
@@ -98,7 +93,7 @@ $bar = static function (int $pct, string $tone = 'brand'): string {
     </div>
 
     <!-- ===== per domain ===== -->
-    <section class="card overflow-hidden">
+    <section class="fp-fm-pane overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
           <thead>
