@@ -271,6 +271,10 @@ done
 install -d -o root    -g www-data -m 0750 /etc/fpanel
 # htpasswd files for Directory Privacy are written by www-data.
 install -d -o www-data -g www-data -m 0750 /etc/fpanel/htpasswd
+# Web Disk htpasswd (WebDAV auth) — written by www-data too.
+[ -f /etc/fpanel/webdisk.htpasswd ] || : > /etc/fpanel/webdisk.htpasswd
+chown www-data:www-data /etc/fpanel/webdisk.htpasswd
+chmod 0640 /etc/fpanel/webdisk.htpasswd
 install -d -o root    -g root     -m 0700 /var/backups/fpanel
 install -d -o root    -g root     -m 0755 /var/log/fpanel-cron
 install -d -o root    -g root     -m 0755 /var/lib/fpanel

@@ -26,6 +26,8 @@ use Fpanel\Service\RemoteDb;
 use Fpanel\Service\Scanner;
 use Fpanel\Service\ApiToken;
 use Fpanel\Service\DirectoryPrivacy;
+use Fpanel\Service\Ferret;
+use Fpanel\Service\WebDisk;
 use Fpanel\Service\GitDeploy;
 use Fpanel\Service\Runtimes;
 use Fpanel\Service\SiteQuality;
@@ -483,6 +485,7 @@ $router->post('/domains/features', function (Request $req) use ($auth): Response
         'xmlrpc_block' => $req->post_('xmlrpc_block', ''),
         'autoindex'    => $req->post_('autoindex', ''),
         'page_cache'   => $req->post_('page_cache', ''),
+        'modsec'       => $req->post_('modsec', ''),
     ]);
     return Response::redirect('/domains/manage?id=' . $id . '&' . ($r['ok'] ? 'ok=' . rawurlencode('Domain features saved.') : 'err=' . rawurlencode((string)$r['error'])));
 });
@@ -1823,12 +1826,39 @@ $router->post('/cache', function (Request $req) use ($auth): Response {
 $router->get('/webdisk', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
-    return $page('webdisk', ['active' => '/files', 'title' => 'Web Disk']);
+    return $page('webdisk', [
+        'active' => '/files', 'title' => 'Web Disk',
+        'running' => WebDisk::enabled(), 'available' => WebDisk::available(),
+        'error' => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'ok'    => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+    ]);
+});
+
+$router->post('/webdisk/toggle', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $r = WebDisk::set($req->post_('on', '0') === '1');
+    return Response::redirect('/webdisk?' . ($r['ok'] ? 'ok=' . rawurlencode('Web Disk updated.') : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+$router->post('/webdisk/password', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $r = WebDisk::setUser((string)$me['username'], (string)$req->post_('pass', ''));
+    return Response::redirect('/webdisk?' . ($r['ok'] ? 'ok=' . rawurlencode('Web Disk password saved.') : 'err=' . rawurlencode((string)$r['error'])));
 });
 $router->get('/mongodb', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
-    return $page('mongodb', ['active' => '/databases', 'title' => 'MongoDB (FerretDB)']);
+    return $page('mongodb', [
+        'active' => '/databases', 'title' => 'MongoDB (FerretDB)',
+        'running' => Ferret::running(), 'version' => Ferret::version(),
+        'uri' => 'mongodb://127.0.0.1:27017/',
+        'error' => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    ]);
 });
 
 // FPanel Apps (one-click catalog) + ModSecurity status page
@@ -1840,7 +1870,16 @@ $router->get('/fpanel-apps', function (Request $req) use ($page, $auth): Respons
 $router->get('/modsecurity', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
-    return $page('modsecurity', ['active' => '/security', 'title' => 'ModSecurity / WAF']);
+    $domains = Connection::all(
+        'SELECT d.id, d.name, COALESCE(f.modsec, 0) AS modsec FROM domains d
+           LEFT JOIN domain_features f ON f.domain_id = d.id
+          WHERE d.user_id = :u ORDER BY d.name', ['u' => (int)$me['id']]
+    );
+    return $page('modsecurity', [
+        'active' => '/security', 'title' => 'ModSecurity / WAF',
+        'available' => is_file('/etc/modsecurity/fpanel-modsec.conf') && is_file('/usr/lib/nginx/modules/ngx_http_modsecurity_module.so'),
+        'domains' => $domains,
+    ]);
 });
 
 // Runtime Manager (which language runtimes/version managers are installed)

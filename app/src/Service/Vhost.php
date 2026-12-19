@@ -305,6 +305,14 @@ final class Vhost
             $common .= "    add_header X-FastCGI-Cache \$upstream_cache_status always;\n\n";
         }
 
+        if (!empty($features['modsec'])) {
+            // ModSecurity (libnginx-mod-http-modsecurity + OWASP CRS), per domain.
+            // The rule set is loaded once by modsecurity_rules_file.
+            $common .= "    # ModSecurity WAF (cPanel-compatible toggle)\n";
+            $common .= "    modsecurity on;\n";
+            $common .= "    modsecurity_rules_file /etc/modsecurity/fpanel-modsec.conf;\n\n";
+        }
+
         if (!empty($features['csp'])) {
             $common .= "    add_header Content-Security-Policy \"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'\" always;\n\n";
         }

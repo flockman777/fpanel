@@ -1,0 +1,27 @@
+#!/bin/sh
+# fpanel-webdisk — enable/disable the WebDAV endpoint (port 2078) on demand.
+# Usage: fpanel-webdisk enable|disable|status
+set -eu
+SRC=/srv/fpanel/install/nginx/fpanel-webdisk.conf
+DST=/etc/nginx/conf.d/fpanel-webdisk.conf
+case "${1:-status}" in
+  enable)
+    [ -f "$SRC" ] || { echo "server template missing" >&2; exit 2; }
+    cp "$SRC" "$DST"; chmod 0644 "$DST"; chown root:root "$DST"
+    if ! nginx -t >/dev/null 2>&1; then rm -f "$DST"; echo "nginx test failed" >&2; exit 3; fi
+    systemctl reload nginx
+    ufw allow 2078/tcp >/dev/null 2>&1 || true
+    echo ok
+    ;;
+  disable)
+    rm -f "$DST"
+    if nginx -t >/dev/null 2>&1; then systemctl reload nginx; fi
+    ufw delete allow 2078/tcp >/dev/null 2>&1 || true
+    echo ok
+    ;;
+  status)
+    [ -f "$DST" ] && echo enabled || echo disabled
+    ;;
+  *)
+    echo "usage: fpanel-webdisk enable|disable|status" >&2; exit 1;;
+esac
