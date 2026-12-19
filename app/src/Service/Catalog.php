@@ -30,9 +30,9 @@ final class Catalog
             ['tile' => 'tile.csp',             'icon' => 'shield-check',      'href' => '/domains',         'requires' => null],
             ['tile' => 'tile.forceHttps',      'icon' => 'lock-keyhole',      'href' => '/domains',         'requires' => null],
             ['tile' => 'tile.gitDeploy',       'icon' => 'git-branch',        'href' => '/git-deploy',      'requires' => null],
-            ['tile' => 'tile.howToSsh',        'icon' => 'terminal',          'href' => '/security',        'requires' => null],
-            ['tile' => 'tile.documentation',   'icon' => 'book-open',         'href' => '/security',        'requires' => null],
-            ['tile' => 'tile.serverStatus',    'icon' => 'activity',          'href' => '/usage',           'requires' => null],
+            ['tile' => 'tile.howToSsh',        'icon' => 'terminal',          'href' => '/how-to-ssh',      'requires' => null],
+            ['tile' => 'tile.documentation',   'icon' => 'book-open',         'href' => '/documentation',   'requires' => null],
+            ['tile' => 'tile.serverStatus',    'icon' => 'activity',          'href' => '/server-status',   'requires' => null],
         ]],
 
         // ---- 2. Software ------------------------------------------------
@@ -91,12 +91,12 @@ final class Catalog
 
         // ---- 7. Security -----------------------------------------------
         ['key' => 'cat.security', 'icon' => 'shield', 'tiles' => [
-            ['tile' => 'tile.sshAccess',        'icon' => 'terminal',     'href' => '/security',  'requires' => null],
-            ['tile' => 'tile.ipBlocker',        'icon' => 'ban',          'href' => '/security',  'requires' => null],
-            ['tile' => 'tile.sslTls',           'icon' => 'lock',         'href' => '/domains',   'requires' => 'domain'],
+            ['tile' => 'tile.sshAccess',        'icon' => 'terminal',     'href' => '/how-to-ssh', 'requires' => null],
+            ['tile' => 'tile.ipBlocker',        'icon' => 'ban',          'href' => '/ip-blocker', 'requires' => null],
+            ['tile' => 'tile.sslTls',           'icon' => 'lock',         'href' => '/security',  'requires' => 'domain'],
             ['tile' => 'tile.apiTokens',        'icon' => 'key-round',    'href' => '/api-tokens', 'requires' => null],
             ['tile' => 'tile.hotlink',          'icon' => 'link',         'href' => '/domains',   'requires' => null],
-            ['tile' => 'tile.leech',            'icon' => 'shield-off',   'href' => '/domains',   'requires' => null],
+            ['tile' => 'tile.leech',            'icon' => 'shield-off',   'href' => '/directory-privacy', 'requires' => null],
             ['tile' => 'tile.modsec',           'icon' => 'shield-half',  'href' => '/modsecurity', 'requires' => null],
             ['tile' => 'tile.twoFa',            'icon' => 'smartphone',   'href' => '/security',  'requires' => null],
             ['tile' => 'tile.securityScanner',  'icon' => 'scan',         'href' => '/security-scanner', 'requires' => null],
@@ -119,7 +119,7 @@ final class Catalog
             ['tile' => 'tile.password',     'icon' => 'key-round',    'href' => '/account',   'requires' => null],
             ['tile' => 'tile.changeLang',   'icon' => 'languages',    'href' => '/preferences', 'requires' => null],
             ['tile' => 'tile.contact',      'icon' => 'mail',         'href' => '/preferences', 'requires' => null],
-            ['tile' => 'tile.userManager',  'icon' => 'users',        'href' => '/account',   'requires' => null],
+            ['tile' => 'tile.userManager',  'icon' => 'users',        'href' => '/user-manager', 'requires' => null],
         ]],
 
         // ---- 10. Advanced ----------------------------------------------

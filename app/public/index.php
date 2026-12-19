@@ -27,6 +27,8 @@ use Fpanel\Service\Scanner;
 use Fpanel\Service\ApiToken;
 use Fpanel\Service\DirectoryPrivacy;
 use Fpanel\Service\Ferret;
+use Fpanel\Service\IpBlocker;
+use Fpanel\Service\ServerStatus;
 use Fpanel\Service\WebDisk;
 use Fpanel\Service\GitDeploy;
 use Fpanel\Service\Runtimes;
@@ -1820,6 +1822,131 @@ $router->post('/cache', function (Request $req) use ($auth): Response {
     $r   = CacheService::set($svc, $on);
     Audit::log('cache.toggle', (int)$me['id'], (string)$me['username'], 'cache', $svc, $req->ip(), $r['ok'] ? 'ok' : 'error', ['on' => $on]);
     return Response::redirect('/cache?' . ($r['ok'] ? 'ok=' . rawurlencode($svc . ($on ? ' started.' : ' stopped.')) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// IP Blocker (ufw deny, server-wide)
+$ipBlockView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth) {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    return $page('ip-blocker', [
+        'active' => '/security', 'title' => 'IP Blocker',
+        'ips' => IpBlocker::listing(), 'available' => IpBlocker::available(),
+        'error' => $err, 'ok' => $ok,
+    ]);
+};
+$router->get('/ip-blocker', fn (Request $req) => $ipBlockView($req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null));
+
+$router->post('/ip-blocker', function (Request $req) use ($ipBlockView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $r = IpBlocker::add((string)$req->post_('ip', ''));
+    return Response::redirect('/ip-blocker?' . ($r['ok'] ? 'ok=' . rawurlencode('IP blocked.') : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+$router->post('/ip-blocker/remove', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $r = IpBlocker::remove((string)$req->post_('ip', ''));
+    return Response::redirect('/ip-blocker?' . ($r['ok'] ? 'ok=' . rawurlencode('IP unblocked.') : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// Server Status (uptime, load, memory, disk, services)
+$router->get('/server-status', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('server-status', ['active' => '/dashboard', 'title' => 'Server Status', 's' => ServerStatus::snapshot()]);
+});
+
+// User Manager (admin only): create/delete panel users
+$userMgrView = static function (Request $req, ?string $err = null, ?string $ok = null, ?string $newPass = null) use ($page, $auth) {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    return $page('user-manager', [
+        'active' => '/account', 'title' => 'User Manager',
+        'rows' => Connection::all('SELECT id, username, email, role, status, last_login_at FROM users ORDER BY id'),
+        'error' => $err, 'ok' => $ok, 'newPass' => $newPass,
+    ]);
+};
+$router->get('/user-manager', fn (Request $req) => $userMgrView($req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null));
+
+$router->post('/user-manager/create', function (Request $req) use ($userMgrView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $u = strtolower(trim((string)$req->post_('username', '')));
+    $email = trim((string)$req->post_('email', ''));
+    $role  = (string)$req->post_('role', 'user') === 'admin' ? 'admin' : 'user';
+    $pass  = (string)$req->post_('password', '');
+    if (Validator::username($u) !== null) { return $userMgrView($req, 'Invalid username: 2–32 chars, lowercase letters, digits, dot, underscore, hyphen.'); }
+    if (Validator::email($email) !== null) { return $userMgrView($req, 'Invalid email address.'); }
+    if (($verr = Validator::password($pass)) !== null) { return $userMgrView($req, (string)$verr); }
+    if (Connection::value('SELECT id FROM users WHERE username = :u OR email = :e', ['u' => $u, 'e' => $email]) !== null) {
+        return $userMgrView($req, 'That username or email is already in use.');
+    }
+    $id = Connection::insert('users', [
+        'username' => $u, 'email' => $email, 'password_hash' => PasswordHasher::hash($pass), 'role' => $role, 'status' => 'active',
+    ]);
+    Audit::log('user.create', (int)$me['id'], (string)$me['username'], 'user', $id, $req->ip(), 'ok', ['role' => $role]);
+    return $userMgrView($req, null, "User $u created.", null);
+});
+
+$router->post('/user-manager/delete', function (Request $req) use ($userMgrView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $id = (int)$req->post_('id', '0');
+    if ($id === (int)$me['id']) { return $userMgrView($req, 'You cannot delete your own account.'); }
+    $target = Connection::one('SELECT username, role FROM users WHERE id = :i', ['i' => $id]);
+    if ($target === null) { return $userMgrView($req, 'User not found.'); }
+    if ($target['role'] === 'admin' && (int)Connection::value("SELECT COUNT(*) FROM users WHERE role = 'admin'") <= 1) {
+        return $userMgrView($req, 'Cannot delete the last admin user.');
+    }
+    Connection::run('DELETE FROM users WHERE id = :i', ['i' => $id]);
+    Audit::log('user.delete', (int)$me['id'], (string)$me['username'], 'user', $id, $req->ip(), 'ok', ['username' => $target['username']]);
+    return $userMgrView($req, null, 'User ' . $target['username'] . ' deleted.');
+});
+
+// How to Access SSH + Documentation (Exclusive For FPanel)
+$router->get('/how-to-ssh', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $users = [];
+    foreach (file('/etc/passwd', FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+        $c = explode(':', $line);
+        if (count($c) >= 7 && (int)$c[2] === 0) { $users[] = $c[0]; continue; }
+        if (count($c) >= 7 && (int)$c[2] >= 1000 && (int)$c[2] < 65000) { $users[] = $c[0]; }
+    }
+    $sshd = @file_get_contents('/etc/ssh/sshd_config') ?: '';
+    $pwAuth = str_contains($sshd, 'PasswordAuthentication yes');
+    foreach (glob('/etc/ssh/sshd_config.d/*.conf') ?: [] as $f) {
+        if (str_contains((string)@file_get_contents($f), 'PasswordAuthentication yes')) { $pwAuth = true; }
+    }
+    $port = 22;
+    if (preg_match('/^\s*Port\s+(\d+)/m', $sshd, $m)) { $port = (int)$m[1]; }
+    return $page('how-to-ssh', [
+        'active' => '/dashboard', 'title' => 'How to Access SSH',
+        'ip' => \Fpanel\Service\Stats::publicIp(), 'port' => $port, 'users' => array_values(array_unique($users)),
+        'passwordAuth' => $pwAuth, 'keyAuth' => is_file('/root/.ssh/authorized_keys'),
+        'hostname' => (string)(gethostname() ?: 'fpanel'),
+    ]);
+});
+
+$router->get('/documentation', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('documentation', ['active' => '/dashboard', 'title' => 'Documentation', 'ip' => \Fpanel\Service\Stats::publicIp()]);
 });
 
 // Web Disk + MongoDB (FerretDB) status pages

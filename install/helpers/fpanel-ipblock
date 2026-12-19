@@ -1,0 +1,23 @@
+#!/bin/sh
+# fpanel-ipblock — server-wide IP blocking through ufw (cPanel: IP Blocker).
+# Usage: fpanel-ipblock list | add <ip> | del <ip>
+set -eu
+case "${1:-list}" in
+  list)
+    ufw status | awk '/DENY/ {print $1}' | grep -E '^[0-9a-fA-F:.]+$' | sort -u
+    ;;
+  add)
+    ip="${2:-}"
+    printf '%s' "$ip" | grep -qE '^[0-9a-fA-F:.]+(/[0-9]{1,3})?$' || { echo "invalid ip" >&2; exit 2; }
+    ufw insert 1 deny from "$ip" >/dev/null
+    echo ok
+    ;;
+  del)
+    ip="${2:-}"
+    printf '%s' "$ip" | grep -qE '^[0-9a-fA-F:.]+(/[0-9]{1,3})?$' || { echo "invalid ip" >&2; exit 2; }
+    ufw delete deny from "$ip" >/dev/null 2>&1 || true
+    echo ok
+    ;;
+  *)
+    echo "usage: fpanel-ipblock list|add <ip>|del <ip>" >&2; exit 1;;
+esac

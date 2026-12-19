@@ -1,0 +1,4 @@
+# FPanel: IP Blocker (ufw deny rules on demand).
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-ipblock list, \
+    /usr/local/sbin/fpanel-ipblock add *, \
+    /usr/local/sbin/fpanel-ipblock del *
