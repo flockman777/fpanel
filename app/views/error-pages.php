@@ -43,7 +43,7 @@ $pages = ['404' => '404 Not Found', '403' => '403 Forbidden', '50x' => '500/502/
         <?php endforeach; ?>
       </div>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b"><?= $e($pages[$key] ?? $key) ?> — <?= $e((string)$domain['name']) ?></b>
+        <div class="fp-fm-toolbar"><b class="fp-tb"><?= $e($pages[$key] ?? $key) ?> — <?= $e((string)$domain['name']) ?></b>
           <span class="ml-auto text-[11.5px] text-slate-500">HTML file <span class="font-mono"><?= $e(\Fpanel\Service\ErrorPages::PAGES[$key] ?? '') ?></span> in the docroot</span></div>
         <form method="post" action="/error-pages" class="p-4 space-y-3">
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">

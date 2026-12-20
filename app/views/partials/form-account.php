@@ -34,3 +34,33 @@ $err = $err ?? null; $ok = $ok ?? null;
     </button>
   </form>
 </section>
+
+<section class="card mt-3">
+  <div class="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+    <span class="grid h-7 w-7 place-items-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
+      <i data-lucide="mail" class="h-4 w-4"></i></span>
+    <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Account Email</h2>
+  </div>
+  <form method="post" action="/account/email" class="space-y-3 px-4 py-4">
+    <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf) ?>">
+    <?php if (($emailErr ?? '') !== ''): ?>
+    <p class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"><?= htmlspecialchars($emailErr) ?></p>
+    <?php elseif (($emailOk ?? '') !== ''): ?>
+    <p class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"><?= htmlspecialchars($emailOk) ?></p>
+    <?php endif; ?>
+    <?php if (($emailIsPlaceholder ?? false) === true): ?>
+    <p class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+      This account still uses the installer placeholder <code>admin@example.tld</code>. Change it to your real address.
+    </p>
+    <?php endif; ?>
+    <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+      <label class="block">
+        <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Email address</span>
+        <input type="email" name="email" required class="input" value="<?= htmlspecialchars((string)($email ?? '')) ?>" autocomplete="email">
+      </label>
+      <button type="submit" class="btn-primary">
+        <i data-lucide="save" class="h-4 w-4"></i>Save Email
+      </button>
+    </div>
+  </form>
+</section>

@@ -21,7 +21,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     <?php if (($error ?? '') !== ''): ?><p class="fp-fm-alert is-error"><?= $e($error) ?></p><?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">FerretDB</b>
+      <div class="fp-fm-toolbar"><b class="fp-tb">FerretDB</b>
         <span class="ml-auto fp-code <?= $running ? '' : 'is-warn' ?>"><?= $running ? 'running · ' . $e($version) : 'stopped' ?></span></div>
       <div class="p-4 space-y-2 text-[12.5px] text-slate-700">
         <p>MongoDB Server uses the SSPL licence (not OSI open source). This server runs <b>FerretDB</b> (Apache-2.0) — a MongoDB wire-protocol server with a SQLite backend, listening on <span class="font-mono">127.0.0.1:27017</span> only.</p>

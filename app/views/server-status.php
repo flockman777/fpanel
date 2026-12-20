@@ -24,7 +24,7 @@ $usedDisk = $s['disk_total'] - $s['disk_free'];
     </div>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Services</b><span class="ml-auto text-[11.5px] text-slate-500">PHP <?= $e($s['php']) ?> · kernel <?= $e($s['kernel']) ?></span></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Services</b><span class="ml-auto text-[11.5px] text-slate-500">PHP <?= $e($s['php']) ?> · kernel <?= $e($s['kernel']) ?></span></div>
       <table class="fp-fm-table">
         <thead><tr><th>Service</th><th>Status</th></tr></thead>
         <tbody>

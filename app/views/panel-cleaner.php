@@ -36,7 +36,7 @@ $labels = [
     <?php if (($ok ?? '') !== ''): ?><p class="fp-fm-alert is-ok"><?= $e($ok) ?></p><?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Clean up panel junk</b>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Clean up panel junk</b>
         <span class="ml-auto text-[11.5px] text-slate-500">Only expired / old data — never accounts, domains or sites.</span></div>
       <div class="p-4 flex flex-wrap items-center gap-2">
         <form method="post" action="/panel-cleaner" class="inline">
@@ -57,7 +57,7 @@ $labels = [
 
     <?php if (is_array($result) && !empty($result['ok'])): ?>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Result</b></div>
+        <div class="fp-fm-toolbar"><b class="fp-tb">Result</b></div>
         <table class="fp-fm-table">
           <thead><tr><th>Item</th><th class="c-size">Count</th></tr></thead>
           <tbody>

@@ -27,7 +27,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     <?php if (($ok ?? '') !== ''): ?><p class="fp-fm-alert is-ok"><?= $e($ok) ?></p><?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Add a MIME type</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Add a MIME type</b></div>
       <form method="post" action="/mime-types" class="grid gap-3 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <label class="block">
@@ -43,7 +43,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">MIME types (<?= count($mimes) ?>)</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">MIME types (<?= count($mimes) ?>)</b></div>
       <table class="fp-fm-table">
         <thead><tr><th>MIME type</th><th>Extensions</th></tr></thead>
         <tbody>

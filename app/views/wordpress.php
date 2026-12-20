@@ -56,7 +56,7 @@ foreach ($sites as $w) {
       ?>
       <section class="fp-fm-pane" id="wp-job" data-job="<?= (int)($job['job'] ?? 0) ?>" data-state="<?= $e($state) ?>">
         <div class="fp-fm-toolbar">
-          <b id="wp-job-title" style="font-size:12px;color:<?= $fail ? '#a02525' : ($done ? '#1f7a43' : '#40596b') ?>">
+          <b id="wp-job-title" class="fp-tb <?= $fail ? 'fp-bad' : ($done ? 'text-emerald-600' : '') ?>">
             <?= $running ? 'Installing WordPress' : ($done ? 'Installation complete' : 'Installation failed') ?>
             at <span id="wp-job-domain"><?= $e((string)($job['domain'] ?? '')) ?></span>
           </b>
@@ -75,7 +75,7 @@ foreach ($sites as $w) {
     <!-- installations -->
     <section class="fp-fm-pane">
       <div class="fp-fm-toolbar">
-        <b style="font-size:12px;color:#40596b">WordPress installations</b>
+        <b class="fp-tb">WordPress installations</b>
         <div class="fp-fm-search" style="margin-left:auto">
           <i data-lucide="search" class="h-3.5 w-3.5"></i>
           <input id="wp-filter" type="search" placeholder="Search domains" aria-label="Search installations">
@@ -132,7 +132,7 @@ foreach ($sites as $w) {
 
     <!-- install -->
     <section id="install" class="fp-fm-pane scroll-mt-4">
-      <div class="fp-fm-toolbar"><img src="/assets/img/wordpress-standard.png" alt="WordPress" width="20" height="20" style="margin-right:6px"><b style="font-size:12px;color:#40596b">Install WordPress</b>
+      <div class="fp-fm-toolbar"><img src="/assets/img/wordpress-standard.png" alt="WordPress" width="20" height="20" style="margin-right:6px"><b class="fp-tb">Install WordPress</b>
         <span class="ml-auto text-[11.5px] text-slate-500">Database + user are created automatically. Ready in 1–2 minutes.</span></div>
       <?php if ($domains === []): ?>
         <p class="p-6 text-sm text-slate-500">WordPress needs a <b>PHP</b> domain. <a href="/domains" class="font-medium text-brand-600 hover:underline">Create a domain</a> first.</p>
@@ -192,11 +192,11 @@ foreach ($sites as $w) {
           <input type="hidden" name="id" id="wp-modal-id" value="">
           <div class="fp-modal-body">
             <p class="fp-modal-note">Remove <b id="wp-modal-domain"></b> from WordPress Manager?</p>
-            <p class="fp-modal-note" style="color:#a02525">All WordPress files in the document root and its database will be deleted. This cannot be undone.</p>
+            <p class="fp-modal-note fp-bad">All WordPress files in the document root and its database will be deleted. This cannot be undone.</p>
           </div>
           <div class="fp-modal-foot">
             <button type="button" class="fp-btn-plain" data-wp-cancel>Cancel</button>
-            <button type="submit" class="btn-primary" style="background:#c0392b">Remove WordPress</button>
+            <button type="submit" class="btn-primary" class="btn-primary" style="background:#b91c1c">Remove WordPress</button>
           </div>
         </form>
       </div>

@@ -38,7 +38,7 @@ $docs = [
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <?php foreach ($docs as [$title, $desc, $href, $icon]): ?>
         <a href="<?= $e($href) ?>" class="fp-fm-pane" style="text-decoration:none;display:block">
-          <div class="fp-fm-toolbar"><b style="font-size:13px;color:#2f3f4d;display:inline-flex;align-items:center;gap:7px"><i data-lucide="<?= $e($icon) ?>" class="h-4 w-4"></i><?= $e($title) ?></b></div>
+          <div class="fp-fm-toolbar"><b class="fp-tb fp-tb-lg inline-flex items-center" style="gap:7px"><i data-lucide="<?= $e($icon) ?>" class="h-4 w-4"></i><?= $e($title) ?></b></div>
           <div class="p-4"><p class="text-[12.5px] text-slate-600" style="min-height:56px"><?= $e($desc) ?></p></div>
         </a>
       <?php endforeach; ?>

@@ -29,7 +29,7 @@ $langs = ['en' => 'English', 'id' => 'Bahasa Indonesia'];
     <?php if (($ok ?? '') !== ''): ?><p class="fp-fm-alert is-ok"><?= $e($ok) ?></p><?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Change Language</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Change Language</b></div>
       <form method="post" action="/preferences/language" class="flex flex-wrap items-end gap-3 p-4">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <label class="min-w-0 flex-1 sm:max-w-xs">
@@ -46,7 +46,7 @@ $langs = ['en' => 'English', 'id' => 'Bahasa Indonesia'];
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Contact Information</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Contact Information</b></div>
       <form method="post" action="/preferences/contact" class="grid gap-3 p-4 sm:grid-cols-[1fr_auto]">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <label class="block">

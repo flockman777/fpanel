@@ -22,7 +22,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
 
     <?php if (!$active_service): ?>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">PostgreSQL is stopped</b></div>
+        <div class="fp-fm-toolbar"><b class="fp-tb">PostgreSQL is stopped</b></div>
         <div class="p-4 flex flex-wrap items-center gap-3">
           <p class="text-sm text-slate-600">PostgreSQL is optional and stays off by default on a small VPS. It uses about 30–50 MB RAM when running.</p>
           <form method="post" action="/postgres/service"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="act" value="start">
@@ -31,7 +31,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
       </section>
     <?php else: ?>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Create a PostgreSQL database</b>
+        <div class="fp-fm-toolbar"><b class="fp-tb">Create a PostgreSQL database</b>
           <form method="post" action="/postgres/service" class="ml-auto"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="act" value="stop">
             <button class="fp-btn-plain text-[11.5px]">Stop service</button></form></div>
         <form method="post" action="/postgres/create" class="grid gap-3 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -44,7 +44,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
         </form>
       </section>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Your PostgreSQL databases</b></div>
+        <div class="fp-fm-toolbar"><b class="fp-tb">Your PostgreSQL databases</b></div>
         <table class="fp-fm-table">
           <thead><tr><th>Database</th><th>Owner</th><th class="c-size">Size</th><th class="c-act"></th></tr></thead>
           <tbody>

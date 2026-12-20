@@ -52,7 +52,7 @@ $tabs = ['visitors' => 'Visitors', 'errors' => 'Errors', 'raw' => 'Raw Access'];
     <?php elseif ($view === 'visitors'): ?>
       <div class="grid gap-3 lg:grid-cols-2">
         <section class="fp-fm-pane">
-          <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Top visitors (IP)</b><span class="ml-auto text-[11.5px] text-slate-500"><?= (int)$data['hits'] ?> hits scanned</span></div>
+          <div class="fp-fm-toolbar"><b class="fp-tb">Top visitors (IP)</b><span class="ml-auto text-[11.5px] text-slate-500"><?= (int)$data['hits'] ?> hits scanned</span></div>
           <table class="fp-fm-table">
             <thead><tr><th>IP Address</th><th class="c-size">Hits</th></tr></thead>
             <tbody>
@@ -64,7 +64,7 @@ $tabs = ['visitors' => 'Visitors', 'errors' => 'Errors', 'raw' => 'Raw Access'];
           </table>
         </section>
         <section class="fp-fm-pane">
-          <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Top paths</b></div>
+          <div class="fp-fm-toolbar"><b class="fp-tb">Top paths</b></div>
           <table class="fp-fm-table">
             <thead><tr><th>Path</th><th class="c-size">Hits</th></tr></thead>
             <tbody>
@@ -76,7 +76,7 @@ $tabs = ['visitors' => 'Visitors', 'errors' => 'Errors', 'raw' => 'Raw Access'];
           </table>
         </section>
         <section class="fp-fm-pane lg:col-span-2">
-          <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">HTTP status codes</b></div>
+          <div class="fp-fm-toolbar"><b class="fp-tb">HTTP status codes</b></div>
           <div class="p-4 flex flex-wrap gap-2">
             <?php foreach ((array)($data['codes'] ?? []) as $code => $n): ?>
               <span class="fp-code <?= ((int)$code >= 400) ? 'is-bad' : (((int)$code >= 300) ? 'is-warn' : '') ?>"><?= $e((string)$code) ?> · <?= (int)$n ?></span>
@@ -86,7 +86,7 @@ $tabs = ['visitors' => 'Visitors', 'errors' => 'Errors', 'raw' => 'Raw Access'];
       </div>
     <?php else: ?>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b"><?= $view === 'errors' ? 'Error log' : 'Access log' ?> — <?= $e((string)$domain['name']) ?></b>
+        <div class="fp-fm-toolbar"><b class="fp-tb"><?= $view === 'errors' ? 'Error log' : 'Access log' ?> — <?= $e((string)$domain['name']) ?></b>
           <span class="ml-auto text-[11.5px] text-slate-500">last <?= count((array)($data['lines'] ?? [])) ?> lines</span></div>
         <pre class="fp-log"><?php foreach ((array)($data['lines'] ?? []) as $ln) { echo $e((string)$ln) . "\n"; } ?></pre>
       </section>

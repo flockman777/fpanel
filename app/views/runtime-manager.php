@@ -17,7 +17,7 @@ $appKinds = (array)($appKinds ?? []);
       <span class="sep">›</span><span class="is-current">Runtime Manager</span>
     </nav>
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Installed runtimes</b>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Installed runtimes</b>
         <span class="ml-auto text-[11.5px] text-slate-500">Only what is actually present on this server is shown as installed.</span></div>
       <table class="fp-fm-table">
         <thead><tr><th>Runtime</th><th>Version</th><th>Path</th><th>Status</th><th class="c-act">Setup App</th></tr></thead>
@@ -26,13 +26,13 @@ $appKinds = (array)($appKinds ?? []);
             <tr class="fm-item">
               <td class="c-name"><i data-lucide="hexagon" class="fp-fm-icon"></i><b><?= $e($r['name']) ?></b></td>
               <td style="font-family:ui-monospace,Menlo,monospace;font-size:12px"><?= $r['installed'] ? $e($r['version']) : '—' ?></td>
-              <td style="font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#5a6d7c"><?= $r['installed'] ? $e($r['path']) : '—' ?></td>
+              <td class="fp-dim fp-mono"><?= $r['installed'] ? $e($r['path']) : '—' ?></td>
               <td><span class="fp-code <?= $r['installed'] ? '' : 'is-warn' ?>"><?= $r['installed'] ? 'installed' : 'not installed' ?></span></td>
               <td class="c-act">
                 <?php if ($appKind !== ''): ?>
                   <a href="/apps?kind=<?= $e($key) ?>" class="fp-fm-btn"><i data-lucide="plus" class="h-3.5 w-3.5"></i><span>Setup App</span></a>
                 <?php else: ?>
-                  <span style="font-size:11px;color:#94a3b8">—</span>
+                  <span class="fp-dim fp-xs">—</span>
                 <?php endif; ?>
               </td>
             </tr>

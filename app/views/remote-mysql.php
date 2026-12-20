@@ -32,7 +32,7 @@ $dbs = (array)($dbs ?? []);
 
     <?php if (!empty($newCred)): ?>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#1f7a43">Remote credentials — save now (shown once)</b></div>
+        <div class="fp-fm-toolbar"><b class="fp-tb text-emerald-700">Remote credentials — save now (shown once)</b></div>
         <dl class="grid gap-x-6 gap-y-1 p-4 text-sm sm:grid-cols-2">
           <div class="flex gap-2"><dt class="w-24 text-slate-500">Server</dt><dd class="font-mono"><?= $e(\Fpanel\Service\Stats::publicIp()) ?></dd></div>
           <div class="flex gap-2"><dt class="w-24 text-slate-500">Port</dt><dd class="font-mono">3306</dd></div>
@@ -44,7 +44,7 @@ $dbs = (array)($dbs ?? []);
     <?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Remote access</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Remote access</b></div>
       <form method="post" action="/remote-mysql/toggle" class="p-4 flex flex-wrap items-center gap-3">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <input type="hidden" name="on" value="<?= $enabled ? '0' : '1' ?>">
@@ -58,7 +58,7 @@ $dbs = (array)($dbs ?? []);
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Add a remote host to a database user</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Add a remote host to a database user</b></div>
       <?php if ($dbs === []): ?>
         <p class="p-6 text-sm text-slate-500">No database yet. <a href="/databases" class="font-medium text-brand-600 hover:underline">Create one</a>.</p>
       <?php else: ?>

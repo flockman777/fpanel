@@ -34,7 +34,7 @@ $apps = [
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <?php foreach ($apps as [$name, $slug, $desc, $href, $cta]): ?>
         <section class="fp-fm-pane">
-          <div class="fp-fm-toolbar"><b style="font-size:13px;color:#2f3f4d"><?= $e($name) ?></b></div>
+          <div class="fp-fm-toolbar"><b class="fp-tb fp-tb-lg"><?= $e($name) ?></b></div>
           <div class="p-4 space-y-3">
             <p class="text-[12.5px] text-slate-600" style="min-height:54px"><?= $e($desc) ?></p>
             <a href="<?= $e($href) ?>" class="btn-primary h-8 px-3 text-xs inline-flex items-center"><?= $e($cta) ?></a>

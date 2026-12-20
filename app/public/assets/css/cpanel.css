@@ -258,10 +258,174 @@ body.bg-navy .logo-on-navy {
   box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
 }
 
-/* ---------------------------------------------------------------- dark mode */
-.dark body { background: #0f172a; }
-.dark .fp-topbar { background: #0f172a !important; border-color: #1e293b !important; }
-.dark .card { background: #0f172a; border-color: #26343f; }
+/* ---------------------------------------------------------------- dark mode
+   cpanel.css is a hand-written sheet full of light colours, so dark mode needs
+   explicit overrides for every component (the Tailwind dark: utilities in
+   app.css cover the rest). Colours below are the dark counterparts of the
+   light palette at the top of this file. */
+html.dark { color-scheme: dark; }
+.dark body { background: #0b1220; color: #dbe5ef; }
+
+.dark .fp-topbar { background: #0f172a !important; border-bottom-color: #22304a !important; box-shadow: none; }
+.dark .fp-topbar .input { background: #131f33; border-color: #2a3a55; color: #dbe5ef; }
+.dark .fp-topbar .input:focus { background: #16243b; }
+.dark .fp-topbar .btn-icon,
+.dark .fp-topbar > div a,
+.dark .fp-topbar > div button { color: #9fb3c8; }
+.dark .fp-topbar .btn-icon:hover,
+.dark .fp-topbar > div a:hover,
+.dark .fp-topbar > div button:hover { background: #1a2740 !important; color: #fff; }
+.dark .fp-nav { background: #0f1c2e !important; border-right-color: #172c40 !important; }
+
+.dark main a:not(.btn-primary):not(.btn-icon):not([class*="rounded"]) { color: #79c0f7; }
+.dark .card { background: #111b2e; border-color: #22304a; box-shadow: none; }
+
+.dark .input { background: #0f1a2c; border-color: #2a3a55; color: #dbe5ef; }
+.dark .input:focus { background: #131f33; }
+.dark .input::placeholder { color: #6b7f96; }
+.dark .btn-icon { color: #9fb3c8; }
+.dark .btn-icon:hover { background: #1a2740; color: #fff; }
+
+.dark table thead th { background: #16223a; color: #93a7bc; border-bottom-color: #22304a !important; }
+.dark table td, .dark table th { border-color: #1c2a42; }
+.dark table tbody tr:hover { background: #16233a; }
+
+.dark .fp-tools { background: #1b2940; }
+.dark .fp-tools > a { background: #111b2e; }
+.dark .fp-tools > a:hover { background: #16243b; }
+.dark .fp-tools > a > span:first-child svg { color: #5eead4; }
+.dark .fp-tools > a > span:last-child { color: #dbe5ef; }
+
+.dark .fp-search-icon { color: #7f92a6; }
+.dark .fp-search-input { background: #131f33; border-color: #2a3a55; color: #dbe5ef; }
+.dark .fp-search-input::placeholder { color: #7f92a6; }
+.dark .fp-search-input:hover { background: #16243b; border-color: #34486a; }
+.dark .fp-search-input:focus { background: #16243b; }
+.dark .fp-search-menu { background: #111b2e; border-color: #22304a; box-shadow: 0 12px 28px -12px rgba(0, 0, 0, .6); }
+
+.dark .fp-fm-top, .dark .fp-fm-pane, .dark .fp-fm-tree, .dark .fp-fm-editor { background: #111b2e; border-color: #22304a; }
+.dark .fp-fm-title { color: #e6eef6; }
+.dark .fp-fm-path label { color: #8fa3b8; }
+.dark .fp-fm-path input { background: #0f1a2c; border-color: #2a3a55; color: #dbe5ef; }
+.dark .fp-fm-path input:focus { background: #131f33; }
+.dark .fp-fm-go { background: #16243b; border-color: #2f4260; color: #cfe0ef; }
+.dark .fp-fm-go:hover { background: #1d2f4b; }
+.dark .fp-fm-search { background: #0f1a2c; border-color: #2a3a55; color: #7f92a6; }
+.dark .fp-fm-search input { color: #dbe5ef; }
+.dark .fp-fm-crumbs { background: #0f1a2c; border-color: #22304a; }
+.dark .fp-fm-crumbs .sep { color: #5f7389; }
+.dark .fp-fm-crumbs .is-current { color: #cbd5e1; }
+.dark .fp-fm-alert.is-error { background: rgba(244, 63, 94, .12); border-color: rgba(244, 63, 94, .35); color: #fda4af; }
+.dark .fp-fm-alert.is-ok { background: rgba(16, 185, 129, .12); border-color: rgba(16, 185, 129, .35); color: #6ee7b7; }
+.dark .fp-fm-tree-head { background: #0f1a2c; border-bottom-color: #22304a; color: #8fa3b8; }
+.dark .fp-tree-link { color: #cbd5e1 !important; }
+.dark .fp-tree-link:hover { background: #1a2740; }
+.dark .fp-tree-link.is-active { background: rgba(13, 148, 136, .22); color: #5eead4 !important; }
+.dark .fp-tree-twisty, .dark .fp-tree-dot { color: #7f92a6; }
+.dark .fp-fm-toolbar { background: #0f1a2c; border-bottom-color: #22304a; }
+.dark .fp-fm-btn { color: #c3d2e0; }
+.dark .fp-fm-btn:hover { background: #1a2740; color: #fff; }
+.dark .fp-fm-btn svg { color: #93a7bc; }
+.dark .fp-fm-btn.is-danger { color: #fda4af; }
+.dark .fp-fm-btn.is-danger:hover { background: rgba(244, 63, 94, .12); }
+.dark .fp-fm-sep { background: #263650; }
+.dark .fp-fm-table thead th { background: #16223a; color: #93a7bc; border-bottom-color: #22304a; }
+.dark .fp-fm-table td { border-bottom-color: #1b2940; }
+.dark .fp-fm-table tbody tr:hover { background: #16233a; }
+.dark .fp-fm-table .c-name a { color: #cfe0ef; }
+.dark .fp-fm-table .c-name a:hover { color: #79c0f7; }
+.dark .fp-fm-icon { color: #7f92a6; }
+.dark .fp-fm-table .is-parent td { background: #0f1a2c; }
+.dark .fp-fm-table .is-parent a { color: #c3d2e0; }
+.dark .fp-fm-table .is-empty { color: #7f92a6; }
+.dark .fp-fm-foot { background: #0f1a2c; color: #8fa3b8; }
+.dark .fp-fm-dots { color: #8fa3b8; }
+.dark .fp-fm-dots:hover { background: #1a2740; color: #fff; }
+.dark .fp-fm-menu { background: #111b2e; border-color: #22304a; box-shadow: 0 12px 26px -12px rgba(0, 0, 0, .65); }
+.dark .fp-fm-menu a, .dark .fp-fm-menu button { color: #cbd5e1; }
+.dark .fp-fm-menu a:hover, .dark .fp-fm-menu button:hover { background: #1a2740; color: #fff; }
+.dark .fp-fm-menu .is-danger { color: #fda4af; }
+.dark .fp-fm-menu .is-danger:hover { background: rgba(244, 63, 94, .12); }
+.dark .fp-fm-editor-head { background: #0f1a2c; border-bottom-color: #22304a; color: #c3d2e0; }
+.dark .fp-fm-editor textarea { background: #0b1526; color: #dbe5ef; }
+
+.dark .fp-modal-box { background: #111b2e; border-color: #22304a; box-shadow: 0 24px 48px -18px rgba(0, 0, 0, .7); }
+.dark .fp-modal-head { background: #0f1a2c; border-bottom-color: #22304a; }
+.dark .fp-modal-head h2 { color: #e6eef6; }
+.dark .fp-modal-note { color: #a9bacb; }
+.dark .fp-modal-field > span { color: #8fa3b8; }
+.dark .fp-modal-foot { background: #0f1a2c; border-top-color: #22304a; }
+.dark .fp-modal-x { color: #8fa3b8; }
+.dark .fp-btn-plain { background: #16243b; border-color: #2f4260; color: #cfe0ef; }
+.dark .fp-btn-plain:hover { background: #1d2f4b; }
+
+.dark .fp-perm-grid th, .dark .fp-perm-grid td { border-color: #22304a; }
+.dark .fp-perm-grid thead th { background: #16223a; color: #93a7bc; }
+.dark .fp-perm-grid tbody th { background: #0f1a2c; color: #c3d2e0; }
+
+.dark .fp-du-total { color: #a9bacb; }
+.dark .fp-du-bar { background: #1b2940; }
+.dark .fp-wp-progress { background: #1b2940; }
+.dark .fp-wp-mark { background: #16223a; border-color: #22304a; }
+
+.dark .fp-code { background: rgba(16, 185, 129, .15); color: #6ee7b7; }
+.dark .fp-code.is-warn { background: rgba(245, 158, 11, .15); color: #fcd34d; }
+.dark .fp-code.is-bad { background: rgba(244, 63, 94, .15); color: #fda4af; }
+.dark .fp-log { background: #0b1526; color: #dbe5ef; }
+
+.dark .fp-wiz-steps li { background: #0f1a2c; border-color: #22304a; color: #93a7bc; }
+.dark .fp-wiz-steps li b { background: #1b2940; color: #a9bacb; }
+.dark .fp-wiz-steps li.is-on { background: rgba(13, 148, 136, .18); color: #5eead4; border-color: rgba(13, 148, 136, .5); }
+.dark .fp-wiz-steps li.is-done { color: #6ee7b7; }
+.dark .fp-wiz-card { background: #111b2e; border-color: #22304a; }
+.dark .fp-wiz-card:has(input:checked) { background: #12283a; border-color: #0d9488; }
+.dark .fp-wiz-name { color: #e6eef6; }
+.dark .fp-wiz-desc { color: #93a7bc; }
+.dark .fp-wiz-icon { background: rgba(13, 148, 136, .16); }
+
+.dark .fp-metrics-tabs { border-bottom-color: #22304a; }
+.dark .fp-metrics-tabs a { color: #a9bacb !important; }
+.dark .fp-metrics-tabs a:hover { background: #16243b; }
+.dark .fp-metrics-tabs a.is-on { background: #111b2e; border-color: #22304a; color: #e6eef6 !important; }
+
+/* Tailwind text tokens used across views: lift them for the dark canvas.
+   `:not([class*="dark:text-"])` leaves elements with an explicit dark: shade
+   untouched (those already come from app.css with the same specificity). */
+.dark [class~="text-slate-900"]:not([class*="dark:text-"]) { color: #f4f8fc; }
+.dark [class~="text-slate-800"]:not([class*="dark:text-"]) { color: #e2e8f0; }
+.dark [class~="text-slate-700"]:not([class*="dark:text-"]) { color: #cbd5e1; }
+.dark [class~="text-slate-600"]:not([class*="dark:text-"]) { color: #a9bacb; }
+.dark [class~="text-slate-500"]:not([class*="dark:text-"]) { color: #8fa3b8; }
+.dark [class~="text-slate-400"]:not([class*="dark:text-"]) { color: #7f92a6; }
+.dark [class~="text-brand-600"]:not([class*="dark:text-"]),
+.dark [class~="text-brand-700"]:not([class*="dark:text-"]) { color: #5eead4; }
+.dark [class~="text-rose-600"]:not([class*="dark:text-"]),
+.dark [class~="text-rose-700"]:not([class*="dark:text-"]) { color: #fda4af; }
+.dark [class~="text-emerald-600"]:not([class*="dark:text-"]),
+.dark [class~="text-emerald-700"]:not([class*="dark:text-"]) { color: #6ee7b7; }
+.dark [class~="hover:text-brand-600"]:hover { color: #5eead4; }
+.dark [class~="hover:text-rose-700"]:hover { color: #fda4af; }
+.dark [class~="hover:bg-slate-50"]:hover { background-color: #16233a; }
+.dark [class~="hover:bg-rose-50"]:hover { background-color: rgba(244, 63, 94, .12); }
+.dark [class~="hover:bg-brand-50/40"]:hover { background-color: rgba(13, 148, 136, .16); }
+.dark [class~="border-slate-300"]:not([class*="dark:border-"]) { border-color: #2a3a55; }
+
+/* semantic helpers used in views (replace inline light-only colours) */
+.fp-tb { font-size: 12px; font-weight: 700; color: #40596b; }
+.fp-tb-lg { font-size: 13px; }
+.fp-dim { color: #6b7d8d; }
+.fp-sm { font-size: 12px; }
+.fp-xs { font-size: 11.5px; }
+.fp-mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.fp-w180 { width: 180px; }
+.fp-bad { color: #a02525; }
+.fp-code-block { display: block; padding: 10px 12px; background: #f6f9fb; border: 1px solid #d9e1e8; border-radius: 3px; font-size: 12.5px; word-break: break-all; }
+.fp-frame { width: 100%; height: 70vh; border: 0; background: #fff; }
+.dark .fp-tb { color: #c3d2e0; }
+.dark .fp-dim { color: #8fa3b8; }
+.dark .fp-bad { color: #fda4af; }
+.dark .fp-code-block { background: #0b1526; border-color: #22304a; color: #dbe5ef; }
+.dark .fp-frame { background: #0b1526; }
 
 /* --------------------------------------------------------------- search box */
 .fp-search {

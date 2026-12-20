@@ -35,9 +35,9 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
       <p class="fp-fm-alert is-error"><?= $e((string)$report['error']) ?></p>
     <?php else: ?>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Report — <?= $e((string)$domain['name']) ?></b>
+        <div class="fp-fm-toolbar"><b class="fp-tb">Report — <?= $e((string)$domain['name']) ?></b>
           <a class="fp-fm-btn ml-auto" target="_blank" rel="noopener" href="data:text/html;charset=utf-8,<?= rawurlencode((string)$report['html']) ?>"><i data-lucide="external-link" class="h-4 w-4"></i><span>Open full screen</span></a></div>
-        <iframe sandbox="allow-same-origin" style="width:100%;height:70vh;border:0;background:#fff" srcdoc="<?= $e((string)$report['html']) ?>"></iframe>
+        <iframe sandbox="allow-same-origin" class="fp-frame" srcdoc="<?= $e((string)$report['html']) ?>"></iframe>
       </section>
     <?php endif; ?>
   </div>

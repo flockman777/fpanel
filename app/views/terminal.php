@@ -18,7 +18,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     <?php if (($error ?? '') !== ''): ?><p class="fp-fm-alert is-error"><?= $e($error) ?></p><?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Web Terminal (ttyd)</b>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Web Terminal (ttyd)</b>
         <span class="ml-auto text-[11.5px] text-slate-500">On demand only — nothing runs until you press Start. Shell runs as <b>www-data</b> (not root).</span></div>
       <div class="p-4 flex flex-wrap items-center gap-3">
         <?php if (!$running): ?>

@@ -37,7 +37,7 @@ $tls = (bool)($tls ?? false);
     <?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Create an FTP account</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Create an FTP account</b></div>
       <form method="post" action="/ftp-accounts" class="grid gap-3 p-4 sm:grid-cols-3">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <label class="block">
@@ -67,7 +67,7 @@ $tls = (bool)($tls ?? false);
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">FTP accounts</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">FTP accounts</b></div>
       <table class="fp-fm-table">
         <thead><tr><th>FTP user</th><th>Directory</th><th>Created</th><th class="c-act"></th></tr></thead>
         <tbody>
@@ -78,7 +78,7 @@ $tls = (bool)($tls ?? false);
             <tr class="fm-item">
               <td class="c-name"><i data-lucide="user" class="fp-fm-icon"></i><?= $e((string)$r['name']) ?></td>
               <td style="font-family:ui-monospace,Menlo,monospace;font-size:12px"><?= $e((string)$r['home']) ?></td>
-              <td style="font-size:12px;color:#5a6d7c"><?= $e((string)$r['created_at']) ?></td>
+              <td class="fp-dim fp-sm"><?= $e((string)$r['created_at']) ?></td>
               <td class="c-act">
                 <form method="post" action="/ftp-accounts/delete"
                       data-confirm="Delete FTP account <?= $e(addslashes((string)$r['name'])) ?>?" data-confirm-ok="Delete" data-confirm-danger="1">

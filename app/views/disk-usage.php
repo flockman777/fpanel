@@ -78,7 +78,7 @@ $pct = static function (int $bytes) use ($max): int {
 
     <?php if ($domains !== []): ?>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Document roots</b></div>
+        <div class="fp-fm-toolbar"><b class="fp-tb">Document roots</b></div>
         <table class="fp-fm-table">
           <thead>
             <tr><th>Domain</th><th>Document root</th><th class="c-size">Files</th></tr>
@@ -87,7 +87,7 @@ $pct = static function (int $bytes) use ($max): int {
             <?php foreach ($domains as $d): ?>
               <tr class="fm-item">
                 <td class="c-name"><i data-lucide="globe" class="fp-fm-icon"></i><?= $e((string)$d['name']) ?></td>
-                <td style="font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#5a6d7c"><?= $e((string)$d['docroot']) ?></td>
+                <td class="fp-dim fp-mono"><?= $e((string)$d['docroot']) ?></td>
                 <td class="c-size">—</td>
               </tr>
             <?php endforeach; ?>

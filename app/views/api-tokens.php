@@ -31,15 +31,15 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
 
     <?php if (!empty($newToken)): ?>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#1f7a43">New token — copy it now, it is not shown again</b></div>
+        <div class="fp-fm-toolbar"><b class="fp-tb text-emerald-700">New token — copy it now, it is not shown again</b></div>
         <div class="p-4">
-          <code style="display:block;padding:10px 12px;background:#f6f9fb;border:1px solid #d9e1e8;border-radius:3px;font-size:12.5px;word-break:break-all"><?= $e($newToken) ?></code>
+          <code class="fp-code-block"><?= $e($newToken) ?></code>
         </div>
       </section>
     <?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Create a token</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Create a token</b></div>
       <form method="post" action="/api-tokens/create" class="flex flex-wrap items-end gap-2 p-4">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <label class="min-w-0 flex-1">
@@ -51,7 +51,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Your tokens</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Your tokens</b></div>
       <table class="fp-fm-table">
         <thead><tr><th>Name</th><th>Created</th><th>Last used</th><th class="c-act"></th></tr></thead>
         <tbody>
@@ -59,8 +59,8 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
           <?php foreach ($rows as $r): ?>
             <tr class="fm-item">
               <td class="c-name"><i data-lucide="key-round" class="fp-fm-icon"></i><?= $e((string)$r['name']) ?></td>
-              <td style="font-size:12px;color:#5a6d7c"><?= $e((string)$r['created_at']) ?></td>
-              <td style="font-size:12px;color:#5a6d7c"><?= $e((string)($r['last_used_at'] ?? '—')) ?></td>
+              <td class="fp-dim fp-sm"><?= $e((string)$r['created_at']) ?></td>
+              <td class="fp-dim fp-sm"><?= $e((string)($r['last_used_at'] ?? '—')) ?></td>
               <td class="c-act">
                 <form method="post" action="/api-tokens/delete"
                       data-confirm="Revoke token <?= $e(addslashes((string)$r['name'])) ?>?" data-confirm-ok="Delete" data-confirm-danger="1">
@@ -76,10 +76,10 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Dynamic DNS endpoint</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Dynamic DNS endpoint</b></div>
       <div class="p-4 text-[12.5px] text-slate-700 space-y-2">
         <p>Point a hostname in your zone to your current IP with one request (token in the query or <code>Authorization: Bearer</code>):</p>
-        <code style="display:block;padding:8px 10px;background:#f6f9fb;border:1px solid #d9e1e8;border-radius:3px;word-break:break-all">https://&lt;domain&gt;/api/dyndns?token=TOKEN&amp;host=home.fpanel.my.id&amp;ip=203.0.113.9</code>
+        <code class="fp-code-block">https://&lt;domain&gt;/api/dyndns?token=TOKEN&amp;host=home.fpanel.my.id&amp;ip=203.0.113.9</code>
         <p class="text-slate-500">If <code>ip</code> is left out, the caller's address is used. The A record is created or updated and the zone is reloaded automatically.</p>
       </div>
     </section>

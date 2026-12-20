@@ -23,7 +23,7 @@ $badge = static function (int $code): string {
       <span class="sep">›</span><span class="is-current">Site Quality Monitoring</span>
     </nav>
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Checks</b>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Checks</b>
         <span class="ml-auto text-[11.5px] text-slate-500">HTTPS response, latency, HTTP→HTTPS redirect, certificate expiry. Runs only when you open this page.</span></div>
       <table class="fp-fm-table">
         <thead><tr><th>Domain</th><th>HTTPS</th><th>HTTP</th><th class="c-size">Latency</th><th class="c-size">TLS left</th><th>Checked</th></tr></thead>
@@ -36,7 +36,7 @@ $badge = static function (int $code): string {
               <td><?= $badge((int)$r['http']) ?></td>
               <td class="c-size"><?= (int)$r['ms'] ?> ms</td>
               <td class="c-size"><?= $r['tls_days'] === null ? '—' : ((int)$r['tls_days'] . ' d') ?></td>
-              <td style="font-size:11.5px;color:#5a6d7c"><?= $e($r['checked_at']) ?></td>
+              <td class="fp-dim fp-xs"><?= $e($r['checked_at']) ?></td>
             </tr>
           <?php endforeach; ?>
         </tbody>

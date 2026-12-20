@@ -2946,11 +2946,40 @@ $router->get('/backups', function (Request $req) use ($page, $auth): Response {
     ]);
 });
 
-$router->get('/account', fn (Request $req) => $page('section', [
-    'active' => '/account', 'title' => 'Profile & Password', 'lead' => 'Manage your account and login security.',
-    'icon' => 'user-round', 'panel' => 'form-account', 'err' => $req->query('error'), 'ok' => $req->query('ok'), 'cols' => [], 'rows' => [],
-    'empty' => '',
-]));
+$accountView = static function (Request $req, ?string $emailErr = null, ?string $emailOk = null) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    return $page('section', [
+        'active' => '/account', 'title' => 'Profile & Password', 'lead' => 'Manage your account and login security.',
+        'icon' => 'user-round', 'panel' => 'form-account', 'err' => $req->query('error'), 'ok' => $req->query('ok'), 'cols' => [], 'rows' => [],
+        'noTable' => true, 'empty' => '',
+        'email' => (string)($me['email'] ?? ''),
+        'emailErr' => $emailErr ?? ($req->query('email_err') !== null ? (string)$req->query('email_err') : null),
+        'emailOk' => $emailOk ?? ($req->query('email_ok') !== null ? (string)$req->query('email_ok') : null),
+        'emailIsPlaceholder' => str_ends_with(strtolower((string)($me['email'] ?? '')), '@example.tld'),
+    ]);
+};
+$router->get('/account', fn (Request $req) => $accountView($req));
+
+$router->post('/account/email', function (Request $req) use ($accountView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
+        return Response::text('419 invalid CSRF', 419);
+    }
+    $email = strtolower(trim((string)$req->post_('email', '')));
+    $v = Validator::email($email);
+    if ($v !== null) {
+        return $accountView($req, $v, null);
+    }
+    $taken = Connection::value('SELECT id FROM users WHERE lower(email) = :e AND id <> :i', ['e' => $email, 'i' => (int)$me['id']]);
+    if ($taken !== null) {
+        return $accountView($req, 'That email address is already used by another account.', null);
+    }
+    Connection::run('UPDATE users SET email = :e, updated_at = datetime(\'now\') WHERE id = :i', ['e' => $email, 'i' => (int)$me['id']]);
+    Audit::log('auth.email_change', (int)$me['id'], (string)$me['username'], 'user', (int)$me['id'], $req->ip(), 'ok', ['email' => $email]);
+    return $accountView($req, null, 'Email address updated.');
+});
 
 $router->post('/account/password', function (Request $req) use ($auth, $csrfToken): Response {
     $me = $auth->user();

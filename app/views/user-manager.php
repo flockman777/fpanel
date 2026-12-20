@@ -18,12 +18,12 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     <?php if (($error ?? '') !== ''): ?><p class="fp-fm-alert is-error"><?= $e($error) ?></p><?php endif; ?>
     <?php if (($ok ?? '') !== ''): ?><p class="fp-fm-alert is-ok"><?= $e($ok) ?></p><?php endif; ?>
     <?php if (!empty($newPass)): ?>
-      <section class="fp-fm-pane"><div class="fp-fm-toolbar"><b style="font-size:12px;color:#1f7a43">One-time password — copy it now</b></div>
-        <div class="p-4"><code style="display:block;padding:10px 12px;background:#f6f9fb;border:1px solid #d9e1e8;border-radius:3px;word-break:break-all"><?= $e($newPass) ?></code></div></section>
+      <section class="fp-fm-pane"><div class="fp-fm-toolbar"><b class="fp-tb text-emerald-700">One-time password — copy it now</b></div>
+        <div class="p-4"><code class="fp-code-block"><?= $e($newPass) ?></code></div></section>
     <?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Create a user</b><span class="ml-auto text-[11.5px] text-slate-500">Password: min 10 chars, upper+lower+digit.</span></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Create a user</b><span class="ml-auto text-[11.5px] text-slate-500">Password: min 10 chars, upper+lower+digit.</span></div>
       <form method="post" action="/user-manager/create" class="grid gap-3 p-4 sm:grid-cols-4 sm:items-end">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <label class="block"><span class="mb-1 block text-[10.5px] font-bold uppercase tracking-wide text-slate-500">Username</span><input name="username" required class="input w-full font-mono" autocomplete="off"></label>
@@ -35,7 +35,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Users</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Users</b></div>
       <table class="fp-fm-table">
         <thead><tr><th>User</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th class="c-act"></th></tr></thead>
         <tbody>
@@ -45,7 +45,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
               <td style="font-size:12px"><?= $e((string)$r['email']) ?></td>
               <td><span class="fp-code"><?= $e((string)$r['role']) ?></span></td>
               <td><span class="fp-code <?= $r['status'] === 'active' ? '' : 'is-warn' ?>"><?= $e((string)$r['status']) ?></span></td>
-              <td style="font-size:11.5px;color:#5a6d7c"><?= $e((string)($r['last_login_at'] ?? '—')) ?></td>
+              <td class="fp-dim fp-xs"><?= $e((string)($r['last_login_at'] ?? '—')) ?></td>
               <td class="c-act">
                 <?php if ((int)$r['id'] !== (int)$me['id']): ?>
                 <form method="post" action="/user-manager/delete" data-confirm="Delete user <?= $e(addslashes((string)$r['username'])) ?>?" data-confirm-ok="Delete" data-confirm-danger="1">

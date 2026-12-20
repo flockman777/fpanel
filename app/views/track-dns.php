@@ -34,7 +34,7 @@ $r = $result;
         <p class="fp-fm-alert is-error"><?= $e((string)$r['error']) ?></p>
       <?php else: ?>
         <section class="fp-fm-pane">
-          <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Results for <?= $e((string)$r['host']) ?></b></div>
+          <div class="fp-fm-toolbar"><b class="fp-tb">Results for <?= $e((string)$r['host']) ?></b></div>
           <table class="fp-fm-table">
             <thead><tr><th class="w-28">Record</th><th>Value</th></tr></thead>
             <tbody>

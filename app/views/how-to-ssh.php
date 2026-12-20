@@ -25,19 +25,19 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     </nav>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Connection details</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Connection details</b></div>
       <table class="fp-fm-table">
         <tbody>
-          <tr><td style="width:180px;color:#6b7d8d">Host / IP</td><td class="font-mono"><?= $e($ip) ?></td></tr>
-          <tr><td style="color:#6b7d8d">Port</td><td class="font-mono"><?= (int)$port ?></td></tr>
-          <tr><td style="color:#6b7d8d">Login users</td><td class="font-mono"><?= $e(implode(', ', $users)) ?></td></tr>
-          <tr><td style="color:#6b7d8d">Authentication</td><td><?= $keyAuth ? 'SSH key <b>yes</b>' : 'SSH key <b>no</b>' ?> · <?= $passwordAuth ? 'password <b>yes</b>' : 'password <b>no</b>' ?></td></tr>
+          <tr><td class="fp-dim fp-w180">Host / IP</td><td class="font-mono"><?= $e($ip) ?></td></tr>
+          <tr><td class="fp-dim">Port</td><td class="font-mono"><?= (int)$port ?></td></tr>
+          <tr><td class="fp-dim">Login users</td><td class="font-mono"><?= $e(implode(', ', $users)) ?></td></tr>
+          <tr><td class="fp-dim">Authentication</td><td><?= $keyAuth ? 'SSH key <b>yes</b>' : 'SSH key <b>no</b>' ?> · <?= $passwordAuth ? 'password <b>yes</b>' : 'password <b>no</b>' ?></td></tr>
         </tbody>
       </table>
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Connect from a terminal</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Connect from a terminal</b></div>
       <div class="p-4 space-y-2 text-[12.5px] text-slate-700">
         <pre class="fp-log" style="max-height:none">ssh -p <?= (int)$port ?> root@<?= $e($ip) ?>
 
@@ -53,7 +53,7 @@ sftp -P <?= (int)$port ?> root@<?= $e($ip) ?></pre>
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Notes</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Notes</b></div>
       <div class="p-4 space-y-1 text-[12.5px] text-slate-700">
         <p>· SSH login on this server is separate from the panel login. The panel user <b>admin</b> is not a Unix user — use <span class="font-mono">root</span> or <span class="font-mono">teman</span>.</p>
         <p>· fail2ban guards sshd (5 failed attempts → 1 hour ban).</p>

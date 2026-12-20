@@ -18,7 +18,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     </nav>
     <?php if (($error ?? '') !== ''): ?><p class="fp-fm-alert is-error"><?= $e($error) ?></p><?php endif; ?>
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Scan your files</b>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Scan your files</b>
         <span class="ml-auto text-[11.5px] text-slate-500">On-demand only — no scanner daemon runs in the background.</span></div>
       <div class="p-4 flex flex-wrap items-center gap-3">
         <form method="post" action="/security-scanner" class="inline">
@@ -30,7 +30,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     </section>
     <?php if (is_array($result)): ?>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Scan result</b>
+        <div class="fp-fm-toolbar"><b class="fp-tb">Scan result</b>
           <span class="ml-auto fp-code <?= ((int)($result['infected'] ?? 0) > 0) ? 'is-bad' : '' ?>"><?= (int)($result['infected'] ?? 0) ?> infected</span></div>
         <pre class="fp-log"><?= $e((string)($result['output'] ?? '(no output)')) ?></pre>
       </section>

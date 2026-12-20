@@ -17,7 +17,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     <?php if (($ok ?? '') !== ''): ?><p class="fp-fm-alert is-ok"><?= $e($ok) ?></p><?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">WebDAV endpoint</b>
+      <div class="fp-fm-toolbar"><b class="fp-tb">WebDAV endpoint</b>
         <span class="ml-auto fp-code <?= $running ? '' : 'is-warn' ?>"><?= $running ? 'enabled' : 'disabled' ?></span></div>
       <div class="p-4 space-y-3">
         <p class="text-[12.5px] text-slate-700">Mount your files as a network drive with WebDAV: <span class="font-mono">http://<?= $e(\Fpanel\Service\Stats::publicIp()) ?>:2078/</span>. Each account logs in with its own username/password and sees its own home folder.</p>
@@ -38,7 +38,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Web Disk account for <?= $e((string)$me['username']) ?></b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Web Disk account for <?= $e((string)$me['username']) ?></b></div>
       <form method="post" action="/webdisk/password" class="flex flex-wrap items-end gap-2 p-4">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <label class="min-w-0 flex-1">

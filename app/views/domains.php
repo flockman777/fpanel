@@ -58,14 +58,14 @@ $tiles = [
       <div class="grid grid-cols-2 gap-2 p-3 sm:grid-cols-4">
         <?php foreach ($group as [$href, $label, $icon, $n, $on]): ?>
           <a href="<?= $on ? $e($href) : '#' ?>"
-             class="group flex flex-col items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-3 text-center transition
+             class="group flex flex-col items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-3 text-center transition dark:border-slate-700 dark:bg-slate-800/60
                     <?= $on ? 'hover:border-brand-300 hover:bg-brand-50/50 dark:hover:bg-slate-800' : 'cursor-not-allowed opacity-50' ?>">
-            <span class="grid h-10 w-10 place-items-center rounded-md bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300
+            <span class="grid h-10 w-10 place-items-center rounded-md bg-slate-50 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300
                          <?= $on ? 'group-hover:text-brand-600' : '' ?>">
               <i data-lucide="<?= $e($icon) ?>" class="h-5 w-5"></i>
             </span>
             <span class="text-[12px] font-semibold text-slate-800 dark:text-slate-100"><?= $e($label) ?></span>
-            <span class="text-[11px] text-slate-500"><?= (int)$n ?> item</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400"><?= (int)$n ?> item</span>
           </a>
         <?php endforeach; ?>
       </div>

@@ -20,7 +20,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     <?php if (($ok ?? '') !== ''): ?><p class="fp-fm-alert is-ok"><?= $e($ok) ?></p><?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Deploy a public repository</b>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Deploy a public repository</b>
         <span class="ml-auto text-[11.5px] text-slate-500">The docroot is synced from the branch; existing files not in the repo are removed.</span></div>
       <form method="post" action="/git-deploy" class="grid gap-3 p-4 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -37,7 +37,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Deployed repositories</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Deployed repositories</b></div>
       <table class="fp-fm-table">
         <thead><tr><th>Domain</th><th>Repository</th><th>Branch</th><th>Last deploy</th><th>Status</th></tr></thead>
         <tbody>

@@ -37,7 +37,7 @@ $svcs = [
     <?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Optional cache services</b>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Optional cache services</b>
         <span class="ml-auto text-[11.5px] text-slate-500">Off by default — start only what you need (small VPS friendly).</span></div>
       <table class="fp-fm-table">
         <thead><tr><th>Service</th><th>Status</th><th>Description</th><th class="c-act"></th></tr></thead>

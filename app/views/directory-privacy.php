@@ -29,7 +29,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     <?php if (($ok ?? '') !== ''): ?><p class="fp-fm-alert is-ok"><?= $e($ok) ?></p><?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Protect a folder</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Protect a folder</b></div>
       <?php if ($domains === []): ?>
         <p class="p-6 text-sm text-slate-500">You need a domain first. <a href="/domains" class="font-medium text-brand-600 hover:underline">Add a domain</a>.</p>
       <?php else: ?>
@@ -64,7 +64,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Protected folders</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Protected folders</b></div>
       <table class="fp-fm-table">
         <thead><tr><th>Domain</th><th>Folder</th><th>User</th><th>Created</th><th class="c-act"></th></tr></thead>
         <tbody>
@@ -76,7 +76,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
               <td class="c-name"><i data-lucide="globe" class="fp-fm-icon"></i><?= $e((string)$r['domain']) ?></td>
               <td style="font-family:ui-monospace,Menlo,monospace;font-size:12px">/<?= $e((string)$r['path']) ?>/</td>
               <td><?= $e((string)$r['user']) ?></td>
-              <td style="font-size:12px;color:#5a6d7c"><?= $e((string)$r['created_at']) ?></td>
+              <td class="fp-dim fp-sm"><?= $e((string)$r['created_at']) ?></td>
               <td class="c-act">
                 <form method="post" action="/directory-privacy/remove"
                       data-confirm="Remove the password from /<?= $e(addslashes((string)$r['path'])) ?>/ ?" data-confirm-ok="Delete" data-confirm-danger="1">

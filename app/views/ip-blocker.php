@@ -16,7 +16,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
     <?php if (($error ?? '') !== ''): ?><p class="fp-fm-alert is-error"><?= $e($error) ?></p><?php endif; ?>
     <?php if (($ok ?? '') !== ''): ?><p class="fp-fm-alert is-ok"><?= $e($ok) ?></p><?php endif; ?>
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Block an IP address</b>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Block an IP address</b>
         <span class="ml-auto text-[11.5px] text-slate-500">Server-wide via ufw deny — affects all sites on this VPS.</span></div>
       <form method="post" action="/ip-blocker" class="flex flex-wrap items-end gap-2 p-4">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -26,7 +26,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
       </form>
     </section>
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Blocked addresses</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Blocked addresses</b></div>
       <table class="fp-fm-table">
         <thead><tr><th>IP address</th><th class="c-act"></th></tr></thead>
         <tbody>

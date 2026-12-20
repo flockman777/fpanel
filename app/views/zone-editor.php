@@ -52,7 +52,7 @@ $ips = static fn (string $zoneIp): string => $zoneIp;
     <?php else: ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Add a record — <?= $e((string)$zone['name']) ?></b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Add a record — <?= $e((string)$zone['name']) ?></b></div>
       <form method="post" action="/zone-editor/record" class="grid gap-3 p-4 sm:grid-cols-6">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <input type="hidden" name="zone_id" value="<?= (int)$zone['id'] ?>">
@@ -85,7 +85,7 @@ $ips = static fn (string $zoneIp): string => $zoneIp;
     </section>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Records</b><span class="ml-auto text-[11.5px] text-slate-500">Serial <?= (int)$zone['serial'] ?></span></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Records</b><span class="ml-auto text-[11.5px] text-slate-500">Serial <?= (int)$zone['serial'] ?></span></div>
       <table class="fp-fm-table">
         <thead><tr><th>Name</th><th>Type</th><th>Content</th><th class="c-size">TTL</th><th class="c-act"></th></tr></thead>
         <tbody>

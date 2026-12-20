@@ -22,7 +22,7 @@ $handlers = [
       <span class="sep">›</span><span class="is-current">Apache Handlers</span>
     </nav>
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Handler mapping (nginx)</b>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Handler mapping (nginx)</b>
         <span class="ml-auto text-[11.5px] text-slate-500">FPanel runs nginx, not Apache; this shows how each Apache handler is fulfilled.</span></div>
       <table class="fp-fm-table">
         <thead><tr><th>Apache handler</th><th>Extensions</th><th>nginx equivalent</th><th>Status</th></tr></thead>

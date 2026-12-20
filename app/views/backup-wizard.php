@@ -45,7 +45,7 @@ $kinds = ['full' => ['Backup Everything', 'Panel database, website files, MariaD
 
     <?php if ($step === 'choose'): ?>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Step 1 — What do you want to back up?</b></div>
+        <div class="fp-fm-toolbar"><b class="fp-tb">Step 1 — What do you want to back up?</b></div>
         <form method="post" action="/backup-wizard" class="p-4 grid gap-3 sm:grid-cols-3">
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
           <input type="hidden" name="step" value="confirm">
@@ -73,7 +73,7 @@ $kinds = ['full' => ['Backup Everything', 'Panel database, website files, MariaD
 
     <?php elseif ($step === 'confirm'): ?>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Step 2 — Confirm</b></div>
+        <div class="fp-fm-toolbar"><b class="fp-tb">Step 2 — Confirm</b></div>
         <div class="p-4 space-y-3">
           <p class="text-sm text-slate-700">
             You are about to create: <b><?= $e($kinds[$kind][0] ?? $kind) ?></b>
@@ -93,7 +93,7 @@ $kinds = ['full' => ['Backup Everything', 'Panel database, website files, MariaD
 
     <?php else: ?>
       <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Step 3 — Done</b></div>
+        <div class="fp-fm-toolbar"><b class="fp-tb">Step 3 — Done</b></div>
         <div class="p-4 space-y-3">
           <p class="text-sm text-slate-700"><?= $e((string)($ok ?: 'Backup finished.')) ?></p>
           <a href="/backup-wizard" class="btn-primary h-8 px-3 text-xs inline-flex items-center">Create another backup</a>
@@ -102,7 +102,7 @@ $kinds = ['full' => ['Backup Everything', 'Panel database, website files, MariaD
     <?php endif; ?>
 
     <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b style="font-size:12px;color:#40596b">Existing backups</b></div>
+      <div class="fp-fm-toolbar"><b class="fp-tb">Existing backups</b></div>
       <table class="fp-fm-table">
         <thead><tr><th>Backup</th><th class="c-size">Size</th><th class="c-date">Created</th></tr></thead>
         <tbody>
