@@ -196,7 +196,7 @@ foreach ($sites as $w) {
           </div>
           <div class="fp-modal-foot">
             <button type="button" class="fp-btn-plain" data-wp-cancel>Cancel</button>
-            <button type="submit" class="btn-primary" class="btn-primary" style="background:#b91c1c">Remove WordPress</button>
+            <button type="submit" class="btn-primary" style="background:#b91c1c">Remove WordPress</button>
           </div>
         </form>
       </div>

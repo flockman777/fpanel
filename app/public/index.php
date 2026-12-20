@@ -839,7 +839,8 @@ $appsAction('/apps/create', function (array $me, Request $req): array {
     }
 
     $r = AppRuntime::create((string)$me['username'], $kind,
-        (string)$req->post_('name', ''), $domain, $root, (string)$req->post_('entry', ''));
+        (string)$req->post_('name', ''), $domain, $root, (string)$req->post_('entry', ''),
+        $req->post_('scaffold', '') === '1');
     Audit::log('app.create', (int)$me['id'], (string)$me['username'], 'app',
         (string)$req->post_('name', ''), $req->ip(), $r['ok'] ? 'ok' : 'error',
         ['domain' => $domain, 'kind' => $kind]);
@@ -2037,6 +2038,20 @@ $router->post('/terminal/start', function (Request $req) use ($termView, $auth):
     if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
     $r = Terminal::start();
     Audit::log('terminal.start', (int)$me['id'], (string)$me['username'], 'terminal', 'ttyd', $req->ip(), $r['ok'] ? 'ok' : 'error', []);
+    return $termView($req, $r['ok'] ? null : (string)$r['error']);
+});
+// Reconnect = restart ttyd with the same token so a stuck websocket gets a new session.
+$router->post('/terminal/reload', function (Request $req) use ($termView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $tok = Terminal::token();
+    if ($tok === '') {
+        $r = Terminal::start();
+        return $termView($req, $r['ok'] ? null : (string)$r['error']);
+    }
+    $r = Terminal::start();
     return $termView($req, $r['ok'] ? null : (string)$r['error']);
 });
 $router->post('/terminal/stop', function (Request $req) use ($termView, $auth): Response {

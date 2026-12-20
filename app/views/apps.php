@@ -88,8 +88,8 @@ $err   = ($dOk ? '' : (string)($data['error'] ?? 'Failed to load the app list.')
     <?php if ($apps === []): ?>
       <section class="fp-fm-pane p-10 text-center">
         <i data-lucide="box" class="mx-auto h-8 w-8 text-slate-300"></i>
-        <p class="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">No apps yet</p>
-        <p class="mt-1 text-sm text-slate-500">Create a Node.js or Python domain first, then register its app below.</p>
+        <p class="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">No applications yet</p>
+        <p class="mt-1 text-sm text-slate-500">Choose a runtime below to create your first application.</p>
       </section>
     <?php else: ?>
       <div class="space-y-3">
@@ -159,63 +159,91 @@ $err   = ($dOk ? '' : (string)($data['error'] ?? 'Failed to load the app list.')
       </div>
     <?php endif; ?>
 
-    <!-- Add app form -->
+    <!-- Setup app: choose a runtime, then fill in the form (like cPanel "Setup Node.js App") -->
     <?php
-    // Domains no longer have a 'node'/'python' type. Every usable domain can
-    // host a runtime app; what makes it Node or Python is the runtime
-    // column in the form below, not the domain type.
     $usable = array_values(array_filter((array)($domains ?? []),
         static fn (array $d): bool => trim((string)($d['name'] ?? '')) !== ''));
+    $installedAll = $installedKinds;
+    $pick = $wantKind !== '' && isset($installedAll[$wantKind]) ? $wantKind : '';
+    $entryDefault = $pick !== '' ? (string)($kinds[$pick]['entry'] ?? '') : '';
     ?>
-    <?php if ($usable !== []): ?>
     <section class="fp-fm-pane p-4">
-      <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Register app</h2>
-        <p class="mt-0.5 mb-3 text-xs text-slate-500">
-          The app runtime attaches to the selected domain; it stays a normal domain on
-          the Domains page. Nginx routes requests to the app while it runs.
-        </p>
-      <form method="post" action="/apps/create" class="flex flex-wrap items-end gap-2">
-        <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-        <label class="block">
-          <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Runtime</span>
-          <select name="kind" class="input h-9 w-32 text-sm" required>
-            <?php foreach ($kinds as $k => $r): if (empty($r['installed'])) { continue; } ?>
-              <option value="<?= $e((string)$k) ?>"<?= $wantKind === (string)$k ? ' selected' : '' ?>><?= $e((string)$r['label']) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </label>
-        <label class="block">
-          <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Domain</span>
-          <select name="domain" class="input h-9 w-44 text-sm" required>
-            <?php foreach ($usable as $d): ?>
-              <option value="<?= $e((string)$d['name']) ?>"><?= $e((string)$d['name']) ?> (<?= $e((string)$d['type']) ?>)</option>
-            <?php endforeach; ?>
-          </select>
-        </label>
-        <label class="block">
-          <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">App name</span>
-          <input name="name" placeholder="shop_api" pattern="[a-z0-9][a-z0-9_-]{1,30}" maxlength="31"
-                 class="input h-9 w-36 text-sm" required>
-        </label>
-        <label class="block">
-          <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Folder (relative to the docroot)</span>
-          <input name="root" placeholder="app" value="app" class="input h-9 w-40 text-sm" required>
-        </label>
-        <label class="block">
-          <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Entry</span>
-          <input name="entry" placeholder="server.js" class="input h-9 w-36 text-sm" required>
-        </label>
-        <button class="btn-primary h-9 px-3 text-sm"><i data-lucide="plus" class="h-4 w-4"></i><span>Register</span></button>
-      </form>
-      <p class="mt-2 text-xs text-slate-500">
-        The app folder must already exist in the domain docroot. For Node.js, add a
-        <code>package.json</code> and run <code>npm install</code> before registering.
-        The app listens on <code>PORT</code> (or the host/port the panel assigned) and the
-        port is allocated automatically. Ruby/Go/Bun/Deno/Rust activate when their runtime
-        is installed (see <a href="/runtime-manager" class="font-medium text-brand-600 hover:underline">Runtime Manager</a>).
+      <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Create an application</h2>
+      <p class="mt-0.5 mb-3 text-xs text-slate-500">
+        Pick the runtime you want to use. The panel can create a small starter app
+        for you and serve it on a domain or subdomain right away.
       </p>
+
+      <?php if ($installedAll === []): ?>
+        <p class="text-sm text-slate-500">No language runtime is installed on this server yet.</p>
+      <?php else: ?>
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        <?php foreach ($installedAll as $k => $r): $on = $pick === $k; ?>
+          <a href="/apps?kind=<?= $e((string)$k) ?>#create"
+             class="group flex flex-col items-center gap-1.5 rounded-md border px-2 py-3 text-center transition
+                    <?= $on ? 'border-brand-500 bg-brand-50 dark:border-brand-400 dark:bg-brand-500/10'
+                            : 'border-slate-200 bg-white hover:border-brand-300 hover:bg-brand-50/50 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800' ?>"
+             aria-pressed="<?= $on ? 'true' : 'false' ?>">
+            <span class="grid h-9 w-9 place-items-center rounded-md bg-slate-50 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300">
+              <i data-lucide="<?= $e($kindIcon((string)$k)) ?>" class="h-5 w-5"></i>
+            </span>
+            <span class="text-[12px] font-semibold text-slate-800 dark:text-slate-100"><?= $e((string)$r['label']) ?></span>
+            <span class="text-[10.5px] text-slate-500 dark:text-slate-400"><?= $e((string)$r['version']) ?></span>
+          </a>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+
+      <?php if ($pick !== '' && $usable === []): ?>
+        <div class="mt-3 rounded border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+          You need a domain first.
+          <a href="/domains" class="font-medium underline">Add a domain</a> or
+          <a href="/subdomains" class="font-medium underline">create a subdomain</a>, then come back here.
+        </div>
+      <?php elseif ($pick !== ''): ?>
+      <div id="create" class="mt-4 rounded-md border border-slate-200 p-4 dark:border-slate-700">
+        <h3 class="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-100">
+          Set up a <?= $e((string)$installedKinds[$pick]['label']) ?> application
+        </h3>
+        <form method="post" action="/apps/create" class="flex flex-wrap items-end gap-2">
+          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+          <input type="hidden" name="kind" value="<?= $e($pick) ?>">
+          <label class="block">
+            <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Domain</span>
+            <select name="domain" class="input h-9 w-52 text-sm" required>
+              <?php foreach ($usable as $d): ?>
+                <option value="<?= $e((string)$d['name']) ?>"><?= $e((string)$d['name']) ?></option>
+              <?php endforeach; ?>
+            </select>
+          </label>
+          <label class="block">
+            <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">App name</span>
+            <input name="name" placeholder="myapp" pattern="[a-z0-9][a-z0-9_-]{1,30}" maxlength="31"
+                   class="input h-9 w-36 text-sm" required>
+          </label>
+          <label class="block">
+            <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">App folder (inside the domain docroot)</span>
+            <input name="root" placeholder="app" value="app" class="input h-9 w-40 text-sm" required>
+          </label>
+          <label class="block">
+            <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Entry file</span>
+            <input name="entry" placeholder="<?= $e($entryDefault) ?>" value="<?= $e($entryDefault) ?>" class="input h-9 w-36 text-sm" required>
+          </label>
+          <label class="flex h-9 items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+            <input type="checkbox" name="scaffold" value="1" checked class="h-4 w-4 rounded border-slate-300">
+            Create starter app if missing
+          </label>
+          <button class="btn-primary h-9 px-3 text-sm"><i data-lucide="plus" class="h-4 w-4"></i><span>Create</span></button>
+        </form>
+        <p class="mt-2 text-xs text-slate-500">
+          The panel creates the app folder and a small working starter file when they do not
+          exist yet, starts it under systemd, and points the domain's nginx vhost at the app port.
+          Edit the files in the <a href="/files" class="font-medium text-brand-600 hover:underline">File Manager</a>
+          after creation.
+        </p>
+      </div>
+      <?php endif; ?>
     </section>
-    <?php endif; ?>
 
     <?php endif; ?>
   </div>

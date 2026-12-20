@@ -61,7 +61,8 @@ final class AppRuntime
      * Port and process name are allocated here so they never collide.
      */
     public static function create(string $username, string $kind, string $name,
-                                 string $domainName, string $root, string $entry): array
+                                 string $domainName, string $root, string $entry,
+                                 bool $scaffold = false): array
     {
         if (!array_key_exists($kind, Runtimes::APP_KINDS)) {
             return ['ok' => false, 'error' => 'Runtime kind must be node, python, bun, deno, ruby, go or rust.'];
@@ -86,12 +87,19 @@ final class AppRuntime
         if (!str_starts_with($root . '/', rtrim($home, '/') . '/')) {
             return ['ok' => false, 'error' => 'The app folder must live inside the user home directory.'];
         }
+        if ($scaffold) {
+            $sc = self::scaffold($kind, $root, $entry);
+            if (!$sc['ok']) {
+                return ['ok' => false, 'error' => $sc['error']];
+            }
+        }
         if (!is_dir($root)) {
             return ['ok' => false, 'error' => 'App folder not found: ' . $root];
         }
         $entryFile = $root . '/' . ltrim($entry, '/');
         if (!self::safeRelative($entry) || !is_file($entryFile)) {
-            return ['ok' => false, 'error' => 'Entry file not found: ' . $entry];
+            return ['ok' => false, 'error' => 'Entry file not found: ' . $entry
+                . ' — tick "Create starter app" to generate one automatically.'];
         }
 
         $dup = Connection::value('SELECT COUNT(*) FROM runtime_apps WHERE user_id = :u AND name = :n',
@@ -153,6 +161,185 @@ final class AppRuntime
         }
         return ['ok' => true, 'error' => null, 'id' => $id, 'port' => $port,
                 'name' => $name, 'kind' => $kind];
+    }
+
+    // ---------------------------------------------------------------- scaffold
+
+    /**
+     * Create a minimal working starter app in $root (only missing files are
+     * written, existing files are never overwritten). The generated app
+     * listens on $PORT and answers with a small HTML page so the domain is
+     * reachable immediately after registration.
+     */
+    public static function scaffold(string $kind, string $root, string $entry): array
+    {
+        $files = self::starterFiles($kind, ltrim($entry, '/'));
+        if ($files === null) {
+            return ['ok' => false, 'error' => 'Unknown runtime kind: ' . $kind];
+        }
+        if (!is_dir($root) && !@mkdir($root, 0755, true) && !is_dir($root)) {
+            return ['ok' => false, 'error' => 'Cannot create the app folder: ' . $root];
+        }
+        foreach ($files as $rel => $content) {
+            $path = $root . '/' . $rel;
+            $dir  = dirname($path);
+            if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+                return ['ok' => false, 'error' => 'Cannot create folder: ' . $dir];
+            }
+            if (!is_file($path) && @file_put_contents($path, $content) === false) {
+                return ['ok' => false, 'error' => 'Cannot write file: ' . $rel];
+            }
+        }
+        return ['ok' => true, 'error' => null];
+    }
+
+    /** @return array<string,string>|null relative file => content */
+    private static function starterFiles(string $kind, string $entry): ?array
+    {
+        $entry = $entry !== '' ? $entry : (string)(Runtimes::APP_KINDS[$kind]['entry'] ?? '');
+        $label = self::label($kind);
+        $css = "body{font-family:system-ui,-apple-system,sans-serif;margin:0;display:grid;place-items:center;"
+             . "min-height:100vh;background:#0f172a;color:#e2e8f0}.b{text-align:center;padding:2rem}"
+             . "h1{font-size:1.4rem;margin:0 0 .5rem;color:#5eead4}p{margin:0;color:#94a3b8;font-size:.9rem}"
+             . "code{color:#fcd34d}";
+
+        switch ($kind) {
+            case 'node':
+                return [$entry => <<<JS
+// FPanel starter app — Node.js. Replace this file with your own application.
+// The panel runs this file with Node.js and sets PORT for you.
+const http = require('http');
+const PORT = Number(process.env.PORT || 3000);
+const server = http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end('<!doctype html><html><head><title>Node.js is running</title><style>{$css}</style></head>' +
+    '<body><div class="b"><h1>Node.js is running</h1>' +
+    '<p>FPanel starter app &middot; Node <code>' + process.version + '</code> &middot; port <code>' + PORT + '</code></p></div></body></html>');
+});
+server.listen(PORT, '127.0.0.1', () => console.log('FPanel app listening on 127.0.0.1:' + PORT));
+JS];
+            case 'python':
+                return [$entry => <<<PY
+# FPanel starter app — Python (gunicorn/WSGI). Replace this file with your own app.
+def application(environ, start_response):
+    body = (
+        "<!doctype html><html><head><title>Python is running</title>"
+        "<style>{$css}</style></head><body><div class=\\"b\\">"
+        "<h1>Python is running</h1>"
+        "<p>FPanel starter app &middot; WSGI / gunicorn</p></div></body></html>"
+    ).encode("utf-8")
+    start_response("200 OK", [
+        ("Content-Type", "text/html; charset=utf-8"),
+        ("Content-Length", str(len(body))),
+    ])
+    return [body]
+PY];
+            case 'bun':
+                return [$entry => <<<JS
+// FPanel starter app — Bun. Replace this file with your own application.
+const port = Number(process.env.PORT || 3000);
+Bun.serve({
+  port,
+  hostname: '127.0.0.1',
+  fetch() {
+    return new Response('<!doctype html><html><head><title>Bun is running</title><style>{$css}</style></head>' +
+      '<body><div class="b"><h1>Bun is running</h1>' +
+      '<p>FPanel starter app &middot; Bun <code>' + Bun.version + '</code> &middot; port <code>' + port + '</code></p></div></body></html>',
+      { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  },
+});
+console.log('FPanel app listening on 127.0.0.1:' + port);
+JS];
+            case 'deno':
+                return [$entry => <<<TS
+// FPanel starter app — Deno. Replace this file with your own application.
+const port = Number(Deno.env.get("PORT") || 3000);
+Deno.serve({ port, hostname: "127.0.0.1" }, () =>
+  new Response(
+    '<!doctype html><html><head><title>Deno is running</title><style>{$css}</style></head>' +
+    '<body><div class="b"><h1>Deno is running</h1>' +
+    '<p>FPanel starter app &middot; Deno <code>' + Deno.version.deno + '</code> &middot; port <code>' + port + '</code></p></div></body></html>',
+    { headers: { "Content-Type": "text/html; charset=utf-8" } }
+  )
+);
+TS];
+            case 'ruby':
+                return [$entry => <<<RB
+# FPanel starter app — Ruby (WEBrick). Replace this file with your own application.
+require 'webrick'
+port = (ENV['PORT'] || 3000).to_i
+server = WEBrick::HTTPServer.new(
+  BindAddress: '127.0.0.1', Port: port,
+  Logger: WEBrick::Log.new(\$stderr, WEBrick::Log::WARN), AccessLog: []
+)
+server.mount_proc '/' do |_req, res|
+  res['Content-Type'] = 'text/html; charset=utf-8'
+  res.body = '<!doctype html><html><head><title>Ruby is running</title><style>{$css}</style></head>' \
+    '<body><div class="b"><h1>Ruby is running</h1>' \
+    "<p>FPanel starter app &middot; Ruby <code>#{RUBY_VERSION}</code> &middot; port <code>#{port}</code></p></div></body></html>"
+end
+trap('INT') { server.shutdown }
+trap('TERM') { server.shutdown }
+puts "FPanel app listening on 127.0.0.1:#{port}"
+server.start
+RB];
+            case 'go':
+                return [$entry => <<<GO
+// FPanel starter app — Go. Replace this file with your own application.
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"runtime"
+)
+
+func main() {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "3000"
+	}
+	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, "<!doctype html><html><head><title>Go is running</title><style>{$css}</style></head>"+
+			"<body><div class=\\"b\\"><h1>Go is running</h1>"+
+			"<p>FPanel starter app &middot; <code>%s</code> &middot; port <code>%s</code></p></div></body></html>",
+			runtime.Version(), port)
+	})
+	fmt.Println("FPanel app listening on 127.0.0.1:" + port)
+	if err := http.ListenAndServe("127.0.0.1:"+port, nil); err != nil {
+		fmt.Println(err)
+	}
+}
+GO];
+            case 'rust':
+                return [
+                    'Cargo.toml' => "[package]\nname = \"fpanel-app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[profile.release]\nopt-level = 1\n",
+                    'src/main.rs' => <<<RS
+// FPanel starter app — Rust. Replace this file with your own application.
+use std::io::{Read, Write};
+use std::net::TcpListener;
+
+fn main() {
+    let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(3000);
+    let listener = TcpListener::bind(("127.0.0.1", port)).expect("bind");
+    println!("FPanel app listening on 127.0.0.1:{}", port);
+    for stream in listener.incoming() {
+        if let Ok(mut s) = stream {
+            let mut buf = [0u8; 1024];
+            let _ = s.read(&mut buf);
+            let css = "{$css}";
+            let html = format!("<!doctype html><html><head><title>Rust is running</title><style>{}</style></head><body><div class=\"b\"><h1>Rust is running</h1><p>FPanel starter app &middot; port <code>{}</code></p></div></body></html>", css, port);
+            let resp = format!("HTTP/1.1 200 OK\\r\\nContent-Type: text/html; charset=utf-8\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}", html.len(), html);
+            let _ = s.write_all(resp.as_bytes());
+        }
+    }
+}
+RS,
+                ];
+        }
+        return null;
     }
 
     // -------------------------------------------------------------- process mgmt

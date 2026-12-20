@@ -6,16 +6,22 @@ $apps = [
     ['Adminer', 'adminer', 'Single-file database manager for MySQL/MariaDB and PostgreSQL.', '/adminer/', 'Open'],
     ['phpMyAdmin', 'phpmyadmin', 'Web MySQL/MariaDB client. Per-database one-time tokens.', '/databases', 'Open'],
     ['Static site', 'static', 'Plain HTML/CSS/JS — create a static domain and edit files with the File Manager.', '/domains', 'Create domain'],
-    ['Node.js app', 'node', 'Run a Node.js app behind a domain with systemd supervision and nginx proxy.', '/apps', 'Setup app'],
-    ['Python app', 'python', 'Run a Python (gunicorn/WSGI) app behind a domain with its own virtualenv.', '/apps', 'Setup app'],
-    ['Ruby app', 'ruby', 'Run a Ruby app behind a domain using the installed Ruby runtime.', '/apps', 'Setup app'],
-    ['Bun app', 'bun', 'Run a Bun app behind a domain when Bun is installed on the server.', '/apps', 'Setup app'],
-    ['Deno app', 'deno', 'Run a Deno app behind a domain when Deno is installed on the server.', '/apps', 'Setup app'],
-    ['Go app', 'go', 'Run a Go service behind a domain when the Go toolchain is installed.', '/apps', 'Setup app'],
-    ['Rust app', 'rust', 'Run a Rust (Cargo) service behind a domain when Cargo is installed.', '/apps', 'Setup app'],
+    ['Node.js app', 'node', 'Run a Node.js app behind a domain with systemd supervision and nginx proxy.', '/apps?kind=node', 'Setup app'],
+    ['Python app', 'python', 'Run a Python (gunicorn/WSGI) app behind a domain with its own virtualenv.', '/apps?kind=python', 'Setup app'],
+    ['Ruby app', 'ruby', 'Run a Ruby app behind a domain using the installed Ruby runtime.', '/apps?kind=ruby', 'Setup app'],
+    ['Bun app', 'bun', 'Run a Bun app behind a domain when Bun is installed on the server.', '/apps?kind=bun', 'Setup app'],
+    ['Deno app', 'deno', 'Run a Deno app behind a domain when Deno is installed on the server.', '/apps?kind=deno', 'Setup app'],
+    ['Go app', 'go', 'Run a Go service behind a domain when the Go toolchain is installed.', '/apps?kind=go', 'Setup app'],
+    ['Rust app', 'rust', 'Run a Rust (Cargo) service behind a domain when Cargo is installed.', '/apps?kind=rust', 'Setup app'],
     ['Git Deploy', 'git', 'Clone and deploy a Git repository into a domain docroot and pull updates.', '/git-deploy', 'Open'],
     ['Let’s Encrypt SSL', 'ssl', 'Issue and manage Let’s Encrypt certificates per domain (HTTP-01 or DNS-01).', '/domains', 'Manage SSL'],
     ['PostgreSQL + Adminer', 'postgres', 'Optional PostgreSQL service with Adminer for web administration.', '/postgres', 'Open'],
+];
+$appIcons = [
+    'wordpress' => 'panels-top-left', 'adminer' => 'database', 'phpmyadmin' => 'database',
+    'static' => 'file-text', 'node' => 'hexagon', 'python' => 'file-code', 'ruby' => 'gem',
+    'bun' => 'box', 'deno' => 'box', 'go' => 'binary', 'rust' => 'cog',
+    'git' => 'git-branch', 'ssl' => 'lock', 'postgres' => 'database',
 ];
 ?>
 <?php require __DIR__ . '/layout/head.php'; ?>
@@ -34,9 +40,14 @@ $apps = [
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <?php foreach ($apps as [$name, $slug, $desc, $href, $cta]): ?>
         <section class="fp-fm-pane">
-          <div class="fp-fm-toolbar"><b class="fp-tb fp-tb-lg"><?= $e($name) ?></b></div>
+          <div class="fp-fm-toolbar">
+            <span class="grid h-7 w-7 place-items-center rounded-md bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
+              <i data-lucide="<?= $e($appIcons[$slug] ?? 'box') ?>" class="h-4 w-4"></i>
+            </span>
+            <b class="fp-tb fp-tb-lg"><?= $e($name) ?></b>
+          </div>
           <div class="p-4 space-y-3">
-            <p class="text-[12.5px] text-slate-600" style="min-height:54px"><?= $e($desc) ?></p>
+            <p class="text-[12.5px] text-slate-600 dark:text-slate-400" style="min-height:54px"><?= $e($desc) ?></p>
             <a href="<?= $e($href) ?>" class="btn-primary h-8 px-3 text-xs inline-flex items-center"><?= $e($cta) ?></a>
           </div>
         </section>
