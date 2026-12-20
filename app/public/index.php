@@ -38,6 +38,7 @@ use Fpanel\Service\ErrorPages;
 use Fpanel\Service\DomainLogs;
 use Fpanel\Service\Dns;
 use Fpanel\Service\Ftp;
+use Fpanel\Service\PageCache;
 use Fpanel\Service\DiskUsage;
 use Fpanel\Service\DomainManager;
 use Fpanel\Service\FileManager;
@@ -2066,6 +2067,142 @@ $router->post('/terminal/stop', function (Request $req) use ($termView, $auth): 
     if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
     $r = Terminal::stop();
     return $termView($req, $r['ok'] ? null : (string)$r['error']);
+});
+
+// Speed Booster / Nginx Cache / WordPress Accelerator — page cache control
+$speedView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $domains = Connection::all(
+        'SELECT d.id, d.name, d.type, COALESCE(f.page_cache, 0) AS page_cache
+           FROM domains d LEFT JOIN domain_features f ON f.domain_id = d.id
+          WHERE d.user_id = :u ORDER BY d.name', ['u' => (int)$me['id']]
+    );
+    foreach ($domains as &$d) { $d['ssl_live'] = LetsEncrypt::hasCert((string)$d['name']); }
+    unset($d);
+    return $page('speed', [
+        'active' => '/domains', 'title' => 'Speed Booster / Nginx Cache',
+        'domains' => $domains, 'stats' => PageCache::stats(),
+        'error' => $err, 'ok' => $ok,
+    ]);
+};
+$router->get('/speed', fn (Request $req) => $speedView(
+    $req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null
+));
+
+$router->post('/speed/toggle', function (Request $req) use ($auth, $speedView): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)$req->post_('id', '0');
+    $on = $req->post_('on', '') === '1';
+    $d = Connection::one('SELECT * FROM domains WHERE id = :i AND user_id = :u', ['i' => $id, 'u' => (int)$me['id']]);
+    if ($d === null) { return $speedView($req, 'Domain not found.'); }
+    $f = DomainManager::features($id);
+    $f['page_cache'] = $on ? '1' : '';
+    foreach (['force_https','csp','hotlink','xmlrpc_block','autoindex','modsec'] as $k) { $f[$k] = !empty($f[$k]) ? '1' : ''; }
+    $r = DomainManager::saveFeatures((int)$me['id'], $id, $f);
+    Audit::log('domain.page_cache', (int)$me['id'], (string)$me['username'], 'domain', $id, $req->ip(), $r['ok'] ? 'ok' : 'error', ['on' => $on]);
+    return Response::redirect('/speed?' . ($r['ok'] ? 'ok=' . rawurlencode((string)$d['name'] . ($on ? ': page cache enabled.' : ': page cache disabled.')) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+$router->post('/speed/purge', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $dom = trim((string)$req->post_('domain', ''));
+    if ($dom !== '') {
+        $owns = Connection::value('SELECT id FROM domains WHERE name = :n AND user_id = :u', ['n' => $dom, 'u' => (int)$me['id']]);
+        if ($owns === null) { return Response::redirect('/speed?err=' . rawurlencode('Domain not found.')); }
+    }
+    $r = PageCache::purge($dom === '' ? null : $dom);
+    Audit::log('pagecache.purge', (int)$me['id'], (string)$me['username'], 'domain', $dom !== '' ? $dom : 'all', $req->ip(), 'ok', ['removed' => $r['removed']]);
+    return Response::redirect('/speed?ok=' . rawurlencode(($dom === '' ? 'All cached pages' : 'Cached pages for ' . $dom) . ' purged (' . (int)$r['removed'] . ' files).'));
+});
+
+// Generic per-feature pages (Force HTTPS, CSP, Hotlink, XML-RPC, Directory Indexes)
+$featureMeta = [
+    'force_https'  => ['Force to HTTPS', 'Redirect every HTTP visitor to HTTPS (requires a certificate).', 'lock-keyhole'],
+    'csp'          => ['Content-Security-Policy', 'Add a strict CSP header to every response.', 'shield-check'],
+    'hotlink'      => ['Hotlink Protection', 'Static files only load from your own site.', 'link'],
+    'xmlrpc_block' => ['XML-RPC', 'Block /xmlrpc.php (common attack target).', 'code-xml'],
+    'autoindex'    => ['Indexes', 'Show a file listing when a folder has no index file.', 'list'],
+];
+$featureView = static function (Request $req, string $feature, ?string $err = null, ?string $ok = null) use ($page, $auth, $featureMeta): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!isset($featureMeta[$feature])) { return Response::redirect('/domains'); }
+    [$title, $lead, $icon] = $featureMeta[$feature];
+    $domains = Connection::all(
+        "SELECT d.id, d.name, COALESCE(f.$feature, 0) AS enabled, COALESCE(f.force_https,1) AS force_https
+           FROM domains d LEFT JOIN domain_features f ON f.domain_id = d.id
+          WHERE d.user_id = :u ORDER BY d.name", ['u' => (int)$me['id']]
+    );
+    foreach ($domains as &$d) { $d['ssl_live'] = LetsEncrypt::hasCert((string)$d['name']); }
+    unset($d);
+    return $page('feature', [
+        'active' => '/domains', 'title' => $title, 'lead' => $lead, 'icon' => $icon,
+        'feature' => $feature, 'domains' => $domains, 'error' => $err, 'ok' => $ok,
+    ]);
+};
+foreach (array_keys($featureMeta) as $feat) {
+    $f = str_replace('_', '-', $feat);
+    $router->get('/' . $f, fn (Request $req) => $featureView(
+        $req, $feat,
+        $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null
+    ));
+}
+$router->post('/feature/toggle', function (Request $req) use ($auth, $featureMeta, $featureView): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)$req->post_('id', '0');
+    $feat = (string)$req->post_('feature', '');
+    if (!isset($featureMeta[$feat])) { return Response::redirect('/domains'); }
+    $d = Connection::one('SELECT * FROM domains WHERE id = :i AND user_id = :u', ['i' => $id, 'u' => (int)$me['id']]);
+    if ($d === null) { return $featureView($req, $feat, 'Domain not found.'); }
+    $f = DomainManager::features($id);
+    $f[$feat] = $req->post_('on', '') === '1' ? '1' : '';
+    foreach (['force_https','csp','hotlink','xmlrpc_block','autoindex','page_cache','modsec'] as $k) { $f[$k] = !empty($f[$k]) ? '1' : ''; }
+    $r = DomainManager::saveFeatures((int)$me['id'], $id, $f);
+    Audit::log('domain.feature.' . $feat, (int)$me['id'], (string)$me['username'], 'domain', $id, $req->ip(), $r['ok'] ? 'ok' : 'error', ['on' => $f[$feat] === '1']);
+    $back = '/' . str_replace('_', '-', $feat);
+    return Response::redirect($back . '?' . ($r['ok'] ? 'ok=' . rawurlencode((string)$d['name'] . ($f[$feat] === '1' ? ': enabled.' : ': disabled.')) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// SSL/TLS Certificates overview
+$router->get('/ssl', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $domains = Connection::all(
+        'SELECT id, name, COALESCE(ssl_status, "none") AS ssl_status, COALESCE(ssl_error, "") AS ssl_error
+           FROM domains WHERE user_id = :u ORDER BY name', ['u' => (int)$me['id']]
+    );
+    foreach ($domains as &$d) {
+        $d['ssl_live'] = LetsEncrypt::hasCert((string)$d['name']);
+        $d['ssl_days'] = LetsEncrypt::daysLeft((string)$d['name']);
+    }
+    unset($d);
+    return $page('ssl', [
+        'active' => '/domains', 'title' => 'SSL/TLS Certificates', 'domains' => $domains,
+        'error' => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'ok' => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+    ]);
+});
+
+// Redirects overview
+$router->get('/redirects', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $rows = Connection::all(
+        'SELECT r.id, r.domain_id, r.path, r.target, r.code, d.name AS domain
+           FROM domain_redirects r JOIN domains d ON d.id = r.domain_id
+          WHERE d.user_id = :u ORDER BY d.name, r.id', ['u' => (int)$me['id']]
+    );
+    return $page('redirects', ['active' => '/domains', 'title' => 'Redirects', 'rows' => $rows, 'error' => null, 'ok' => null]);
 });
 
 // Site Quality Monitoring
