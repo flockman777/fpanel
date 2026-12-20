@@ -1,3 +1,4 @@
+<?php /* mockup partial */ ?>
 <script>
 document.addEventListener('alpine:initialized', function(){
   var fix = function(){ var f = window.fpanelIcons || window.lucide; f && f.createIcons && f.createIcons(); };

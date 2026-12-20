@@ -1,3 +1,4 @@
+<?php /* mockup partial */ ?>
 <header class="sticky top-0 z-30 flex items-center gap-3 border-b border-slate-200 bg-white/95 px-4 py-2.5 backdrop-blur dark:border-navy-line dark:bg-navy sm:px-6">
   <button class="btn-icon lg:hidden" @click="$store.admin.open = !$store.admin.open" aria-label="Toggle menu">
     <i data-lucide="menu" class="h-5 w-5"></i>
