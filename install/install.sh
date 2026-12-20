@@ -472,6 +472,11 @@ install -o root -g root -m 0644 "$SRC/install/nginx/fpanel-ssl.conf" \
   /etc/nginx/snippets/fpanel-ssl.conf 2>/dev/null || true
 
 # shared FastCGI cache zone + cache dir (Speed Booster / Nginx Cache feature)
+if [ -f "$SRC/install/nginx/fpanel-gzip.conf" ]; then
+  info "Installing nginx compression rules (gzip for css/js/json/svg)"
+  install -o root -g root -m 0644 "$SRC/install/nginx/fpanel-gzip.conf" /etc/nginx/conf.d/fpanel-gzip.conf
+fi
+
 if [ -f "$SRC/install/nginx/fpanel-cache.conf" ]; then
   install -d -o www-data -g www-data -m 0755 /var/cache/nginx/fpanel
   install -o root -g root -m 0644 "$SRC/install/nginx/fpanel-cache.conf" /etc/nginx/conf.d/fpanel-cache.conf

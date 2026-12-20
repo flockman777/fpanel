@@ -283,11 +283,23 @@ final class Vhost
         if (!empty($features['autoindex'])) {
             $common = str_replace("    index index.php index.html;\n", "    index index.php index.html;\n    autoindex on;\n", $common);
         }
+        // Static assets: long browser cache. Without this every CSS/JS/font
+        // is re-fetched on every visit (WordPress ships dozens of them).
+        $staticCache = "        expires 30d;\n";
         if (!empty($features['hotlink'])) {
             $common .= "    # hotlink protection for static files\n";
-            $common .= "    location ~* \\.(jpe?g|png|gif|webp|svg|ico|css|js|woff2?)$ {\n";
+            $common .= "    location ~* \\.(jpe?g|png|gif|webp|avif|svg|ico|css|js|mjs|woff2?|ttf|otf|map)\$ {\n";
             $common .= "        valid_referers none blocked server_names;\n";
             $common .= "        if (\$invalid_referer) { return 403; }\n";
+            $common .= $staticCache;
+            $common .= "        access_log off;\n";
+            $common .= "        try_files \$uri =404;\n";
+            $common .= "    }\n\n";
+        } else {
+            $common .= "    # static assets: cached in the browser for 30 days\n";
+            $common .= "    location ~* \\.(jpe?g|png|gif|webp|avif|svg|ico|css|js|mjs|woff2?|ttf|otf|map)\$ {\n";
+            $common .= $staticCache;
+            $common .= "        access_log off;\n";
             $common .= "        try_files \$uri =404;\n";
             $common .= "    }\n\n";
         }

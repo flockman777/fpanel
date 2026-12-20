@@ -211,6 +211,8 @@ final class DomainManager
             'id = :i',
             ['i' => $domainId]
         );
+        // A WordPress site on this domain: point siteurl/home at https now.
+        Wp::syncSiteUrl($username, $name, true);
         Audit::log('domain.ssl.issue', $userId, $username, 'domain', $domainId, '', 'ok', ['name' => $name, 'days' => $days]);
         return ['ok' => true, 'message' => 'Certificate issued' . ($days !== null ? ', valid for ' . $days . ' days.' : '.')];
     }
@@ -250,6 +252,7 @@ final class DomainManager
             'id = :i',
             ['i' => $domainId]
         );
+        Wp::syncSiteUrl($username, $name, true);
         Audit::log('domain.ssl.renew', $userId, $username, 'domain', $domainId, '', 'ok', ['name' => $name, 'days' => $days]);
         return ['ok' => true, 'message' => 'Certificate renewed' . ($days !== null ? ', valid for ' . $days . ' days.' : '.')];
     }

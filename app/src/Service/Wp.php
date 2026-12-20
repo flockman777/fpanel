@@ -326,6 +326,21 @@ final class Wp
             ]
         );
 
+        // WordPress on HTTPS: make sure siteurl/home use the certificate's scheme,
+        // and turn on the nginx page cache (anonymous visitors) so the first
+        // visit is not the only fast one.
+        self::syncSiteUrl($username, (string)$domain['name'], LetsEncrypt::hasCert((string)$domain['name']));
+        try {
+            Connection::run(
+                'INSERT INTO domain_features (domain_id, page_cache) VALUES (:d, 1)
+                 ON CONFLICT(domain_id) DO UPDATE SET page_cache = 1',
+                ['d' => (int)$domain['id']]
+            );
+            DomainManager::rebuildFor($username, $domain);
+        } catch (\Throwable $e) {
+            // Non-fatal: WordPress is installed even if the vhost rebuild failed.
+        }
+
         Audit::log('wp.install', (int)$domain['user_id'], $username, 'domain', $domainName,
             '-', 'ok', ['version' => $installed]);
 
@@ -742,6 +757,30 @@ final class Wp
     }
 
     /** The core version really installed, read from the WP file. */
+    /**
+     * Point WordPress siteurl/home at the right scheme (https when the domain
+     * has a certificate). Without this WordPress keeps generating http:// links
+     * for wp-admin/AJAX after the site moves to HTTPS.
+     */
+    public static function syncSiteUrl(string $username, string $domain, bool $https): void
+    {
+        $row = Connection::one(
+            'SELECT w.id, d.docroot FROM wp_sites w JOIN domains d ON d.id = w.domain_id
+              WHERE d.name = :n AND w.user_id = (SELECT id FROM users WHERE username = :u)',
+            ['n' => $domain, 'u' => $username]
+        );
+        if ($row === null) {
+            return;
+        }
+        $docroot = (string)$row['docroot'];
+        if (!is_file($docroot . '/wp-config.php')) {
+            return;
+        }
+        $url = ($https ? 'https://' : 'http://') . $domain;
+        self::wpCli(['--path=' . $docroot, '--allow-root', 'option', 'update', 'siteurl', $url]);
+        self::wpCli(['--path=' . $docroot, '--allow-root', 'option', 'update', 'home', $url]);
+    }
+
     public static function installedCore(string $docroot): ?string
     {
         $f = $docroot . '/wp-includes/version.php';
@@ -841,10 +880,11 @@ final class Wp
 
             $say('running wp core install');
 
+            $installUrl = (LetsEncrypt::hasCert($domainName) ? 'https://' : 'http://') . $domainName;
             [$rc, $out] = self::wpCli([
                 'core', 'install',
                 '--path=' . $docroot,
-                '--url=' . $domainName,
+                '--url=' . $installUrl,
                 '--title=' . $title,
                 '--admin_user=' . $adminUser,
                 '--admin_password=' . $adminPass,
