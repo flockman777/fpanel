@@ -145,7 +145,7 @@ $err   = ($dOk ? '' : (string)($data['error'] ?? 'Failed to load the app list.')
                 <button class="btn-icon" title="View log"><i data-lucide="scroll-text" class="h-4 w-4"></i></button>
               </form>
               <form method="post" action="/apps/delete" class="shrink-0"
-                    onsubmit="return confirm('Remove app <?= $e(addslashes((string)$a['name'])) ?>? Files in the app folder are not deleted.')">
+                    data-confirm="Remove app <?= $e(addslashes((string)$a['name'])) ?>? Files in the app folder are not deleted." data-confirm-ok="Delete" data-confirm-danger="1">
                 <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                 <input type="hidden" name="app" value="<?= $e($aid) ?>">
                 <button class="btn-icon hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10" title="Remove app from the panel">

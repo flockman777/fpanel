@@ -63,7 +63,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
               <td style="font-size:12px;color:#5a6d7c"><?= $e((string)($r['last_used_at'] ?? '—')) ?></td>
               <td class="c-act">
                 <form method="post" action="/api-tokens/delete"
-                      onsubmit="return confirm('Revoke token <?= $e(addslashes((string)$r['name'])) ?>?')">
+                      data-confirm="Revoke token <?= $e(addslashes((string)$r['name'])) ?>?" data-confirm-ok="Delete" data-confirm-danger="1">
                   <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                   <input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
                   <button class="fp-fm-dots" title="Revoke">×</button>

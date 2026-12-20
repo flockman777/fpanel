@@ -76,7 +76,7 @@ $domRows  = (array)($rows ?? []);
         <input type="hidden" name="domain" value="<?= $e($did) ?>">
         <input type="hidden" name="act" value="reset">
         <button class="btn-icon" title="Revert to the server default"
-                onclick="return confirm('Restore PHP settings for <?= $e(addslashes((string)$dr['name'])) ?> to defaults?')">
+                data-confirm-click="Restore PHP settings for <?= $e(addslashes((string)$dr['name'])) ?> to defaults?" data-confirm-danger="1">
           <i data-lucide="undo-2" class="h-4 w-4"></i>
         </button>
       </form>

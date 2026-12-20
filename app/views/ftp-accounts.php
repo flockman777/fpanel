@@ -81,7 +81,7 @@ $tls = (bool)($tls ?? false);
               <td style="font-size:12px;color:#5a6d7c"><?= $e((string)$r['created_at']) ?></td>
               <td class="c-act">
                 <form method="post" action="/ftp-accounts/delete"
-                      onsubmit="return confirm('Delete FTP account <?= $e(addslashes((string)$r['name'])) ?>?')">
+                      data-confirm="Delete FTP account <?= $e(addslashes((string)$r['name'])) ?>?" data-confirm-ok="Delete" data-confirm-danger="1">
                   <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                   <input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
                   <button class="fp-fm-dots" title="Delete">×</button>

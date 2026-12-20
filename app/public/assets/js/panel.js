@@ -19,10 +19,82 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') document.querySelectorAll('[data-dd-menu]').forEach(function (m) { m.hidden = true; });
     });
-    // confirmation for destructive actions
+    // confirmation for destructive actions — in-page modal (never window.confirm)
+    var fpModal = null;
+    function fpConfirm(message, onOk, opts) {
+      opts = opts || {};
+      if (fpModal) { fpModal.remove(); fpModal = null; }
+      fpModal = document.createElement('div');
+      fpModal.id = 'fp-confirm-modal';
+      fpModal.style.cssText = 'position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(15,25,35,.45)';
+      var box = document.createElement('div');
+      box.style.cssText = 'width:100%;max-width:420px;background:#fff;border:1px solid #d9e1e8;border-radius:4px;box-shadow:0 24px 48px -18px rgba(12,24,36,.45);font-family:inherit';
+      var head = document.createElement('div');
+      head.style.cssText = 'display:flex;align-items:center;padding:10px 14px;background:#f7f9fb;border-bottom:1px solid #e8eef3;font-weight:700;font-size:13px;color:#2f3f4d';
+      head.textContent = opts.title || 'Please confirm';
+      var body = document.createElement('div');
+      body.style.cssText = 'padding:14px;font-size:13px;color:#33414e;line-height:1.5;white-space:pre-wrap;word-break:break-word';
+      body.textContent = message || '';
+      var input = null;
+      if (opts.input) {
+        input = document.createElement('input');
+        input.type = opts.inputType || 'text';
+        input.className = 'input';
+        input.style.cssText = 'width:100%;margin-top:10px;padding:6px 8px;border:1px solid #c8d4de;border-radius:3px;font-size:13px';
+        input.placeholder = opts.inputPlaceholder || '';
+        body.appendChild(input);
+      }
+      var err = document.createElement('div');
+      err.style.cssText = 'display:none;padding:0 14px 8px;color:#b91c1c;font-size:12px';
+      var foot = document.createElement('div');
+      foot.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;padding:12px 14px;border-top:1px solid #e8eef3;background:#fbfcfd';
+      var cancel = document.createElement('button');
+      cancel.type = 'button'; cancel.className = 'fp-btn-plain'; cancel.textContent = opts.cancelText || 'Cancel';
+      cancel.style.cssText = 'padding:6px 12px;border:1px solid #ccd7e0;border-radius:3px;background:#fff;color:#45596b;font-size:12px;font-weight:600;cursor:pointer';
+      var okb = document.createElement('button');
+      okb.type = 'button'; okb.textContent = opts.okText || 'OK';
+      okb.style.cssText = 'padding:6px 12px;border:0;border-radius:3px;background:' + (opts.danger ? '#c0392b' : '#0d9488') + ';color:#fff;font-size:12px;font-weight:600;cursor:pointer';
+      foot.appendChild(cancel); foot.appendChild(okb);
+      box.appendChild(head); box.appendChild(body); box.appendChild(err); box.appendChild(foot);
+      fpModal.appendChild(box);
+      document.body.appendChild(fpModal);
+      function close() { if (fpModal) { fpModal.remove(); fpModal = null; } }
+      cancel.addEventListener('click', close);
+      fpModal.addEventListener('click', function (ev) { if (ev.target === fpModal) close(); });
+      document.addEventListener('keydown', function esc(ev) { if (ev.key === 'Escape') { document.removeEventListener('keydown', esc); close(); } });
+      okb.addEventListener('click', function () {
+        if (opts.input && input && input.value.trim() === '') {
+          err.style.display = 'block'; err.textContent = opts.inputRequiredText || 'This field is required.';
+          input.focus(); return;
+        }
+        var val = input ? input.value : '';
+        close();
+        onOk(val);
+      });
+      if (input) { input.focus(); }
+    }
+    window.fpConfirm = fpConfirm;
+
     document.addEventListener('submit', function (e) {
       var f = e.target;
-      if (f.dataset.confirm && !window.confirm(f.dataset.confirm)) e.preventDefault();
+      if (!f.dataset || !f.dataset.confirm) return;
+      if (f.dataset.confirmed === '1') { f.dataset.confirmed = ''; return; }
+      e.preventDefault();
+      fpConfirm(f.dataset.confirm, function () {
+        f.dataset.confirmed = '1';
+        if (typeof f.requestSubmit === 'function') { f.requestSubmit(); } else { f.submit(); }
+      }, { title: f.dataset.confirmTitle || 'Please confirm', okText: f.dataset.confirmOk || 'Continue', danger: f.dataset.confirmDanger === '1' });
+    });
+    // any button/link with data-confirm-click asks through the same modal
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-confirm-click]');
+      if (!b) return;
+      e.preventDefault();
+      fpConfirm(b.getAttribute('data-confirm-click'), function () {
+        var f = b.form || (b.closest && b.closest('form'));
+        if (f) { f.dataset.confirmed = '1'; if (typeof f.requestSubmit === 'function') f.requestSubmit(); else f.submit(); }
+        else if (b.href) { location.href = b.href; }
+      }, { title: b.getAttribute('data-confirm-title') || 'Please confirm', danger: b.getAttribute('data-confirm-danger') === '1' });
     });
     // show/hide password
     var pwBtn = document.querySelector('[data-pw-toggle]');

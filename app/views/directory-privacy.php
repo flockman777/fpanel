@@ -79,7 +79,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
               <td style="font-size:12px;color:#5a6d7c"><?= $e((string)$r['created_at']) ?></td>
               <td class="c-act">
                 <form method="post" action="/directory-privacy/remove"
-                      onsubmit="return confirm('Remove the password from /<?= $e(addslashes((string)$r['path'])) ?>/ ?')">
+                      data-confirm="Remove the password from /<?= $e(addslashes((string)$r['path'])) ?>/ ?" data-confirm-ok="Delete" data-confirm-danger="1">
                   <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                   <input type="hidden" name="domain_id" value="<?= (int)$r['domain_id'] ?>">
                   <input type="hidden" name="path" value="<?= $e((string)$r['path']) ?>">

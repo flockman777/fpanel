@@ -176,7 +176,7 @@ $oErr  = (string)($oData['error'] ?? $oCfg['error'] ?? 'Offsite is not configure
                       <button class="btn-icon" title="Verify checksum & integrity"><i data-lucide="shield-check" class="h-4 w-4"></i></button>
                     </form>
                     <form method="post" action="/backups/delete" class="shrink-0"
-                          onsubmit="return confirm('Delete archive <?= $e(addslashes($b['name'])) ?>?')">
+                          data-confirm="Delete archive <?= $e(addslashes($b['name'])) ?>?" data-confirm-ok="Delete" data-confirm-danger="1">
                       <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                       <input type="hidden" name="name" value="<?= $e($b['name']) ?>">
                       <button class="btn-icon hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10" title="Delete archive">

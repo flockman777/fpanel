@@ -55,7 +55,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
                 <td style="font-family:ui-monospace,Menlo,monospace;font-size:12px"><?= $e($d['owner']) ?></td>
                 <td class="c-size"><?= $e($d['size']) ?></td>
                 <td class="c-act">
-                  <form method="post" action="/postgres/delete" onsubmit="return confirm('Delete <?= $e(addslashes($d['name'])) ?>?')">
+                  <form method="post" action="/postgres/delete" data-confirm="Delete <?= $e(addslashes($d['name'])) ?>?" data-confirm-ok="Delete" data-confirm-danger="1">
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                     <input type="hidden" name="id" value="<?= (int)$d['id'] ?>">
                     <button class="fp-fm-dots" title="Delete">×</button>

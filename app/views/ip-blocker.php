@@ -35,7 +35,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
             <tr class="fm-item">
               <td style="font-family:ui-monospace,Menlo,monospace;font-size:12px"><?= $e($ip) ?></td>
               <td class="c-act">
-                <form method="post" action="/ip-blocker/remove" onsubmit="return confirm('Unblock <?= $e(addslashes($ip)) ?>?')">
+                <form method="post" action="/ip-blocker/remove" data-confirm="Unblock <?= $e(addslashes($ip)) ?>?" data-confirm-ok="Delete" data-confirm-danger="1">
                   <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="ip" value="<?= $e($ip) ?>">
                   <button class="fp-fm-dots" title="Unblock">×</button>
                 </form>

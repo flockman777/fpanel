@@ -172,8 +172,7 @@ $form = [
                       <i data-lucide="<?= $on ? 'minus' : 'play' ?>" class="h-4 w-4"></i>
                     </button>
                   </form>
-                  <form method="post" action="/cron/delete" class="inline"
-                        onsubmit="return confirm('Delete this cron job?')">
+                  <form method="post" action="/cron/delete" class="inline" data-confirm="Delete this cron job?" data-confirm-ok="Delete" data-confirm-danger="1">
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                     <input type="hidden" name="id" value="<?= $e($id) ?>">
                     <button class="btn-icon text-rose-600 hover:text-rose-700 dark:text-rose-400" title="Delete">

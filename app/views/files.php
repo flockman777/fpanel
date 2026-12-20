@@ -261,8 +261,7 @@ $isText = static function (string $n) use ($TEXT): bool {
 
           <div class="fp-fm-foot">
             <span><b id="fm-count">0</b> selected · <?= count($dirs) ?> folders, <?= count($files) ?> files · <?= $e($used) ?> used</span>
-            <button type="submit" class="btn-primary h-8 px-3 text-xs"
-                    onclick="return confirm('Delete the selected items?')">Delete Selected</button>
+            <button type="submit" class="btn-primary h-8 px-3 text-xs" data-confirm-click="Delete the selected items?" data-confirm-danger="1">Delete Selected</button>
           </div>
         </form>
       </section>

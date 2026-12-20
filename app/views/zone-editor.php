@@ -100,7 +100,7 @@ $ips = static fn (string $zoneIp): string => $zoneIp;
               <td class="c-act">
                 <?php if (!in_array((string)$r['type'], ['NS', 'SOA'], true)): ?>
                   <form method="post" action="/zone-editor/delete"
-                        onsubmit="return confirm('Delete <?= $e(addslashes((string)$r['type'])) ?> record <?= $e(addslashes((string)$r['name'])) ?>?')">
+                        data-confirm="Delete <?= $e(addslashes((string)$r['type'])) ?> record <?= $e(addslashes((string)$r['name'])) ?>?" data-confirm-ok="Delete" data-confirm-danger="1">
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                     <input type="hidden" name="zone_id" value="<?= (int)$zone['id'] ?>">
                     <input type="hidden" name="record_id" value="<?= (int)$r['id'] ?>">

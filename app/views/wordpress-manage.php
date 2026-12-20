@@ -83,8 +83,7 @@ $hasUpdates = ((int)($up['core'] ?? 0)) + ((int)($up['plugins'] ?? 0)) + ((int)(
               <span><?= $e(ucfirst($key)) ?></span>
             </label>
           <?php endforeach; ?>
-          <button class="btn-primary h-9 px-3 text-sm"
-                  onclick="return confirm('Update now? The site may be briefly unavailable.')">
+          <button class="btn-primary h-9 px-3 text-sm" data-confirm-click="Update now? The site may be briefly unavailable." data-confirm-danger="1">
             <i data-lucide="refresh-cw" class="h-4 w-4"></i><span>Update</span>
           </button>
           <span class="text-xs text-slate-500">Runs outside the request, so this page refreshes itself.</span>
@@ -128,8 +127,7 @@ $hasUpdates = ((int)($up['core'] ?? 0)) + ((int)($up['plugins'] ?? 0)) + ((int)(
             <span><?= (int)($ov['is_staging'] ?? 0) === 1 ? 'Jadikan produksi' : 'Tandai staging' ?></span>
           </button>
         </form>
-        <form method="post" action="/wordpress/forget" class="inline"
-              onsubmit="return confirm('Remove from the list? Files and database will not be deleted.')">
+        <form method="post" action="/wordpress/forget" class="inline" data-confirm="Remove from the list? Files and database will not be deleted." data-confirm-ok="Delete" data-confirm-danger="1">
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
           <input type="hidden" name="id" value="<?= $id ?>">
           <button class="btn-secondary h-9 px-3 text-sm text-rose-600 hover:text-rose-700 dark:text-rose-400">

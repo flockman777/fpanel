@@ -208,8 +208,7 @@ $PHP_HOST = (string)(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION);
           <div class="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3 dark:border-slate-800">
             <button class="btn-primary h-9 px-4 text-sm"><i data-lucide="save" class="h-4 w-4"></i><span>Save</span></button>
             <?php if ($iniCustom): ?>
-              <button form="reset-ini" class="btn-icon" title="Revert to the server default"
-                      onclick="return confirm('Revert PHP settings to the server default for all domains?')">
+              <button form="reset-ini" class="btn-icon" title="Revert to the server default" data-confirm-click="Revert PHP settings to the server default for all domains?" data-confirm-danger="1">
                 <i data-lucide="undo-2" class="h-4 w-4"></i>
               </button>
               <form id="reset-ini" method="post" action="/domains/php-settings" class="hidden">
@@ -260,9 +259,15 @@ $PHP_HOST = (string)(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION);
         }
       });
       if (!disabled.length) return;
-      if (!confirm('Disable the following sensitive extensions?\n\n' + disabled.join(', ') +
-                   '\n\nApplications using them may break.')) {
-        ev.preventDefault();
+      var msg = 'Disable the following sensitive extensions?\n\n' + disabled.join(', ') +
+                '\n\nApplications using them may break.';
+      if (form.dataset.fpConfirmed === '1') { form.dataset.fpConfirmed = ''; return; }
+      ev.preventDefault();
+      if (window.fpConfirm) {
+        window.fpConfirm(msg, function () {
+          form.dataset.fpConfirmed = '1';
+          if (typeof form.requestSubmit === 'function') { form.requestSubmit(); } else { form.submit(); }
+        }, { title: 'Disable sensitive extensions', okText: 'Disable', danger: true });
       }
     });
   })();

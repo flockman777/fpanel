@@ -48,7 +48,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
               <td style="font-size:11.5px;color:#5a6d7c"><?= $e((string)($r['last_login_at'] ?? '—')) ?></td>
               <td class="c-act">
                 <?php if ((int)$r['id'] !== (int)$me['id']): ?>
-                <form method="post" action="/user-manager/delete" onsubmit="return confirm('Delete user <?= $e(addslashes((string)$r['username'])) ?>?')">
+                <form method="post" action="/user-manager/delete" data-confirm="Delete user <?= $e(addslashes((string)$r['username'])) ?>?" data-confirm-ok="Delete" data-confirm-danger="1">
                   <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
                   <button class="fp-fm-dots" title="Delete">×</button>
                 </form>

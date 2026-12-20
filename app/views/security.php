@@ -225,8 +225,7 @@ $linkPath = (string)($loginLinkPath ?? '');
               </li>
             <?php endforeach; ?>
           </ul>
-          <form method="post" action="/security/devices/revoke-all" class="mt-3"
-                onsubmit="return confirm('Revoke all devices, including this one?')">
+          <form method="post" action="/security/devices/revoke-all" class="mt-3" data-confirm="Revoke all devices, including this one?" data-confirm-ok="Delete" data-confirm-danger="1">
             <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
             <button class="btn-secondary h-9 px-3 text-sm">
               <i data-lucide="log-out" class="h-4 w-4"></i><span>Revoke all devices</span>
@@ -290,14 +289,16 @@ $linkPath = (string)($loginLinkPath ?? '');
   var pwField = document.getElementById('pw-disable');
   var frm = document.getElementById('form-disable');
   var btn = document.getElementById('btn-disable');
-  if (pwField && frm && btn) {
+  if (pwField && frm && btn && window.fpConfirm) {
     btn.addEventListener('click', function () {
-      var v = window.prompt('Account password to disable 2FA:');
-      if (v === null) { return; }
-      if (!v) { window.alert('Password is required.'); return; }
-      if (!window.confirm('Disable 2FA? After this the account is protected by password only.')) { return; }
-      pwField.value = v;
-      frm.submit();
+      window.fpConfirm('Disable 2FA? After this the account is protected by password only.\n\nEnter your account password:', function (v) {
+        pwField.value = v;
+        frm.submit();
+      }, {
+        title: 'Disable Two-Factor Authentication',
+        input: true, inputType: 'password', inputPlaceholder: 'Account password',
+        inputRequiredText: 'Password is required.', okText: 'Disable 2FA', danger: true
+      });
     });
   }
   // Copy the base32 secret with a single click.
