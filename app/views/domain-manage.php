@@ -56,22 +56,43 @@ $id = (int)$d['id'];
           <p class="text-xs text-slate-500">
             <?php if ($sslLive): ?>
               Certificate active<?= $sslDays !== null ? ' · expires in ' . (int)$sslDays . ' days' : '' ?>. HTTP is redirected to HTTPS.
+              Auto-renewal by certbot runs twice a day (renews when under 30 days left).
             <?php else: ?>
               No certificate yet. Issue one once the DNS A record points to this server.
             <?php endif; ?>
           </p>
         </div>
-        <form method="post" action="/domains/ssl">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="id" value="<?= $id ?>">
+        <div class="flex items-center gap-1.5">
           <?php if ($sslLive): ?>
-            <input type="hidden" name="action" value="revoke">
-            <button class="btn-icon text-rose-600" title="Revoke certificate"><i data-lucide="shield-off" class="h-4 w-4"></i></button>
-          <?php else: ?>
-            <input type="hidden" name="action" value="issue">
-            <button class="btn-primary h-8 px-3 text-xs"><i data-lucide="lock" class="h-3.5 w-3.5"></i>Issue SSL</button>
+            <form method="post" action="/domains/ssl"
+                  data-confirm="Renew / reissue the certificate for <?= $e($d['name']) ?> now? Let's Encrypt allows a limited number of reissues per week."
+                  data-confirm-ok="Renew">
+              <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+              <input type="hidden" name="id" value="<?= $id ?>">
+              <input type="hidden" name="action" value="renew">
+              <button class="btn-secondary h-8 px-3 text-xs" title="Force a new certificate from Let's Encrypt">
+                <i data-lucide="refresh-cw" class="h-3.5 w-3.5"></i>Renew / Reissue
+              </button>
+            </form>
           <?php endif; ?>
-        </form>
+          <form method="post" action="/domains/ssl"
+                <?php if ($sslLive): ?>
+                  data-confirm="Revoke the certificate for <?= $e($d['name']) ?>? The site will fall back to HTTP until a new one is issued."
+                  data-confirm-ok="Revoke" data-confirm-danger="1"
+                <?php endif; ?>>
+            <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+            <input type="hidden" name="id" value="<?= $id ?>">
+            <?php if ($sslLive): ?>
+              <input type="hidden" name="action" value="revoke">
+              <button class="btn-icon text-rose-600" title="Revoke and remove the certificate">
+                <i data-lucide="shield-off" class="h-4 w-4"></i>
+              </button>
+            <?php else: ?>
+              <input type="hidden" name="action" value="issue">
+              <button class="btn-primary h-8 px-3 text-xs"><i data-lucide="lock" class="h-3.5 w-3.5"></i>Issue SSL</button>
+            <?php endif; ?>
+          </form>
+        </div>
       </div>
     </section>
 

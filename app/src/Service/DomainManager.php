@@ -215,6 +215,45 @@ final class DomainManager
         return ['ok' => true, 'message' => 'Certificate issued' . ($days !== null ? ', valid for ' . $days . ' days.' : '.')];
     }
 
+    /**
+     * Renew / reissue the certificate by force (even when it is still valid).
+     * Used by the "Renew / Reissue SSL" button in the panel; the automatic
+     * renewal is handled by certbot.timer.
+     */
+    public static function renewCertificate(int $domainId, string $name, string $username, int $userId): array
+    {
+        Connection::update('domains', ['ssl_status' => 'pending', 'ssl_error' => null], 'id = :i', ['i' => $domainId]);
+
+        $res = LetsEncrypt::issue($name, true);
+        if (($res['ok'] ?? false) !== true) {
+            $msg = mb_substr((string)($res['error'] ?? 'Failed to renew SSL.'), 0, 500);
+            Connection::update('domains', ['ssl_status' => 'error', 'ssl_error' => $msg], 'id = :i', ['i' => $domainId]);
+            Audit::log('domain.ssl.renew.error', $userId, $username, 'domain', $domainId, '', 'error', ['name' => $name, 'error' => $msg]);
+            return ['ok' => false, 'message' => $msg];
+        }
+
+        try {
+            $d = Connection::one('SELECT * FROM domains WHERE id = :i', ['i' => $domainId]);
+            if (is_array($d)) {
+                self::deployWithDerived((string)$d['name'], $username, $d);
+            }
+        } catch (\Throwable $e) {
+            $msg = mb_substr('Certificate renewed but the vhost failed: ' . $e->getMessage(), 0, 500);
+            Connection::update('domains', ['ssl_status' => 'error', 'ssl_error' => $msg], 'id = :i', ['i' => $domainId]);
+            return ['ok' => false, 'message' => $msg];
+        }
+
+        $days = LetsEncrypt::daysLeft($name);
+        Connection::update(
+            'domains',
+            ['ssl_status' => 'active', 'ssl_issued_at' => gmdate('Y-m-d H:i:s'), 'ssl_error' => null],
+            'id = :i',
+            ['i' => $domainId]
+        );
+        Audit::log('domain.ssl.renew', $userId, $username, 'domain', $domainId, '', 'ok', ['name' => $name, 'days' => $days]);
+        return ['ok' => true, 'message' => 'Certificate renewed' . ($days !== null ? ', valid for ' . $days . ' days.' : '.')];
+    }
+
     /** Revoke the domain certificate. true = clean, false = something left behind. */
     public static function revokeCertificate(int $domainId, string $name): bool
     {

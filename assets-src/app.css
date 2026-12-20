@@ -11,6 +11,11 @@
     @apply placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-400/30 focus:outline-none;
     @apply dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500;
   }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium
+           text-slate-700 transition duration-150 hover:bg-slate-50
+           dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700;
+  }
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium
            transition duration-150 disabled:cursor-not-allowed disabled:opacity-50

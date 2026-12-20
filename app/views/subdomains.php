@@ -85,7 +85,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
         </label>
 
         <label class="flex items-center gap-2 text-sm sm:col-span-2">
-          <input type="checkbox" name="issue_tls" value="1"
+          <input type="checkbox" name="issue_tls" value="1" checked
                  class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
           <span class="text-slate-600 dark:text-slate-400">Issue SSL automatically (DNS must already point here)</span>
         </label>

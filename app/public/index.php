@@ -393,6 +393,11 @@ $router->post('/domains/ssl', function (Request $req) use ($domainView, $auth): 
         return $domainView($req, 'Domain not found.');
     }
 
+    if ($act === 'renew') {
+        $r = DomainManager::renewCertificate((int)$d['id'], (string)$d['name'], (string)$me['username'], (int)$me['id']);
+        return $r['ok'] ? $domainView($req, null, $r['message']) : $domainView($req, $r['message']);
+    }
+
     if ($act === 'revoke') {
         $ok  = DomainManager::revokeCertificate((int)$d['id'], (string)$d['name']);
         $msg = $ok

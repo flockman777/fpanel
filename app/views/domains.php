@@ -102,6 +102,11 @@ $tiles = [
             <option value="static">Static (HTML/CSS only)</option>
           </select>
         </label>
+        <label class="flex h-9 items-center gap-2 text-[12px] text-slate-600 dark:text-slate-400">
+          <input type="checkbox" name="issue_tls" value="1" checked
+                 class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+          <span>Free SSL (Let's Encrypt)</span>
+        </label>
         <button class="btn-primary h-9"><i data-lucide="plus" class="h-4 w-4"></i>Submit</button>
         <p class="w-full text-[11.5px] leading-relaxed text-slate-500">
           PHP version default <span class="font-mono"><?= $e($phpDefault) ?></span> — change per domain in
@@ -173,6 +178,10 @@ $tiles = [
               <td class="hidden px-3 py-2.5 tabular-nums text-slate-500 md:table-cell"><?= (int)($r['alias_count'] ?? 0) ?></td>
               <td class="hidden px-3 py-2.5 tabular-nums text-slate-500 md:table-cell"><?= (int)($r['redirect_count'] ?? 0) ?></td>
               <td class="px-3 py-2.5 text-right">
+                <a href="https://<?= $e($r['name']) ?>/" target="_blank" rel="noopener"
+                   class="btn-icon" title="Visit site (opens in a new tab)">
+                  <i data-lucide="external-link" class="h-4 w-4"></i>
+                </a>
                 <a href="/domains/manage?id=<?= $id ?>"
                    class="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[12px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">
                   Manage
