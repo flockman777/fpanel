@@ -2084,6 +2084,74 @@ PHPCODE;
         return self::wpCli(array_merge(['--path=' . $docroot, '--allow-root'], $args));
     }
 
+    /**
+     * Fetch the site's homepage server-side (mapped to 127.0.0.1 so it hits
+     * the local nginx vhost) and inject a <base> tag. Served in a sandboxed
+     * iframe at /wordpress/{id}/preview so cross-origin X-Frame-Options on the
+     * site does not leave the Site Info preview blank.
+     */
+    public static function previewHtml(string $url): string
+    {
+        $parts = parse_url($url);
+        $scheme = is_array($parts) ? strtolower((string)($parts['scheme'] ?? '')) : '';
+        $host = is_array($parts) ? (string)($parts['host'] ?? '') : '';
+        $safe = static fn (string $t): string => htmlspecialchars($t, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $placeholder = static function (string $reason) use ($host, $safe): string {
+            return '<!doctype html><html><head><meta charset="utf-8">'
+                . '<style>html,body{margin:0;height:100%;font-family:"Open Sans",Arial,sans-serif;background:#f7f9fb;color:#52606d}'
+                . 'body{display:grid;place-items:center;text-align:center;padding:12px;box-sizing:border-box}'
+                . 'b{display:block;font-size:13px;color:#24323f;margin-bottom:4px}span{font-size:11px}</style></head><body><div><b>'
+                . $safe($host !== '' ? $host : 'Website') . '</b><span>' . $safe($reason) . '</span></div></body></html>';
+        };
+        if (($scheme !== 'http' && $scheme !== 'https') || $host === '' || !function_exists('curl_init')) {
+            return $placeholder('Live preview unavailable — open the site directly.');
+        }
+        $port = isset($parts['port']) ? (int)$parts['port'] : ($scheme === 'https' ? 443 : 80);
+        $path = (string)($parts['path'] ?? '/');
+        if ($path === '') { $path = '/'; }
+        $query = isset($parts['query']) && $parts['query'] !== '' ? '?' . $parts['query'] : '';
+        $fetchUrl = $scheme . '://' . $host . (isset($parts['port']) ? ':' . $port : '') . $path . $query;
+        $ch = curl_init($fetchUrl);
+        if ($ch === false) {
+            return $placeholder('Live preview unavailable.');
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS      => 2,
+            CURLOPT_TIMEOUT        => 6,
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_RESOLVE        => [$host . ':' . $port . ':127.0.0.1'],
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => 0,
+            CURLOPT_USERAGENT      => 'FPanel-Preview/1.0',
+            CURLOPT_ENCODING       => '',
+            CURLOPT_HTTPHEADER     => ['Accept: text/html,application/xhtml+xml'],
+            CURLOPT_MAXFILESIZE    => 1024 * 1024,
+        ]);
+        $html = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        if (!is_string($html) || trim($html) === '' || $code < 200 || $code >= 400) {
+            return $placeholder('Live preview unavailable — open the site directly.');
+        }
+        $origin = $scheme . '://' . $host . (isset($parts['port']) ? ':' . $port : '');
+        $basePath = rtrim($path, '/') . '/';
+        // If the site URL points to a file (rare), fall back to its directory.
+        if (str_contains(basename($path), '.')) {
+            $basePath = rtrim(str_replace('\\', '/', dirname($path)), '/') . '/';
+        }
+        $base = $origin . ($basePath === '/' ? '/' : $basePath);
+        $inject = '<base href="' . $safe($base) . '"><meta name="viewport" content="width=1280">'
+                . '<style>html{scroll-behavior:auto}body{margin:0}</style>';
+        $count = 0;
+        $html = (string)preg_replace_callback('/<head\b[^>]*>/i', static fn (array $m): string => $m[0] . $inject, $html, 1, $count);
+        if ($count === 0) {
+            $html = '<base href="' . $safe($base) . '">' . $html;
+        }
+        return $html;
+    }
+
     /** @return array<string,mixed> */
     public static function siteOptions(string $docroot): array
     {

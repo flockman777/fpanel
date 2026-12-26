@@ -96,7 +96,7 @@ foreach ($wpItems as $it) { if (!empty($it['m']['id'])) { $firstSiteId = (int)$i
           <div>
             <h3 class="wps-site-col-title">Site Info</h3>
             <div class="wps-shot">
-              <iframe src="<?= $e($url) ?>" title="Screenshot of <?= $e($m['domain']) ?>" loading="lazy" tabindex="-1" sandbox="allow-same-origin"></iframe>
+              <iframe src="/wordpress/<?= $sid ?>/preview" title="Preview of <?= $e($m['domain']) ?>" loading="lazy" tabindex="-1" sandbox="" referrerpolicy="no-referrer"></iframe>
             </div>
             <div class="wps-field">
               <label class="wps-label" for="wps-url-<?= $sid ?>">Website URL</label>

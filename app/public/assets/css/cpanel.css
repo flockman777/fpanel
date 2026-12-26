@@ -3060,3 +3060,52 @@ body.modal-open { overflow: hidden; }
 @media (max-width: 640px) {
   .wps-embed { padding: 6px 12px 12px; }
 }
+
+/* --- WP Manager contrast fixes (hover/active/dark mode) + preview --- */
+.wps-shot iframe { background: #fff; }
+.wps-tab:hover:not(.is-active) { color: #0a86c8; }
+.wps-tab.is-active, .wps-tab.is-active:hover { background: #0aa0e6; color: #fff; }
+.wps-tab-install > summary, .wps-tab-install[open] > summary, .wps-tab-install > summary:hover { background: #0aa0e6; color: #fff; }
+.wps-pill.is-active, .wps-pill.is-active:hover { background: #0aa0e6; border-color: #0aa0e6; color: #fff; }
+.wps-btn-primary, .wps-btn-primary:hover, .wps-btn-primary:focus { color: #fff; }
+.wps-btn-green, .wps-btn-green:hover, .wps-btn-green:focus { color: #fff; }
+.wps-btn-dark, .wps-btn-dark:hover, .wps-btn-dark:focus { color: #fff; }
+.wps-tab-menu a:hover, .wps-tab-menu a:focus { color: #0a86c8; }
+.dark .wps-tab { color: #cbd5e1; }
+.dark .wps-tab:hover:not(.is-active) { color: #7dc2f5; }
+.dark .wps-tab.is-active, .dark .wps-tab.is-active:hover { background: #0aa0e6; color: #fff; }
+.dark .wps-tab-install > summary { background: #0aa0e6; color: #fff; }
+.dark .wps-pill.is-active, .dark .wps-pill.is-active:hover { background: #0aa0e6; border-color: #0aa0e6; color: #fff; }
+.dark .wps-modal-tab { color: #cbd5e1; }
+.dark .wps-modal-tab.is-active { background: #16233a; border-color: #24324a; color: #fff; }
+.dark .wps-user-tabs a { color: #cbd5e1; }
+.dark .wps-user-tabs a.is-active { background: #16233a; border-color: #24324a; color: #fff; }
+.dark .wps-welcome, .dark .wps-footer, .dark .wps-wphead-meta, .dark .wps-progress-note, .dark .wps-success, .dark .wps-success p, .dark .wps-radio, .dark .wps-db-details summary, .dark .wps-git-repo { color: #cbd5e1; }
+.dark .wps-success a, .dark .wps-site-url, .dark .wps-btn-outline, .dark .wps-success-btns .wps-btn-outline { color: #7dc2f5; }
+.dark .wps-btn-primary, .dark .wps-btn-primary:hover { color: #fff; }
+.dark .wps-btn-green, .dark .wps-btn-green:hover { color: #fff; }
+.dark .wps-btn-dark, .dark .wps-btn-dark:hover { color: #fff; }
+.dark .wps-btn-danger { color: #f08a8a; }
+.dark .wps-ptile-name, .dark .wps-search-result-name, .dark .wps-tpl-row b, .dark .wps-check-result b, .dark .wps-ver-row b { color: #dbe5ef; }
+.dark .wps-ptile-vendor, .dark .wps-search-result-desc, .dark .wps-tpl-row small, .dark .wps-check-result small, .dark .wps-progress-time { color: #8fa3b8; }
+.dark .wps-cfg-row .wps-cfg-label { color: #cbd5e1; }
+.dark .wps-shot, .dark .wps-shot iframe { background: #0b1425; }
+.wps-shot-empty { display: grid; place-items: center; height: 170px; color: #8a97a3; font-size: 11px; background: #f7f9fb; }
+.dark .wps-shot-empty { background: #0b1425; color: #8fa3b8; }
+
+/* --- WP Manager final readability pass: darker blue for white text, stronger links --- */
+.wps-tab.is-active, .wps-tab.is-active:hover,
+.wps-tab-install > summary, .wps-tab-install[open] > summary,
+.wps-pill.is-active, .wps-pill.is-active:hover,
+.wps-btn-primary, .wps-btn-primary:hover, .wps-btn-primary:focus,
+.wps-modal-head { background: #0b82bc; border-color: #0a76ab; }
+.wps-btn-primary, .wps-btn-primary:hover { color: #fff; }
+.wps-pill { color: #0b6f9f; border-color: #86bfe2; }
+.wps-pill:hover { color: #085a82; background: #f2fafe; }
+.wps-site-url, .wps-pl-link, .wps-tab-menu a:hover, .wps-tab-menu a.is-current,
+.wps-success a, .wps-copy-row a, .wps-tab:hover:not(.is-active) { color: #086fa5; }
+.wps-btn-green, .wps-btn-green:hover { background: #2b8f58; border-color: #26804f; color: #fff; }
+.wps-link, .wps-pl-table thead th a { color: #9fd8f7; }
+.dark .wps-pill { color: #8ecdf7; border-color: #2f6c98; }
+.dark .wps-pill:hover { color: #c6e7fc; background: #16243b; }
+.dark .wps-site-url, .dark .wps-pl-link, .dark .wps-success a { color: #7dc2f5; }

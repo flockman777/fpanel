@@ -2147,6 +2147,18 @@ $router->post('/wordpress/bulk', function (Request $req) use ($auth): Response {
     return Response::redirect('/wordpress?ok=' . rawurlencode('Bulk action "' . $action . '" applied to ' . $done . ' installation(s).'));
 });
 
+$router->get('/wordpress/{id}/preview', function (Request $req, array $params) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::text('Login required', 401); }
+    $m = Wp::management((string)$me['username'], (int)($params['id'] ?? 0));
+    if (empty($m['ok'])) { return Response::text('Preview unavailable', 404); }
+    $html = Wp::previewHtml((string)$m['data']['siteurl']);
+    return Response::html($html)
+        ->withHeader('Content-Security-Policy', 'sandbox')
+        ->withHeader('Cache-Control', 'private, max-age=30')
+        ->withHeader('X-Content-Type-Options', 'nosniff');
+});
+
 $router->post('/wordpress/update', function (Request $req) use ($auth): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
