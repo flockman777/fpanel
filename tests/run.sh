@@ -365,11 +365,11 @@ fme(){ sudo -u www-data php -r "$FMH $1"; }
 fx(){ fme 'echo (int)'"$1"';'; }
 ex(){ fme 'var_export('"$1"');'; }
 H=/var/www/admin
-CLEARP='foreach (["t_src","t_src.zip","t_dst","t_mv","t_out","t_evil","evil.zip","notzip.zip","testdown.txt","moved.txt","s.txt"] as $x) FM::delete("admin","",[$x]); @unlink("/tmp/evil.txt"); clearstatcache();'
+CLEARP='foreach (["t_src","t_src.zip","t_dst","t_mv","t_out","t_evil","evil.zip","notzip.zip","testdown.txt","moved.txt","s.txt","testedit.php"] as $x) FM::delete("admin","",[$x]); @unlink("/tmp/evil.txt"); clearstatcache();'
 # Check only the names section 10 itself can leave behind. The admin home may
 # legitimately hold other things on a live server (.cache, .cargo from App
 # Runtime, fp-webdav-dir, ...), so "anything not a domain" was too broad.
-RESID='$a = ["t_src","t_src.zip","t_dst","t_mv","t_out","t_out2","t_evil","evil.zip","notzip.zip","testdown.txt","moved.txt","s.txt","trashme.txt","trashme2.txt","zz_fm_ui","zz_fm_test"]; $n = 0; foreach ($a as $x) { if (file_exists(FM::home("admin")."/".$x)) { $n++; } } echo $n;'
+RESID='$a = ["t_src","t_src.zip","t_dst","t_mv","t_out","t_out2","t_evil","evil.zip","notzip.zip","testdown.txt","moved.txt","s.txt","trashme.txt","trashme2.txt","zz_fm_ui","zz_fm_test","testedit.php"]; $n = 0; foreach ($a as $x) { if (file_exists(FM::home("admin")."/".$x)) { $n++; } } echo $n;'
 # RESID is a complete statement (not an expression), so it is called without "echo".
 
 fme "$CLEARP FM::mkdir(\"admin\",\"\",\"t_src\"); FM::mkdir(\"admin\",\"\",\"t_dst\"); FM::mkdir(\"admin\",\"\",\"t_mv\"); FM::mkdir(\"admin\",\"t_src\",\"sub\"); file_put_contents(FM::home(\"admin\").\"/t_src/a.txt\",\"AAA\"); file_put_contents(FM::home(\"admin\").\"/t_src/sub/b.txt\",\"BBB\");"
@@ -443,6 +443,16 @@ eq "HTTP newfile creates an empty file" "$(fme "echo (int)(is_file(\"$H/testdown
 CF=$(csrf "$JF")
 post "$JF" -o /dev/null --data-urlencode "_csrf=$CF" --data-urlencode "path=" --data-urlencode "name=testdown.txt" --data-urlencode "body=download-body" "$BASE/files/save"
 eq "HTTP save fills the file" "$(fme "echo (int)(file_get_contents(\"$H/testdown.txt\") === \"download-body\");")" 1
+# .php is editable from File Manager (like cPanel): create, save, view source.
+CF=$(csrf "$JF")
+post "$JF" -o /dev/null --data-urlencode "_csrf=$CF" --data-urlencode "path=" --data-urlencode "name=testedit.php" "$BASE/files/newfile"
+CF=$(csrf "$JF")
+post "$JF" -o /dev/null --data-urlencode "_csrf=$CF" --data-urlencode "path=" --data-urlencode "name=testedit.php" --data-urlencode "body=<?php // PHP_EDIT_OK" "$BASE/files/save"
+eq "HTTP save writes a .php file" "$(fme "echo (int)str_contains((string)file_get_contents(\"$H/testedit.php\"), \"PHP_EDIT_OK\");")" 1
+eq "HTTP view renders .php source" "$(body "$JF" "$BASE/files/view?path=&name=testedit.php" | grep -c 'PHP_EDIT_OK')" 1
+has "listing has select-all checkbox" "$(body "$JF" "$BASE/files")" 'class="fmgr-checkall"'
+has "rows have checkbox selection" "$(body "$JF" "$BASE/files")" 'class="fm-row fmgr-check"'
+has "context menu container rendered" "$(body "$JF" "$BASE/files")" 'id="fm-ctx"'
 eq "HTTP download file contents correct" "$(body "$JF" "$BASE/files/download?path=&name=testdown.txt")" "download-body"
 eq "HTTP download traversal -> 404" "$(getc "$JF" "$BASE/files/download?path=&name=../fpanel.php")" 404
 eq "HTTP download without login -> 302" "$(getc nods "$BASE/files/download?path=&name=testdown.txt")" 302

@@ -19,9 +19,6 @@ final class FileManager
     /** Names the user may not use (they can break the application). */
     private const RESERVED = ['.htaccess', '.user.ini', '.ssh', '..', '.'];
 
-    /** Extensions that may not be uploaded/created through the UI. */
-    private const BLOCKED_EXT = ['php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phps', 'phtml'];
-
     public static function home(string $username): string
     {
         return Vhost::WWW_ROOT . '/' . $username;
@@ -87,12 +84,6 @@ final class FileManager
             return null;
         }
         return $name;
-    }
-
-    public static function blockedExt(string $name): bool
-    {
-        $ext = strtolower((string)pathinfo($name, PATHINFO_EXTENSION));
-        return in_array($ext, self::BLOCKED_EXT, true);
     }
 
     /** Folder contents: directories first, then files. */
@@ -360,9 +351,6 @@ final class FileManager
         if ($size > $maxBytes) {
             return ['ok' => false, 'error' => 'The file is too large to edit (max 1 MB).'];
         }
-        if (self::blockedExt($name)) {
-            return ['ok' => false, 'error' => '.php files cannot be edited from the panel.'];
-        }
         $body = @file_get_contents($target);
         if ($body === false) {
             return ['ok' => false, 'error' => 'Failed to read the file.'];
@@ -376,19 +364,17 @@ final class FileManager
         if ($name === null) {
             return ['ok' => false, 'error' => 'Invalid name.'];
         }
-        if (self::blockedExt($name)) {
-            return ['ok' => false, 'error' => '.php files cannot be created from the panel.'];
-        }
         $base = self::resolve($username, $rel);
         if ($base === null) {
             return ['ok' => false, 'error' => 'The folder does not exist.'];
         }
         $target = $base . '/' . $name;
+        $oldMode = is_file($target) ? (@fileperms($target) & 0777) : null;
         if (@file_put_contents($target, $body) === false) {
             return ['ok' => false, 'error' => 'Failed to save the file.'];
         }
         @chown($target, 'www-data');
-        @chmod($target, 0644);
+        @chmod($target, $oldMode ?? 0644);
         return ['ok' => true, 'error' => null];
     }
 
@@ -397,9 +383,6 @@ final class FileManager
         $name = self::validName($name);
         if ($name === null) {
             return ['ok' => false, 'error' => 'Invalid file name.'];
-        }
-        if (self::blockedExt($name)) {
-            return ['ok' => false, 'error' => '.php files cannot be created from the panel.'];
         }
         $base = self::resolve($username, $rel);
         if ($base === null) {

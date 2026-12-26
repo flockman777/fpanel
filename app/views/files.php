@@ -138,14 +138,12 @@ $isEditable = static function (string $name, bool $isDir): bool {
     if ($isDir) {
         return false;
     }
-    if (FileManager::blockedExt($name)) {
-        return false;
-    }
     $ext  = strtolower((string)pathinfo($name, PATHINFO_EXTENSION));
     $low  = strtolower($name);
     if (in_array($ext, ['txt', 'md', 'markdown', 'json', 'xml', 'yml', 'yaml', 'csv', 'log', 'ini', 'conf', 'cfg',
                          'html', 'htm', 'css', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'svg', 'map', 'sql', 'sh', 'env',
-                         'twig', 'tpl', 'vue', 'py', 'rb', 'go', 'rs', 'c', 'h', 'cpp', 'java', 'toml', 'lock', 'gitignore'], true)) {
+                         'twig', 'tpl', 'vue', 'py', 'rb', 'go', 'rs', 'c', 'h', 'cpp', 'java', 'toml', 'lock', 'gitignore',
+                         'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phps', 'phtml'], true)) {
         return true;
     }
     if ($ext === '') {
@@ -154,7 +152,7 @@ $isEditable = static function (string $name, bool $isDir): bool {
     return false;
 };
 $isHtmlFile = static function (string $name, bool $isDir): bool {
-    if ($isDir || FileManager::blockedExt($name)) {
+    if ($isDir) {
         return false;
     }
     return in_array(strtolower((string)pathinfo($name, PATHINFO_EXTENSION)), ['html', 'htm', 'css', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'svg', 'xml', 'json'], true);
@@ -409,11 +407,14 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
               <tr class="fmgr-row<?= $trashMode ? ' fmgr-row-trash' : '' ?><?= $hidden ? ' is-hidden-file' : '' ?>"
                   data-name="<?= $e($name) ?>" data-dir="<?= $isDir ? '1' : '0' ?>" data-editable="<?= $editable ? '1' : '0' ?>"
                   data-html="<?= $htmlEdit ? '1' : '0' ?>" data-zip="<?= $isZip ? '1' : '0' ?>" data-mode="<?= $e($modeStr) ?>"
+                  data-origin="<?= $e($searchMode ? $origin : $cur) ?>"
                   data-hidden="<?= $hidden ? '1' : '0' ?>"<?= $hidden ? ' hidden' : '' ?>>
+                <?php if (!$searchMode): ?>
+                <td class="col-check">
+                  <input type="checkbox" class="fm-row fmgr-check" name="<?= $e($checkboxName) ?>" value="<?= $e($checkboxValue) ?>" aria-label="Select <?= $e($name) ?>">
+                </td>
+                <?php endif; ?>
                 <td class="col-name">
-                  <?php if (!$searchMode): ?>
-                    <input type="checkbox" class="fm-row" name="<?= $e($checkboxName) ?>" value="<?= $e($checkboxValue) ?>" tabindex="-1" aria-hidden="true" hidden>
-                  <?php endif; ?>
                   <div class="fmgr-namewrap">
                     <i data-lucide="<?= $e($ico) ?>" class="fmgr-ico <?= $e($icoClass) ?>"></i>
                     <div class="fmgr-namemain">
@@ -439,10 +440,10 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
 
           <?php if ($isTrash): ?>
             <table class="fmgr-table">
-              <thead><tr><th class="col-name">Name</th><th class="col-size">Size</th><th class="col-date">Last Modified</th><th class="col-type">Type</th><th class="col-perm">Permissions</th></tr></thead>
+              <thead><tr><th class="col-check"><input type="checkbox" class="fmgr-checkall" data-fm-check-all aria-label="Select all"></th><th class="col-name">Name</th><th class="col-size">Size</th><th class="col-date">Last Modified</th><th class="col-type">Type</th><th class="col-perm">Permissions</th></tr></thead>
               <tbody data-fm-rows>
                 <?php if ($trashItems === []): ?>
-                  <tr><td colspan="5" class="fmgr-empty">Trash is empty.</td></tr>
+                  <tr><td colspan="6" class="fmgr-empty">Trash is empty.</td></tr>
                 <?php else: ?>
                   <?php foreach ($trashItems as $it) { $drawRow($it); } ?>
                 <?php endif; ?>
@@ -462,10 +463,10 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
             </table>
           <?php else: ?>
             <table class="fmgr-table">
-              <thead><tr><th class="col-name">Name</th><th class="col-size">Size</th><th class="col-date">Last Modified</th><th class="col-type">Type</th><th class="col-perm">Permissions</th></tr></thead>
+              <thead><tr><th class="col-check"><input type="checkbox" class="fmgr-checkall" data-fm-check-all aria-label="Select all"></th><th class="col-name">Name</th><th class="col-size">Size</th><th class="col-date">Last Modified</th><th class="col-type">Type</th><th class="col-perm">Permissions</th></tr></thead>
               <tbody data-fm-rows>
                 <?php if ($dirs === [] && $files === []): ?>
-                  <tr><td colspan="5" class="fmgr-empty">This folder is empty.</td></tr>
+                  <tr><td colspan="6" class="fmgr-empty">This folder is empty.</td></tr>
                 <?php else: ?>
                   <?php foreach ($dirs as $d) { $drawRow($d); } ?>
                   <?php foreach ($files as $f) { $drawRow($f); } ?>
@@ -555,6 +556,8 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
       <input type="hidden" name="path" value="<?= $e($isSearch ? $searchBase : ($isTrash ? '' : $cur)) ?>">
       <div id="fm-direct-fields"></div>
     </form>
+
+    <div id="fm-ctx" class="fmgr-ctx" hidden role="menu" aria-label="File actions"></div>
   </div>
 </main>
 
@@ -579,6 +582,9 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
 
   var rows = [].slice.call(document.querySelectorAll('tr.fmgr-row'));
   var boxes = rows.map(function (tr) { return tr.querySelector('.fm-row'); });
+  var checkAll = root.querySelector('[data-fm-check-all]');
+  var ctx = document.getElementById('fm-ctx');
+  var lastIndex = -1;
 
   // ---------------------------------------------------------- settings
   var SETTINGS_KEY = 'fpanel.fm.settings';
@@ -639,7 +645,7 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
   }
   function rowValue(tr) {
     var cb = tr.querySelector('.fm-row');
-    return cb ? cb.value : '';
+    return cb ? cb.value : (tr.getAttribute('data-name') || '');
   }
   function rowLabel(tr) {
     return tr.getAttribute('data-name') || rowValue(tr);
@@ -680,33 +686,87 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
     setTool('view', browse && n === 1 && !isDir);
     setTool('extract', browse && n === 1 && zip);
     setTool('compress', browse && n === 1);
+
+    if (checkAll) {
+      var vis = 0, on = 0;
+      rows.forEach(function (tr, i) {
+        if (!boxes[i] || tr.hidden) { return; }
+        vis++;
+        if (boxes[i].checked) { on++; }
+      });
+      checkAll.checked = vis > 0 && on === vis;
+      checkAll.indeterminate = on > 0 && on < vis;
+      checkAll.disabled = vis === 0;
+    }
+  }
+
+  function selectOnly(tr) {
+    rows.forEach(function (r, i) {
+      if (!boxes[i]) { return; }
+      boxes[i].checked = (r === tr);
+      syncRow(r);
+    });
+  }
+  function selectRange(from, to, keep) {
+    var lo = Math.min(from, to), hi = Math.max(from, to);
+    rows.forEach(function (r, i) {
+      if (!boxes[i]) { return; }
+      if (!keep) { boxes[i].checked = false; }
+      if (i >= lo && i <= hi && !r.hidden) { boxes[i].checked = true; }
+      syncRow(r);
+    });
   }
 
   if (selectable) {
-    rows.forEach(function (tr) {
-      var cb = tr.querySelector('.fm-row');
+    rows.forEach(function (tr, i) {
+      var cb = boxes[i];
       if (cb) {
-        cb.addEventListener('change', function () { syncRow(tr); update(); });
+        cb.addEventListener('change', function () {
+          syncRow(tr);
+          lastIndex = i;
+          update();
+        });
       }
     });
+    if (checkAll) {
+      checkAll.addEventListener('change', function () {
+        rows.forEach(function (tr, i) {
+          if (!boxes[i] || tr.hidden) { return; }
+          boxes[i].checked = checkAll.checked;
+          syncRow(tr);
+        });
+        lastIndex = -1;
+        update();
+      });
+    }
 
     var tbody = root.querySelector('[data-fm-rows]');
     if (tbody) {
       tbody.addEventListener('click', function (ev) {
+        if (ev.target.closest('input')) { return; } // the checkbox handles its own toggle
         var tr = ev.target.closest('tr.fmgr-row');
         if (!tr) { return; }
+        var i = rows.indexOf(tr);
+        if (i < 0) { return; }
         var a = ev.target.closest('a');
-        if (a && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) { return; }
-        if (a && ev.detail === 0) { return; } // keyboard Enter opens the link
+        if (ev.detail === 0) { return; } // keyboard Enter opens the link
+        if (ev.detail > 1) { return; }   // second click: handled by dblclick
         if (a) { ev.preventDefault(); }
-        if (ev.detail > 1) { return; } // double click is handled below
-        var cb = tr.querySelector('.fm-row');
-        if (!cb) { return; }
-        cb.checked = !cb.checked;
-        syncRow(tr);
+        if (ev.shiftKey && lastIndex >= 0) {
+          selectRange(lastIndex, i, ev.ctrlKey || ev.metaKey);
+        } else if (ev.ctrlKey || ev.metaKey) {
+          if (boxes[i]) { boxes[i].checked = !boxes[i].checked; }
+          syncRow(tr);
+        } else {
+          // Plain click selects exactly this row. The old toggle-only handler
+          // left earlier rows selected, so clicking around looked like select all.
+          selectOnly(tr);
+        }
+        lastIndex = i;
         update();
       });
       tbody.addEventListener('dblclick', function (ev) {
+        if (ev.target.closest('input, button')) { return; }
         var tr = ev.target.closest('tr.fmgr-row');
         if (!tr) { return; }
         var a = tr.querySelector('a.fmgr-name');
@@ -723,6 +783,7 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
           boxes[i].checked = want;
           syncRow(tr);
         });
+        lastIndex = -1;
         update();
       });
     });
@@ -885,10 +946,7 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
   }
 
   // ---------------------------------------------------------- toolbar actions
-  root.querySelectorAll('.fmgr-tool[data-fm]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      if (btn.disabled) { return; }
-      var kind = btn.getAttribute('data-fm');
+  function doAction(kind) {
       if (kind === 'upload') {
         if (upload) { upload.value = ''; upload.click(); }
         return;
@@ -1003,8 +1061,147 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
           fields: [{ name: 'to', label: 'Extract into new folder (optional)', value: '', placeholder: 'leave empty to extract here' }] });
         return;
       }
+  }
+  root.querySelectorAll('.fmgr-tool[data-fm]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (btn.disabled) { return; }
+      doAction(btn.getAttribute('data-fm'));
     });
   });
+
+  // ---------------------------------------------------------- right-click menu
+  function closeCtx() { if (ctx) { ctx.hidden = true; } }
+  function runCtxAction(act, tr) {
+    var name = rowValue(tr);
+    var folder = tr.getAttribute('data-origin') || curPath;
+    var dir = tr.getAttribute('data-dir') === '1';
+    if (act === 'open') {
+      var a = tr.querySelector('a.fmgr-name');
+      if (a && a.href) { window.location.href = a.href; }
+      return;
+    }
+    if (act === 'download' && !dir) {
+      window.location.href = '/files/download?path=' + encodeURIComponent(folder) + '&name=' + encodeURIComponent(name);
+      return;
+    }
+    if (act === 'view' && !dir) {
+      window.open('/files/view?path=' + encodeURIComponent(folder) + '&name=' + encodeURIComponent(name), '_blank');
+      return;
+    }
+    if (act === 'edit' || act === 'html') {
+      window.location.href = '/files?path=' + encodeURIComponent(folder) + '&edit=' + encodeURIComponent(name);
+      return;
+    }
+    // Everything else reuses the toolbar handler so the same modal and
+    // confirmation rules apply; the row is already selected by right-click.
+    var map = { copy: 'copy', move: 'move', rename: 'rename', chmod: 'chmod',
+                compress: 'compress', extract: 'extract', delete: 'delete',
+                restore: 'restore', purge: 'delete' };
+    var kind = map[act];
+    if (!kind) { return; }
+    var b = toolBtn(kind);
+    if (b && !b.disabled) { b.click(); }
+  }
+  function openContext(tr, x, y) {
+    if (!ctx) { return; }
+    var i = rows.indexOf(tr);
+    if (selectable && i >= 0 && boxes[i] && !boxes[i].checked) {
+      selectOnly(tr);
+      lastIndex = i;
+      update();
+    }
+    var sel   = selectedRows();
+    var one   = sel.length === 1 ? sel[0] : null;
+    var name  = rowValue(tr);
+    var isDir = tr.getAttribute('data-dir') === '1';
+    var editable = tr.getAttribute('data-editable') === '1';
+    var htmlEdit = tr.getAttribute('data-html') === '1';
+    var zip   = tr.getAttribute('data-zip') === '1';
+    var items = [];
+    function add(act, label, icon) { items.push({ act: act, label: label, icon: icon }); }
+    function sep() { items.push(null); }
+
+    if (tr.querySelector('a.fmgr-name')) {
+      add('open', isDir ? 'Open Folder' : 'Open', isDir ? 'folder-open' : 'file-text');
+    }
+    if (!isDir) {
+      add('download', 'Download', 'download');
+      add('view', 'View', 'eye');
+    }
+    if (editable) { add('edit', 'Edit', 'pencil'); }
+    if (htmlEdit) { add('html', 'HTML Editor', 'code-xml'); }
+
+    if (isTrash) {
+      if (sel.length > 0) {
+        sep();
+        add('restore', sel.length > 1 ? 'Restore (' + sel.length + ')' : 'Restore', 'undo-2');
+        add('purge', 'Delete Permanently', 'trash');
+      }
+    } else if (!isSearch) {
+      if (one) {
+        sep();
+        add('copy', 'Copy', 'copy');
+        add('move', 'Move', 'folder-symlink');
+        add('rename', 'Rename', 'pencil');
+        add('chmod', 'Permissions', 'lock-keyhole');
+        add('compress', 'Compress', 'file-archive');
+        if (zip) { add('extract', 'Extract', 'folder-input'); }
+      }
+      if (sel.length > 0) {
+        sep();
+        add('delete', sel.length > 1 ? 'Delete (' + sel.length + ')' : 'Delete', 'trash');
+      }
+    }
+    if (items.length === 0) { return; }
+
+    ctx.innerHTML = items.map(function (it) {
+      if (!it) { return '<div class="fmgr-ctx-sep" role="separator"></div>'; }
+      return '<button type="button" class="fmgr-ctx-item" role="menuitem" data-ctx-act="' + esc(it.act) + '">'
+        + '<i data-lucide="' + esc(it.icon) + '"></i><span>' + esc(it.label) + '</span></button>';
+    }).join('');
+    ctx.setAttribute('data-row', String(i));
+    ctx.style.left = '0px';
+    ctx.style.top = '0px';
+    ctx.hidden = false;
+    var vw = document.documentElement.clientWidth || window.innerWidth || 0;
+    var vh = document.documentElement.clientHeight || window.innerHeight || 0;
+    var left = Math.max(4, Math.min(x, vw - ctx.offsetWidth - 4));
+    var top  = Math.max(4, Math.min(y, vh - ctx.offsetHeight - 4));
+    ctx.style.left = left + 'px';
+    ctx.style.top  = top + 'px';
+    if (window.fpanelIcons && window.fpanelIcons.createIcons) {
+      try { window.fpanelIcons.createIcons(ctx); } catch (err) {}
+    }
+  }
+  if (ctx) {
+    ctx.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+    ctx.addEventListener('click', function (ev) {
+      var item = ev.target.closest('[data-ctx-act]');
+      if (!item) { return; }
+      var act = item.getAttribute('data-ctx-act');
+      var idxRow = parseInt(ctx.getAttribute('data-row') || '-1', 10);
+      var tr = rows[idxRow] || null;
+      closeCtx();
+      if (tr) { runCtxAction(act, tr); }
+    });
+    document.addEventListener('mousedown', function (ev) {
+      if (!ctx.hidden && !ctx.contains(ev.target)) { closeCtx(); }
+    }, true);
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') { closeCtx(); }
+    });
+    window.addEventListener('scroll', closeCtx, true);
+    window.addEventListener('resize', closeCtx);
+  }
+  var ctxBody = root.querySelector('[data-fm-rows]');
+  if (ctxBody) {
+    ctxBody.addEventListener('contextmenu', function (ev) {
+      var tr = ev.target.closest('tr.fmgr-row');
+      if (!tr) { return; }
+      ev.preventDefault();
+      openContext(tr, ev.clientX, ev.clientY);
+    });
+  }
 
   if (upload) {
     upload.addEventListener('change', function () {

@@ -3155,8 +3155,7 @@ $router->get('/files/download', function (Request $req) use ($auth): Response {
     return Response::download($d['path'], $d['name']);
 });
 
-// Read-only source view (cPanel's "View"). .php is intentionally excluded:
-// the panel never renders PHP source, use Download for that.
+// Read-only source view (cPanel's "View"), including PHP source.
 $router->get('/files/view', function (Request $req) use ($auth): Response {
     $me = $auth->user();
     if ($me === null) {
@@ -3287,10 +3286,6 @@ $fileAction('/files/upload', function (array $me, Request $req): array {
             $safe = FileManager::validName(basename($name));
             if ($safe === null) {
                 $errs[] = $name . ' (invalid name)';
-                continue;
-            }
-            if (FileManager::blockedExt($safe)) {
-                $errs[] = $safe . ' (.php type blocked)';
                 continue;
             }
             if ($base === null || !is_dir($base)) {
