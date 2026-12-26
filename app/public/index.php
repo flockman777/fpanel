@@ -1736,189 +1736,657 @@ $router->post('/usage/collect', function (Request $req) use ($auth, $usageView):
     return Response::redirect('/usage?ok=' . rawurlencode((string)$r['message']));
 });
 
-$wpView = function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth): Response {
+// --- WordPress Manager (Softaculous-style installer + management) ------------
+$wpQueryMsg = static function (Request $req, string $k): ?string {
+    $v = $req->query($k);
+    return ($v !== null && $v !== '') ? (string)$v : null;
+};
+$wpModalRedirect = static function (string $type, int $id, string $tab, bool $ok, string $msg): Response {
+    return Response::redirect('/wordpress?modal=' . rawurlencode($type) . '&id=' . $id . '&tab=' . rawurlencode($tab) . '&' . ($ok ? 'ok=' : 'err=') . rawurlencode($msg));
+};
+
+$router->get('/wordpress', function (Request $req) use ($page, $auth, $wpQueryMsg): Response {
     $me = $auth->user();
-    if ($me === null) {
-        return Response::redirect('/login');
-    }
+    if ($me === null) { return Response::redirect('/login'); }
     $u = (string)$me['username'];
-    $versions = Wp::versions();
-    $sites = Wp::listing($u);
-    // A finished job banner is only relevant while that installation exists;
-    // a running job is always shown so progress survives a reload.
-    $job = Wp::latestJob($u);
-    // Only a *finished success* needs a matching installation; running jobs and
-    // failures must always be shown so the user sees progress and the error.
-    if ($job !== null && (string)($job['state'] ?? '') === 'done') {
-        $stillThere = false;
-        foreach ($sites as $sw) {
-            if ((string)$sw['domain_name'] === (string)($job['domain'] ?? '')) { $stillThere = true; break; }
+    $uid = (int)$me['id'];
+
+    $items = [];
+    foreach (Wp::listing($u) as $w) {
+        $m = Wp::management($u, (int)$w['id']);
+        $items[] = ['row' => $w, 'm' => !empty($m['ok']) ? $m['data'] : null, 'error' => !empty($m['ok']) ? null : (string)($m['error'] ?? 'Unavailable')];
+    }
+
+    $modal = (string)$req->query('modal', '');
+    $allowedModals = ['plugins', 'themes', 'users', 'security', 'template', 'clone', 'sets'];
+    if (!in_array($modal, $allowedModals, true)) { $modal = ''; }
+    $id  = (int)$req->query('id', 0);
+    $tab = (string)$req->query('tab', '');
+    $q   = trim((string)$req->query('q', ''));
+    $activeSite = null;
+    $modalData = [];
+    if (in_array($modal, ['plugins', 'themes', 'users', 'security', 'template', 'clone'], true)) {
+        $m = Wp::management($u, $id);
+        if (!empty($m['ok'])) {
+            $activeSite = $m['data'];
+        } else {
+            $modal = '';
         }
-        if (!$stillThere) { $job = null; }
+    }
+    if ($modal === 'plugins' && $activeSite !== null) {
+        if (!in_array($tab, ['featured', 'installed', 'add', 'upload'], true)) { $tab = 'featured'; }
+        $pl = Wp::plugins($u, $id);
+        $installed = !empty($pl['ok']) ? $pl['data'] : [];
+        $map = [];
+        foreach ($installed as $p) { $map[(string)$p['name']] = $p; }
+        $modalData = [
+            'installed' => $installed, 'map' => $map,
+            'search' => $tab === 'add' ? Wp::searchPlugins($q) : [], 'q' => $q,
+        ];
+    } elseif ($modal === 'themes' && $activeSite !== null) {
+        if (!in_array($tab, ['installed', 'add', 'upload'], true)) { $tab = 'installed'; }
+        $th = Wp::themes($u, $id);
+        $modalData = [
+            'installed' => !empty($th['ok']) ? $th['data'] : [],
+            'search' => $tab === 'add' ? Wp::searchThemes($q) : [], 'q' => $q,
+        ];
+    } elseif ($modal === 'users' && $activeSite !== null) {
+        if (!in_array($tab, ['password', 'add'], true)) { $tab = 'password'; }
+        $us = Wp::users($u, $id);
+        $modalData = ['users' => !empty($us['ok']) ? $us['data'] : []];
+    } elseif ($modal === 'security' && $activeSite !== null) {
+        $modalData = ['checks' => Wp::securityScan($u, $id)];
+    } elseif ($modal === 'template' && $activeSite !== null) {
+        $modalData = ['templates' => Wp::templates($u)];
+    } elseif ($modal === 'clone' && $activeSite !== null) {
+        $modalData = ['domains' => Connection::all('SELECT id, name FROM domains WHERE user_id = :u AND type = "php" ORDER BY name', ['u' => $uid])];
+    } elseif ($modal === 'sets') {
+        $modalData = ['selected' => Wp::savedPluginSet($u), 'next' => (string)$req->query('next', '/wordpress/install')];
     }
 
     return $page('wordpress', [
-        'active'   => '/wordpress',
-        'title'    => 'WordPress Manager',
-        'sites'    => $sites,
-        'versions' => $versions,
-        'latest'   => (string)($versions[0] ?? ''),
-        // Only PHP domains can be install targets.
-        'domains'  => Connection::all(
-            "SELECT name, type FROM domains WHERE user_id = :u AND type = 'php' ORDER BY name",
-            ['u' => (int)$me['id']]
-        ),
-        'job'      => $job,
-        'running'  => $job !== null && (string)($job['state'] ?? '') === 'running',
-        'error'    => $err,
-        'ok'       => $ok,
-    ]);
-};
-
-$router->get('/wordpress', fn (Request $req) => $wpView($req));
-
-// Live progress of the latest WordPress install/update job (polled by the page).
-$router->get('/wordpress/job', function (Request $req) use ($auth): Response {
-    $me = $auth->user();
-    if ($me === null) { return Response::json(['ok' => false, 'error' => 'login required'], 401); }
-    $j = Wp::latestJob((string)$me['username']);
-    if ($j === null) { return Response::json(['ok' => false, 'error' => 'no job']); }
-    $state = (string)($j['state'] ?? '');
-    $step  = (string)($j['step'] ?? '');
-    return Response::json([
-        'ok'      => true,
-        'job'     => (int)($j['job'] ?? 0),
-        'domain'  => (string)($j['domain'] ?? ''),
-        'state'   => $state,
-        'step'    => $step,
-        'percent' => isset($j['percent']) ? (int)$j['percent'] : ($state === 'done' ? 100 : Wp::percentFor($step)),
-        'running' => $state === 'running',
+        'active'    => '/wordpress',
+        'title'     => 'WordPress Management',
+        'items'     => $items,
+        'modal'     => $modal,
+        'modalId'   => $id,
+        'modalTab'  => $tab,
+        'modalQ'    => $q,
+        'activeSite'=> $activeSite,
+        'modalData' => $modalData,
+        'catalog'   => Wp::PLUGIN_CATALOG,
+        'extraSets' => Wp::EXTRA_SETS,
+        'error'     => $wpQueryMsg($req, 'err'),
+        'ok'        => $wpQueryMsg($req, 'ok'),
     ]);
 });
 
-$router->post('/wordpress/install', function (Request $req) use ($auth, $wpView): Response {
+$router->get('/wordpress/scan', function (Request $req) use ($auth): Response {
     $me = $auth->user();
-    if ($me === null) {
-        return Response::redirect('/login');
+    if ($me === null) { return Response::redirect('/login'); }
+    $r = Wp::scan((string)$me['username']);
+    $n = count($r['added'] ?? []);
+    Audit::log('wp.scan', (int)$me['id'], (string)$me['username'], 'wordpress', 'scan', $req->ip(), 'ok', ['added' => $n]);
+    $names = array_map(static fn ($a) => $a['domain'] . ($a['in_dir'] !== '' ? '/' . $a['in_dir'] : ''), array_slice($r['added'] ?? [], 0, 6));
+    $msg = $n === 0 ? 'Scan complete: no new WordPress installations found.' : 'Scan complete: ' . $n . ' new installation(s) added (' . implode(', ', $names) . ($n > 6 ? ', …' : '') . ').';
+    return Response::redirect('/wordpress?ok=' . rawurlencode($msg));
+});
+
+// ---- Installer page (form / progress / success / remote import) --------------
+$wpInstallView = static function (Request $req, array $extra = []) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $u = (string)$me['username'];
+    $uid = (int)$me['id'];
+    $domains = Connection::all(
+        'SELECT id, name, docroot FROM domains WHERE user_id = :u AND type = "php" ORDER BY name',
+        ['u' => $uid]
+    );
+    foreach ($domains as &$d) {
+        $d['ssl_live'] = LetsEncrypt::hasCert((string)$d['name']);
     }
+    unset($d);
+    $versions = Wp::versions();
+    $latest = (string)($versions[0] ?? '');
+    $base = [
+        'active'   => '/wordpress',
+        'title'    => 'WordPress Installer',
+        'domains'  => $domains,
+        'versions' => $versions,
+        'latest'   => $latest,
+        'catalog'  => Wp::PLUGIN_CATALOG,
+        'extraSets'=> Wp::EXTRA_SETS,
+        'languages'=> Wp::LANGUAGES,
+        'error'    => null,
+        'ok'       => null,
+        'stage'    => 'form',
+        'tab'      => 'install',
+        'mode'     => 'quick',
+    ];
+    return $page('wordpress-install', array_merge($base, $extra));
+};
+
+$router->get('/wordpress/install', function (Request $req) use ($wpInstallView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $u = (string)$me['username'];
+    $tab = (string)$req->query('tab', 'install');
+    if (!in_array($tab, ['install', 'overview', 'features', 'screenshots', 'demo', 'ratings', 'reviews', 'import'], true)) {
+        $tab = 'install';
+    }
+    $err = ($req->query('err') !== null && $req->query('err') !== '') ? (string)$req->query('err') : null;
+    $mode = (string)$req->query('mode', 'quick') === 'custom' ? 'custom' : 'quick';
+
+    $versions = Wp::versions();
+    $latest = (string)($versions[0] ?? '');
+    $domains = Connection::all('SELECT id, name, docroot FROM domains WHERE user_id = :u AND type = "php" ORDER BY name', ['u' => (int)$me['id']]);
+    foreach ($domains as &$d) { $d['ssl_live'] = LetsEncrypt::hasCert((string)$d['name']); }
+    unset($d);
+    $domainNames = array_column($domains, 'name');
+    $selDomain = (string)$req->query('domain', '');
+    if ($selDomain === '' || !in_array($selDomain, $domainNames, true)) {
+        $selDomain = (string)($domainNames[0] ?? '');
+    }
+    $hasSsl = false;
+    foreach ($domains as $d) { if ((string)$d['name'] === $selDomain) { $hasSsl = !empty($d['ssl_live']); break; } }
+    $protocol = (string)$req->query('protocol', $hasSsl ? 'https' : 'http') === 'https' ? 'https' : 'http';
+    if ($protocol === 'https' && !$hasSsl) { $protocol = 'http'; }
+    $inDir = (string)$req->query('in_dir', 'wp');
+    $verRaw = (string)$req->query('version', $latest);
+    $version = in_array($verRaw, $versions, true) ? $verRaw : $latest;
+
+    $tpl = Wp::template($u, (int)$req->query('template', 0));
+    $tplData = $tpl['data'] ?? [];
+    $savedSet = Wp::savedPluginSet($u);
+    $checkedPlugins = $tplData !== [] ? [] : array_fill_keys($savedSet, true);
+    $checkedSets = ['elementor' => !empty(Wp::EXTRA_SETS['elementor']['checked']), 'w3tc' => false];
+    if ($tplData !== []) {
+        $slugToKey = [];
+        foreach (Wp::PLUGIN_CATALOG as $k => $p) { $slugToKey[$p['slug']] = $k; }
+        foreach ((array)($tplData['plugins'] ?? []) as $slug) {
+            if ($slug === 'w3-total-cache') { $checkedSets['w3tc'] = true; }
+            elseif ($slug === 'elementor') { $checkedSets['elementor'] = true; }
+            elseif (isset($slugToKey[$slug])) { $checkedPlugins[$slugToKey[$slug]] = true; }
+        }
+    }
+    $defaults = [
+        'protocol'   => $protocol,
+        'domain'     => $selDomain,
+        'in_dir'     => $inDir,
+        'version'    => $version,
+        'site_title' => (string)($tplData['site_title'] ?? 'My Blog'),
+        'site_desc'  => (string)($tplData['site_desc'] ?? 'My WordPress Blog'),
+        'language'   => isset(Wp::LANGUAGES[(string)($tplData['language'] ?? '')]) ? (string)$tplData['language'] : 'en_US',
+        'admin_user' => $u,
+        'admin_email'=> (string)($me['email'] ?? ('admin@' . $selDomain)),
+        'plugins'    => $checkedPlugins,
+        'sets'       => $checkedSets,
+    ];
+    return $wpInstallView($req, [
+        'stage'     => 'form',
+        'tab'       => $tab,
+        'mode'      => $mode,
+        'defaults'  => $defaults,
+        'templates' => Wp::templates($u),
+        'templateId'=> (int)($tpl['id'] ?? 0),
+        'error'     => $err,
+        'ok'        => ($req->query('ok') !== null && $req->query('ok') !== '') ? (string)$req->query('ok') : null,
+    ]);
+});
+
+$router->post('/wordpress/install', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
     if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
         return Response::text('419 invalid CSRF', 419);
     }
-    $r = Wp::startInstall((string)$me['username'], (string)$req->post_('domain', ''), [
+    $opts = [
         'version'        => (string)$req->post_('version', ''),
         'title'          => (string)$req->post_('title', ''),
+        'desc'           => (string)$req->post_('desc', ''),
+        'protocol'       => (string)$req->post_('protocol', ''),
+        'in_dir'         => (string)$req->post_('in_dir', ''),
         'admin_user'     => (string)$req->post_('admin_user', ''),
         'admin_password' => (string)$req->post_('admin_password', ''),
         'admin_email'    => (string)$req->post_('admin_email', ''),
         'is_staging'     => (string)$req->post_('is_staging', '') === '1',
-    ]);
-    if (!$r['ok']) {
-        return Response::redirect('/wordpress?err=' . rawurlencode((string)$r['error']));
+        'language'       => (string)$req->post_('language', 'en_US'),
+        'multisite'      => (string)$req->post_('multisite', '') === '1',
+        'disable_cron'   => (string)$req->post_('disable_cron', '') === '1',
+        'debug_mode'     => (string)$req->post_('debug_mode', '') === '1',
+        'auto_core'      => (string)$req->post_('auto_core', 'minor'),
+        'plugins'        => (array)$req->post_('plugins', []),
+        'sets'           => (array)$req->post_('sets', []),
+        'email_to'       => (string)$req->post_('email_to', ''),
+    ];
+    $r = Wp::startInstall((string)$me['username'], (string)$req->post_('domain', ''), $opts);
+    if (empty($r['ok'])) {
+        return Response::redirect('/wordpress/install?err=' . rawurlencode((string)$r['error']));
     }
-    return Response::redirect('/wordpress?ok=' . rawurlencode((string)$r['message']));
+    return Response::redirect('/wordpress/install/progress?job=' . (int)($r['job'] ?? 0));
 });
 
-$router->get('/wordpress/{id}/manage', function (Request $req, array $params) use ($auth, $page): Response {
+$router->get('/wordpress/install/progress', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();
-    if ($me === null) {
-        return Response::redirect('/login');
+    if ($me === null) { return Response::redirect('/login'); }
+    $u = (string)$me['username'];
+    $jobId = (int)$req->query('job', 0);
+    $job = $jobId > 0 ? Wp::jobFor($u, $jobId) : Wp::latestJob($u);
+    if ($job === null) { return Response::redirect('/wordpress/install'); }
+    if ((string)($job['state'] ?? '') === 'done') {
+        return Response::redirect('/wordpress/install/done?job=' . (int)$job['job']);
     }
-    $ov = Wp::overview((string)$me['username'], (int)($params['id'] ?? '0'));
-    if (!$ov['ok']) {
-        return Response::redirect('/wordpress?err=' . rawurlencode((string)$ov['error']));
-    }
-    return $page('wordpress-manage', [
-        'active' => '/wordpress',
-        'title'  => 'Manage ' . (string)$ov['data']['domain'],
-        'ov'     => $ov['data'],
+    $versions = Wp::versions();
+    return $page('wordpress-install', [
+        'active' => '/wordpress', 'title' => 'Installing WordPress',
+        'stage' => 'progress', 'job' => $job, 'tab' => 'install', 'mode' => 'quick',
+        'versions' => $versions, 'latest' => (string)($versions[0] ?? ''),
+        'domains' => [], 'templates' => [], 'catalog' => Wp::PLUGIN_CATALOG,
+        'extraSets' => Wp::EXTRA_SETS, 'languages' => Wp::LANGUAGES,
+        'defaults' => [], 'templateId' => 0, 'error' => null, 'ok' => null,
     ]);
 });
 
-$router->post('/wordpress/update', function (Request $req) use ($auth, $wpView): Response {
+$router->get('/wordpress/install/done', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();
-    if ($me === null) {
-        return Response::redirect('/login');
+    if ($me === null) { return Response::redirect('/login'); }
+    $u = (string)$me['username'];
+    $jobId = (int)$req->query('job', 0);
+    $job = $jobId > 0 ? Wp::jobFor($u, $jobId) : Wp::latestJob($u);
+    if ($job === null || (string)($job['state'] ?? '') !== 'done') {
+        return Response::redirect('/wordpress/install');
     }
-    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
-        return Response::text('419 invalid CSRF', 419);
+    $versions = Wp::versions();
+    return $page('wordpress-install', [
+        'active' => '/wordpress', 'title' => 'WordPress Installed',
+        'stage' => 'done', 'job' => $job, 'tab' => 'install', 'mode' => 'quick',
+        'versions' => $versions, 'latest' => (string)($versions[0] ?? ''),
+        'domains' => [], 'templates' => [], 'catalog' => Wp::PLUGIN_CATALOG,
+        'extraSets' => Wp::EXTRA_SETS, 'languages' => Wp::LANGUAGES,
+        'defaults' => [], 'templateId' => 0, 'error' => null, 'ok' => null,
+    ]);
+});
+
+$router->get('/wordpress/job', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::json(['ok' => false, 'error' => 'login required'], 401); }
+    $u = (string)$me['username'];
+    $id = (int)$req->query('id', 0);
+    $j = $id > 0 ? Wp::jobFor($u, $id) : Wp::latestJob($u);
+    if ($j === null) { return Response::json(['ok' => false, 'error' => 'no job']); }
+    $state = (string)($j['state'] ?? '');
+    $step  = (string)($j['step'] ?? '');
+    $steps = [];
+    foreach ((array)($j['steps'] ?? []) as $h) {
+        if (!is_array($h)) { continue; }
+        $label = Wp::friendlyStep((string)($h['step'] ?? ''));
+        // Collapse consecutive progress updates from the same phase.
+        if ($steps !== [] && $steps[count($steps) - 1]['label'] === $label) {
+            $steps[count($steps) - 1]['percent'] = (int)($h['percent'] ?? 0);
+            continue;
+        }
+        $steps[] = [
+            'raw'     => (string)($h['step'] ?? ''),
+            'label'   => $label,
+            'percent' => (int)($h['percent'] ?? 0),
+            'at'      => (int)($h['at'] ?? 0),
+        ];
     }
+    $started = isset($j['started']) ? (int)strtotime((string)$j['started'] . ' UTC') : 0;
+    return Response::json([
+        'ok'         => true,
+        'job'        => (int)($j['job'] ?? 0),
+        'domain'     => (string)($j['domain'] ?? ''),
+        'in_dir'     => (string)($j['in_dir'] ?? ''),
+        'state'      => $state,
+        'step'       => $step,
+        'step_label' => Wp::friendlyStep($step),
+        'percent'    => isset($j['percent']) ? (int)$j['percent'] : ($state === 'done' ? 100 : Wp::percentFor($step)),
+        'running'    => $state === 'running',
+        'steps'      => $steps,
+        'started'    => $started,
+        'warnings'   => (array)($j['warnings'] ?? []),
+        'url'        => (string)($j['url'] ?? ''),
+        'admin_url'  => (string)($j['admin_url'] ?? ''),
+    ]);
+});
+
+$router->get('/wordpress/remote-import', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $domains = Connection::all('SELECT id, name FROM domains WHERE user_id = :u AND type = "php" ORDER BY name', ['u' => (int)$me['id']]);
+    $versions = Wp::versions();
+    return $page('wordpress-install', [
+        'active' => '/wordpress', 'title' => 'Remote Import',
+        'stage' => 'remote', 'tab' => 'import', 'mode' => 'quick',
+        'domains' => $domains, 'versions' => $versions, 'latest' => (string)($versions[0] ?? ''),
+        'templates' => [], 'catalog' => Wp::PLUGIN_CATALOG, 'extraSets' => Wp::EXTRA_SETS,
+        'languages' => Wp::LANGUAGES, 'defaults' => [], 'templateId' => 0,
+        'error' => ($req->query('err') !== null && $req->query('err') !== '') ? (string)$req->query('err') : null,
+        'ok' => ($req->query('ok') !== null && $req->query('ok') !== '') ? (string)$req->query('ok') : null,
+    ]);
+});
+
+$router->post('/wordpress/remote-import', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $r = Wp::remoteImport((string)$me['username'], (string)$req->post_('url', ''), (string)$req->post_('domain', ''), (string)$req->post_('in_dir', ''));
+    Audit::log('wp.remote_import', (int)$me['id'], (string)$me['username'], 'wordpress', 'remote', $req->ip(), !empty($r['ok']) ? 'ok' : 'error', []);
+    return Response::redirect('/wordpress/remote-import?' . (!empty($r['ok']) ? 'ok=' . rawurlencode((string)$r['message']) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// ---- Management actions ------------------------------------------------------
+$router->get('/wordpress/{id}/manage', function (Request $req, array $params) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $id = (int)($params['id'] ?? 0);
+    $w = Wp::own((string)$me['username'], $id);
+    if ($w === null) {
+        return Response::redirect('/wordpress?err=' . rawurlencode('Installation not found.'));
+    }
+    return Response::redirect('/wordpress?site=' . $id . '#wp-site-' . $id);
+});
+
+$router->post('/wordpress/{id}/site-info', function (Request $req, array $params) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $name = (string)$req->post_('blogname', '');
+    $r = Wp::renameSite((string)$me['username'], $id, $name);
+    Audit::log('wp.site_info', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', ['blogname' => $name]);
+    if ($req->wantsJson()) {
+        return Response::json(['ok' => !empty($r['ok']), 'error' => $r['error'] ?? null, 'message' => $r['message'] ?? null]);
+    }
+    return Response::redirect('/wordpress?site=' . $id . '&' . (!empty($r['ok']) ? 'ok=' . rawurlencode('Site name saved.') : 'err=' . rawurlencode((string)$r['error'])) . '#wp-site-' . $id);
+});
+
+$router->post('/wordpress/{id}/settings', function (Request $req, array $params) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $in = [];
+    if ($req->post_('auto_core') !== null) { $in['auto_core'] = (string)$req->post_('auto_core'); }
+    foreach (['auto_plugins', 'auto_themes', 'search_visible', 'cron_enabled', 'debug_mode'] as $k) {
+        if ($req->post_($k) !== null) { $in[$k] = (string)$req->post_($k) === '1'; }
+    }
+    $r = Wp::saveSettings((string)$me['username'], $id, $in);
+    if (!empty($r['ok'])) {
+        Audit::log('wp.settings', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), 'ok', array_keys($in));
+    }
+    if ($req->wantsJson()) {
+        return Response::json(['ok' => !empty($r['ok']), 'error' => $r['error'] ?? null, 'message' => $r['message'] ?? null]);
+    }
+    return Response::redirect('/wordpress?site=' . $id . '&' . (!empty($r['ok']) ? 'ok=' . rawurlencode('Configuration saved.') : 'err=' . rawurlencode((string)$r['error'])) . '#wp-site-' . $id);
+});
+
+$router->post('/wordpress/bulk', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $action = (string)$req->post_('action', '');
+    $ids = array_map('intval', (array)$req->post_('ids', []));
+    if ($ids === [] || !in_array($action, ['remove', 'uninstall', 'staging', 'production'], true)) {
+        return Response::redirect('/wordpress?err=' . rawurlencode('Select at least one installation and an action.'));
+    }
+    $done = 0; $errors = [];
+    foreach ($ids as $id) {
+        $w = Wp::own((string)$me['username'], $id);
+        if ($w === null) { continue; }
+        if ($action === 'remove') { $r = Wp::forget((string)$me['username'], $id); }
+        elseif ($action === 'uninstall') { $r = Wp::uninstall((string)$me['username'], $id); }
+        else { $r = Wp::setStaging((string)$me['username'], $id, $action === 'staging'); }
+        if (!empty($r['ok'])) { $done++; } else { $errors[] = (string)($w['domain_name'] ?? $id) . ': ' . (string)($r['error'] ?? 'failed'); }
+    }
+    Audit::log('wp.bulk', (int)$me['id'], (string)$me['username'], 'wp_site', implode(',', $ids), $req->ip(), $errors === [] ? 'ok' : 'error', ['action' => $action, 'done' => $done]);
+    if ($errors !== []) {
+        return Response::redirect('/wordpress?err=' . rawurlencode($done . ' done; ' . implode('; ', array_slice($errors, 0, 3))));
+    }
+    return Response::redirect('/wordpress?ok=' . rawurlencode('Bulk action "' . $action . '" applied to ' . $done . ' installation(s).'));
+});
+
+$router->post('/wordpress/update', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
     $parts = '';
     foreach (['core', 'plugins', 'themes'] as $p) {
-        if ($req->post_('part_' . $p) === '1') {
-            $parts .= ($parts === '' ? '' : ',') . $p;
-        }
+        if ($req->post_('part_' . $p) === '1') { $parts .= ($parts === '' ? '' : ',') . $p; }
     }
     $r = Wp::startUpdate((string)$me['username'], (int)$req->post_('id', '0'), $parts);
-    Audit::log('wp.update', (int)$me['id'], (string)$me['username'], 'wordpress',
-        (string)$req->post_('id', ''), $req->ip(), $r['ok'] ? 'ok' : 'error', ['parts' => $parts]);
-    return $wpView($req, $r['ok'] ? null : (string)$r['error'], $r['ok'] ? (string)$r['message'] : null);
+    Audit::log('wp.update', (int)$me['id'], (string)$me['username'], 'wordpress', (string)$req->post_('id', ''), $req->ip(), !empty($r['ok']) ? 'ok' : 'error', ['parts' => $parts]);
+    return Response::redirect('/wordpress?' . (!empty($r['ok']) ? 'ok=' . rawurlencode((string)$r['message']) : 'err=' . rawurlencode((string)$r['error'])));
 });
 
-// One-time WordPress auto-login (cPanel-style "Login"): POST with CSRF, then redirect
-// the browser to the domain with a short-lived token consumed by the mu-plugin.
 $router->post('/wordpress/login', function (Request $req) use ($auth): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
     if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
     $id = (int)$req->post_('id', '0');
     $r  = Wp::loginUrl((string)$me['username'], $id);
-    if (!$r['ok']) {
+    if (empty($r['ok'])) {
         return Response::redirect('/wordpress?err=' . rawurlencode((string)$r['error']));
     }
     Audit::log('wp.login', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), 'ok', ['user' => $r['user'] ?? '']);
     return Response::redirect((string)$r['url']);
 });
 
-$router->post('/wordpress/staging', function (Request $req) use ($auth, $wpView): Response {
+$router->post('/wordpress/staging', function (Request $req) use ($auth): Response {
     $me = $auth->user();
-    if ($me === null) {
-        return Response::redirect('/login');
-    }
-    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
-        return Response::text('419 invalid CSRF', 419);
-    }
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
     $id  = (int)$req->post_('id', '0');
     $cur = Wp::own((string)$me['username'], $id);
     $r   = Wp::setStaging((string)$me['username'], $id, $cur === null || (int)$cur['is_staging'] !== 1);
-    Audit::log('wp.staging', (int)$me['id'], (string)$me['username'], 'wordpress',
-        (string)$id, $req->ip(), $r['ok'] ? 'ok' : 'error', []);
-    return $wpView($req, $r['ok'] ? null : (string)$r['error'], $r['ok'] ? (string)$r['message'] : null);
+    Audit::log('wp.staging', (int)$me['id'], (string)$me['username'], 'wordpress', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', []);
+    return Response::redirect('/wordpress?' . (!empty($r['ok']) ? 'ok=' . rawurlencode((string)$r['message']) : 'err=' . rawurlencode((string)$r['error'])));
 });
 
-$router->post('/wordpress/forget', function (Request $req) use ($auth, $wpView): Response {
+$router->post('/wordpress/forget', function (Request $req) use ($auth): Response {
     $me = $auth->user();
-    if ($me === null) {
-        return Response::redirect('/login');
-    }
-    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
-        return Response::text('419 invalid CSRF', 419);
-    }
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
     $id = (int)$req->post_('id', 0);
     $r  = Wp::forget((string)$me['username'], $id);
-    Audit::log('wp.forget', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id,
-        $req->ip(), $r['ok'] ? 'ok' : 'error', []);
-    if (!$r['ok']) {
-        return Response::redirect('/wordpress?err=' . rawurlencode((string)$r['error']));
-    }
-    return Response::redirect('/wordpress?ok=' . rawurlencode((string)$r['message']));
+    Audit::log('wp.forget', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', []);
+    return Response::redirect('/wordpress?' . (!empty($r['ok']) ? 'ok=' . rawurlencode((string)$r['message']) : 'err=' . rawurlencode((string)$r['error'])));
 });
 
-$router->post('/wordpress/uninstall', function (Request $req) use ($auth, $wpView): Response {
+$router->post('/wordpress/uninstall', function (Request $req) use ($auth): Response {
     $me = $auth->user();
-    if ($me === null) {
-        return Response::redirect('/login');
-    }
-    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
-        return Response::text('419 invalid CSRF', 419);
-    }
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
     $id = (int)$req->post_('id', 0);
     $r  = Wp::uninstall((string)$me['username'], $id);
-    Audit::log('wp.uninstall', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id,
-        $req->ip(), $r['ok'] ? 'ok' : 'error', []);
-    if (!$r['ok']) {
-        return Response::redirect('/wordpress?err=' . rawurlencode((string)$r['error']));
+    Audit::log('wp.uninstall', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', []);
+    return Response::redirect('/wordpress?' . (!empty($r['ok']) ? 'ok=' . rawurlencode((string)$r['message']) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// ---- Backup / restore / clone / templates ------------------------------------
+$router->post('/wordpress/{id}/backup', function (Request $req, array $params) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $r = Wp::backup((string)$me['username'], $id);
+    Audit::log('wp.backup', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', []);
+    return Response::redirect('/wordpress?site=' . $id . '&' . (!empty($r['ok']) ? 'ok=' . rawurlencode((string)$r['message']) : 'err=' . rawurlencode((string)$r['error'])) . '#wp-site-' . $id);
+});
+
+$router->post('/wordpress/{id}/restore', function (Request $req, array $params) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $r = Wp::restore((string)$me['username'], $id);
+    Audit::log('wp.restore', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', []);
+    return Response::redirect('/wordpress?site=' . $id . '&' . (!empty($r['ok']) ? 'ok=' . rawurlencode((string)$r['message']) : 'err=' . rawurlencode((string)$r['error'])) . '#wp-site-' . $id);
+});
+
+$router->post('/wordpress/{id}/clone', function (Request $req, array $params) use ($auth, $wpModalRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $r = Wp::cloneSite((string)$me['username'], $id, (int)$req->post_('target_domain_id', '0'), (string)$req->post_('in_dir', ''));
+    Audit::log('wp.clone', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', []);
+    if (!empty($r['ok'])) {
+        return Response::redirect('/wordpress?ok=' . rawurlencode((string)$r['message']));
     }
-    return Response::redirect('/wordpress?ok=' . rawurlencode((string)$r['message']));
+    return $wpModalRedirect('clone', $id, '', false, (string)$r['error']);
+});
+
+$router->post('/wordpress/plugin-sets', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $keys = (array)$req->post_('plugins', []);
+    Wp::savePluginSet((string)$me['username'], $keys);
+    Audit::log('wp.plugin_set.save', (int)$me['id'], (string)$me['username'], 'wordpress', 'sets', $req->ip(), 'ok', ['count' => count($keys)]);
+    $next = (string)$req->post_('next', '/wordpress/install');
+    if (!str_starts_with($next, '/') || str_starts_with($next, '//')) { $next = '/wordpress/install'; }
+    return Response::redirect($next . (str_contains($next, '?') ? '&' : '?') . 'ok=' . rawurlencode('Plugin set saved (' . count($keys) . ' plugin(s)).'));
+});
+
+$router->post('/wordpress/{id}/templates', function (Request $req, array $params) use ($auth, $wpModalRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $r = Wp::createTemplate((string)$me['username'], $id, (string)$req->post_('name', ''));
+    Audit::log('wp.template.create', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', []);
+    return $wpModalRedirect('template', $id, '', !empty($r['ok']), !empty($r['ok']) ? (string)$r['message'] : (string)$r['error']);
+});
+
+$router->post('/wordpress/templates/{tid}/delete', function (Request $req, array $params) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $tid = (int)($params['tid'] ?? 0);
+    $r = Wp::deleteTemplate((string)$me['username'], $tid);
+    Audit::log('wp.template.delete', (int)$me['id'], (string)$me['username'], 'wp_template', (string)$tid, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', []);
+    return Response::redirect('/wordpress?modal=sets&' . (!empty($r['ok']) ? 'ok=' . rawurlencode((string)$r['message']) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// ---- Plugins modal actions ---------------------------------------------------
+$router->post('/wordpress/{id}/plugins/install', function (Request $req, array $params) use ($auth, $wpModalRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $slug = (string)$req->post_('slug', '');
+    $r = Wp::pluginInstall((string)$me['username'], $id, $slug);
+    Audit::log('wp.plugin.install', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', ['slug' => $slug]);
+    $back = (string)$req->post_('return_tab', 'featured');
+    return $wpModalRedirect('plugins', $id, in_array($back, ['featured', 'installed', 'add', 'upload'], true) ? $back : 'featured', !empty($r['ok']), !empty($r['ok']) ? (string)$r['message'] : (string)$r['error']);
+});
+
+$router->post('/wordpress/{id}/plugins/toggle', function (Request $req, array $params) use ($auth, $wpModalRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $slug = (string)$req->post_('slug', '');
+    $activate = (string)$req->post_('activate', '1') === '1';
+    $r = Wp::pluginToggle((string)$me['username'], $id, $slug, $activate);
+    Audit::log('wp.plugin.toggle', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', ['slug' => $slug, 'activate' => $activate]);
+    return $wpModalRedirect('plugins', $id, 'installed', !empty($r['ok']), !empty($r['ok']) ? (string)$r['message'] : (string)$r['error']);
+});
+
+$router->post('/wordpress/{id}/plugins/delete', function (Request $req, array $params) use ($auth, $wpModalRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $slug = (string)$req->post_('slug', '');
+    $r = Wp::pluginDelete((string)$me['username'], $id, $slug);
+    Audit::log('wp.plugin.delete', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', ['slug' => $slug]);
+    return $wpModalRedirect('plugins', $id, 'installed', !empty($r['ok']), !empty($r['ok']) ? (string)$r['message'] : (string)$r['error']);
+});
+
+$router->post('/wordpress/{id}/plugins/upload', function (Request $req, array $params) use ($auth, $wpModalRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $file = $_FILES['zip'] ?? [];
+    $r = Wp::pluginUpload((string)$me['username'], $id, is_array($file) ? $file : [], (string)$req->post_('activate', '') === '1');
+    $slug = is_array($file) ? (string)($file['name'] ?? '') : '';
+    Audit::log('wp.plugin.upload', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', ['file' => $slug]);
+    return $wpModalRedirect('plugins', $id, 'installed', !empty($r['ok']), !empty($r['ok']) ? (string)$r['message'] : (string)$r['error']);
+});
+
+// ---- Themes modal actions ----------------------------------------------------
+$router->post('/wordpress/{id}/themes/install', function (Request $req, array $params) use ($auth, $wpModalRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $slug = (string)$req->post_('slug', '');
+    $r = Wp::themeInstall((string)$me['username'], $id, $slug);
+    Audit::log('wp.theme.install', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', ['slug' => $slug]);
+    $back = (string)$req->post_('return_tab', 'installed');
+    return $wpModalRedirect('themes', $id, in_array($back, ['installed', 'add', 'upload'], true) ? $back : 'installed', !empty($r['ok']), !empty($r['ok']) ? (string)$r['message'] : (string)$r['error']);
+});
+
+$router->post('/wordpress/{id}/themes/toggle', function (Request $req, array $params) use ($auth, $wpModalRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $slug = (string)$req->post_('slug', '');
+    $activate = (string)$req->post_('activate', '1') === '1';
+    $r = Wp::themeToggle((string)$me['username'], $id, $slug, $activate);
+    Audit::log('wp.theme.toggle', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', ['slug' => $slug, 'activate' => $activate]);
+    return $wpModalRedirect('themes', $id, 'installed', !empty($r['ok']), !empty($r['ok']) ? (string)$r['message'] : (string)$r['error']);
+});
+
+$router->post('/wordpress/{id}/themes/delete', function (Request $req, array $params) use ($auth, $wpModalRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $slug = (string)$req->post_('slug', '');
+    $r = Wp::themeDelete((string)$me['username'], $id, $slug);
+    Audit::log('wp.theme.delete', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', ['slug' => $slug]);
+    return $wpModalRedirect('themes', $id, 'installed', !empty($r['ok']), !empty($r['ok']) ? (string)$r['message'] : (string)$r['error']);
+});
+
+$router->post('/wordpress/{id}/themes/upload', function (Request $req, array $params) use ($auth, $wpModalRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $file = $_FILES['zip'] ?? [];
+    $r = Wp::themeUpload((string)$me['username'], $id, is_array($file) ? $file : [], (string)$req->post_('activate', '') === '1');
+    $slug = is_array($file) ? (string)($file['name'] ?? '') : '';
+    Audit::log('wp.theme.upload', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', ['file' => $slug]);
+    return $wpModalRedirect('themes', $id, 'installed', !empty($r['ok']), !empty($r['ok']) ? (string)$r['message'] : (string)$r['error']);
+});
+
+// ---- Users modal actions -----------------------------------------------------
+$router->post('/wordpress/{id}/users/password', function (Request $req, array $params) use ($auth, $wpModalRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $login = (string)$req->post_('user_login', '');
+    $r = Wp::changePassword((string)$me['username'], $id, $login, (string)$req->post_('password', ''));
+    Audit::log('wp.user.password', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', ['login' => $login]);
+    return $wpModalRedirect('users', $id, 'password', !empty($r['ok']), !empty($r['ok']) ? (string)$r['message'] : (string)$r['error']);
+});
+
+$router->post('/wordpress/{id}/users/add', function (Request $req, array $params) use ($auth, $wpModalRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)($params['id'] ?? 0);
+    $login = (string)$req->post_('user_login', '');
+    $r = Wp::addUser((string)$me['username'], $id, $login, (string)$req->post_('user_email', ''), (string)$req->post_('password', ''), (string)$req->post_('role', 'subscriber'));
+    Audit::log('wp.user.add', (int)$me['id'], (string)$me['username'], 'wp_site', (string)$id, $req->ip(), !empty($r['ok']) ? 'ok' : 'error', ['login' => $login]);
+    return $wpModalRedirect('users', $id, 'add', !empty($r['ok']), !empty($r['ok']) ? (string)$r['message'] : (string)$r['error']);
 });
 
 $cronView = function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth): Response {

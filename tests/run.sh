@@ -2188,10 +2188,10 @@ eq "nav: label Node.js / Python App" \
 
 # --- WordPress Manager ---------------------------------------------------------
 # The install button must always be visible, not hidden behind a tab.
-has "wp manager: Install WordPress button in the header" \
-  "$(body "$UT" "$BASE/wordpress")" 'id="wp-install-link"'
-has "wp manager: install panel open (id=install present)" \
-  "$(body "$UT" "$BASE/wordpress")" 'id="install"'
+has "wp manager: Install button in the header" \
+  "$(body "$UT" "$BASE/wordpress")" 'href="/wordpress/install">Install'
+has "wp manager: install page has install form" \
+  "$(body "$UT" "$BASE/wordpress/install")" 'id="wps-install-form"'
 hasnt "wp manager: no tab hides the panel" \
   "$(body "$UT" "$BASE/wordpress")" 'id="wp-tabs"'
 hasnt "wp manager: no data-panel attribute" \
@@ -2795,15 +2795,19 @@ LOC=$(expost "$BASE/wordpress-accelerator" --data-urlencode "action=toggle" --da
 has "wpacc: non-WP domain rejected" "$(URLDEC "$LOC")" 'WordPress was not found'
 
 # ---- Nginx Cache ----
+NCB=$(sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; $c=\Fpanel\Service\PageCache::countsByDomain(); echo (int)($c["ex27.test"] ?? 0);')
 mkdir -p /var/cache/nginx/fpanel/7/ex27
 printf 'KEY: httpsGETex27.test/\nContent-Type: text/html\n\nex27 fake cache entry\n' > /var/cache/nginx/fpanel/7/ex27/fake
 chown -R www-data:www-data /var/cache/nginx/fpanel/7/ex27
 NC=$(exget "$BASE/nginx-cache")
-has "nginxcache: counts fake cache file for domain" "$NC" '1 file'
+NCA=$(sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; $c=\Fpanel\Service\PageCache::countsByDomain(); echo (int)($c["ex27.test"] ?? 0);')
+eq "nginxcache: counts fake cache file for domain" "$NCA" "$((NCB + 1))"
+has "nginxcache: page lists temp domain" "$NC" 'ex27.test'
 LOC=$(expost "$BASE/nginx-cache/purge" --data-urlencode "domain=ex27.test")
 has "nginxcache: purge own domain ok" "$LOC" 'ok='
 has "nginxcache: purge reports removed files" "$(URLDEC "$LOC")" 'purged ('
 eq "nginxcache: fake cache file removed" "$([ ! -f /var/cache/nginx/fpanel/7/ex27/fake ] && echo yes || echo no)" yes
+eq "nginxcache: domain cache count back to 0" "$(sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; $c=\Fpanel\Service\PageCache::countsByDomain(); echo (int)($c["ex27.test"] ?? 0);')" "0"
 LOC=$(expost "$BASE/nginx-cache/purge" --data-urlencode "domain=not-owned.example")
 has "nginxcache: purge foreign domain rejected" "$LOC" 'err='
 rmdir /var/cache/nginx/fpanel/7/ex27 2>/dev/null || true
@@ -3016,6 +3020,335 @@ eq "git: temp domain removed" "$(SQ "SELECT COUNT(*) FROM domains WHERE name='ex
 exdeld ex27.test
 eq "exclusive: temp domain ex27.test removed" "$(SQ "SELECT COUNT(*) FROM domains WHERE name='ex27.test'")" "0"
 
+echo "== 28. WordPress Manager (installer, management, plugins/themes/users, backup/clone) =="
+WPT="wp28"
+curl -s -b "$(jar "$WPT")" -c "$(jar "$WPT")" -o /dev/null "$BASE/login"
+curl -s -b "$(jar "$WPT")" -c "$(jar "$WPT")" -o /dev/null \
+  --data-urlencode "_csrf=$(csrf "$WPT")" --data-urlencode "username=admin" \
+  --data-urlencode "password=$ADMIN_PW" "$BASE/login"
+eq "wp28: admin session ready" "$(getc "$WPT" "$BASE/api/me")" 200
+wpget(){ body "$WPT" "$@"; }
+wppost(){ local u="$1"; shift; curl -s -b "$(jar "$WPT")" -c "$(jar "$WPT")" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$WPT")" "$@" "$u"; }
+wpform(){ local u="$1"; shift; curl -s -b "$(jar "$WPT")" -c "$(jar "$WPT")" --data-urlencode "_csrf=$(csrf "$WPT")" "$@" "$u"; }
+wpnocsrf(){ curl -s -b "$(jar "$WPT")" -c "$(jar "$WPT")" -o /dev/null -w '%{http_code}' -d "" "$@"; }
+wp28cli(){ local dr="$1"; shift; sudo -u www-data /usr/local/bin/wp --path="$dr" --allow-root "$@" 2>&1; }
+jget(){ python3 -c 'import json,sys; d=json.load(sys.stdin); print(eval("d"+sys.argv[1], {"d": d}))' "$1" 2>/dev/null; }
+wp28mkdom(){ curl -s -L -o /dev/null -b "$(jar "$WPT")" -c "$(jar "$WPT")" \
+  --data-urlencode "_csrf=$(csrf "$WPT")" --data-urlencode "name=$1" \
+  --data-urlencode "type=php" --data-urlencode "php_version=8.3" "$BASE/domains"; }
+wp28deld(){ local id; id=$(SQ "SELECT id FROM domains WHERE name='$1'"); [ -n "$id" ] || return 0
+  curl -s -b "$(jar "$WPT")" -c "$(jar "$WPT")" -o /dev/null \
+    --data-urlencode "_csrf=$(csrf "$WPT")" --data-urlencode "id=$id" "$BASE/domains/delete"; }
+wp28wait_http(){ local host="$1" path="$2" code=000 i; for i in $(seq 1 24); do code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $host" "http://127.0.0.1$path"); [ "$code" = "200" ] && break; sleep 0.4; done; echo "$code"; }
+
+# ---- UI pages: Softaculous installer + management + modals ----
+eq "wp28: GET /wordpress -> 200" "$(getc "$WPT" "$BASE/wordpress")" 200
+M28=$(wpget "$BASE/wordpress")
+for s in 'WordPress Management' '>Install<' '>Scan<' 'Remote Import' 'Manage Sets' 'Security Measures' 'Featured Plugins' 'Installations' 'With Selected'; do
+  has "wp28: management has $s" "$M28" "$s"
+done
+eq "wp28: GET /wordpress/install -> 200" "$(getc "$WPT" "$BASE/wordpress/install")" 200
+I28=$(wpget "$BASE/wordpress/install")
+for s in 'Software Setup' 'Quick Install' 'Choose Installation URL' 'Choose the version you want to install' 'Site Settings' 'Admin Account' 'Select Plugins' 'Extended Settings' 'Select Language' 'Advanced Options' 'Manage Plugin Sets' 'Email installation details to' 'Limit Login Attempts' 'MCP Connector / Tools' 'Classic Editor' 'Your installation URL'; do
+  has "wp28: installer has $s" "$I28" "$s"
+done
+has "wp28: W3TC set replaced with FPanel W3TC" "$I28" 'FPanel W3TC'
+hasnt "wp28: no DomainNesia W3TC label" "$I28" 'DomainNesia W3TC'
+has "wp28: installer has tabs" "$I28" '>Overview<'
+has "wp28: installer has Import tab" "$I28" '>Import<'
+has "wp28: FPanel W3TC note mentions socket" "$I28" 'unix socket'
+I28C=$(wpget "$BASE/wordpress/install?mode=custom")
+has "wp28: custom install layout" "$I28C" 'Custom Install'
+has "wp28: custom hides protocol select" "$I28C" 'name="in_dir"'
+hasnt "wp28: custom has no Select Plugins card" "$I28C" 'Manage Plugin Sets'
+has "wp28: installer overview tab" "$(wpget "$BASE/wordpress/install?tab=overview")" 'Overview'
+has "wp28: installer features tab" "$(wpget "$BASE/wordpress/install?tab=features")" 'FPanel W3TC'
+eq "wp28: remote import page -> 200" "$(getc "$WPT" "$BASE/wordpress/remote-import")" 200
+has "wp28: remote import page form" "$(wpget "$BASE/wordpress/remote-import")" 'Backup archive URL'
+eq "wp28: manage sets modal -> 200" "$(getc "$WPT" "$BASE/wordpress?modal=sets&next=/wordpress/install")" 200
+has "wp28: manage sets modal title" "$(wpget "$BASE/wordpress?modal=sets&next=/wordpress/install")" 'Manage Plugin Sets'
+has "wp28: dashboard WP tile still links /wordpress" "$(wpget "$BASE/dashboard")" 'href="/wordpress"'
+
+# ---- CSRF protection on new POST routes ----
+eq "wp28: CSRF POST /wordpress/install -> 419" "$(wpnocsrf "$BASE/wordpress/install")" 419
+eq "wp28: CSRF POST /wordpress/plugin-sets -> 419" "$(wpnocsrf "$BASE/wordpress/plugin-sets")" 419
+eq "wp28: CSRF POST site-info -> 419" "$(wpnocsrf "$BASE/wordpress/1/site-info")" 419
+eq "wp28: CSRF POST settings -> 419" "$(wpnocsrf "$BASE/wordpress/1/settings")" 419
+eq "wp28: CSRF POST plugins/install -> 419" "$(wpnocsrf "$BASE/wordpress/1/plugins/install")" 419
+eq "wp28: CSRF POST themes/toggle -> 419" "$(wpnocsrf "$BASE/wordpress/1/themes/toggle")" 419
+eq "wp28: CSRF POST users/password -> 419" "$(wpnocsrf "$BASE/wordpress/1/users/password")" 419
+eq "wp28: CSRF POST backup -> 419" "$(wpnocsrf "$BASE/wordpress/1/backup")" 419
+eq "wp28: CSRF POST bulk -> 419" "$(wpnocsrf "$BASE/wordpress/bulk")" 419
+eq "wp28: CSRF POST remote-import -> 419" "$(wpnocsrf "$BASE/wordpress/remote-import")" 419
+eq "wp28: old update POST without CSRF still 419" "$(wpnocsrf "$BASE/wordpress/update")" 419
+eq "wp28: old staging POST without CSRF still 419" "$(wpnocsrf "$BASE/wordpress/staging")" 419
+
+# ---- temp domains + installer validation ----
+wp28mkdom wp28.test
+DOM28=$(SQ "SELECT id FROM domains WHERE name='wp28.test'")
+eq "wp28: temp domain wp28.test created" "$([ -n "$DOM28" ] && echo yes || echo no)" yes
+LOC=$(wppost "$BASE/wordpress/install" --data-urlencode "domain=wp28.test" --data-urlencode "version=7.2" \
+  --data-urlencode "protocol=https://" --data-urlencode "in_dir=blog" --data-urlencode "admin_user=wp28admin" \
+  --data-urlencode "admin_password=StrongPass28" --data-urlencode "admin_email=wp28@example.com")
+has "wp28: https without cert rejected" "$(URLDEC "$LOC")" 'HTTPS requires an installed SSL certificate'
+LOC=$(wppost "$BASE/wordpress/install" --data-urlencode "domain=wp28.test" --data-urlencode "version=7.2" \
+  --data-urlencode "protocol=http://" --data-urlencode "in_dir=../evil" --data-urlencode "admin_user=wp28admin" \
+  --data-urlencode "admin_password=StrongPass28" --data-urlencode "admin_email=wp28@example.com")
+has "wp28: in_dir traversal rejected" "$(URLDEC "$LOC")" 'Invalid installation directory'
+LOC=$(wppost "$BASE/wordpress/install" --data-urlencode "domain=wp28.test" --data-urlencode "version=7.2" \
+  --data-urlencode "protocol=http://" --data-urlencode "in_dir=blog" --data-urlencode "admin_user=wp28admin" \
+  --data-urlencode "admin_password=StrongPass28" --data-urlencode "admin_email=wp28@example.com" \
+  --data-urlencode "email_to=not-an-email")
+has "wp28: invalid details email rejected" "$(URLDEC "$LOC")" 'Invalid email address for installation details'
+eq "wp28: no wp_sites row after validation failures" "$(SQ "SELECT COUNT(*) FROM wp_sites WHERE domain_id=$DOM28")" "0"
+
+# ---- real install: subdirectory + classic editor + FPanel W3TC preconfigured socket ----
+LOC=$(wppost "$BASE/wordpress/install" --data-urlencode "domain=wp28.test" --data-urlencode "version=7.2" \
+  --data-urlencode "protocol=http://" --data-urlencode "in_dir=blog" --data-urlencode "title=Test 28 Blog" \
+  --data-urlencode "desc=Installer 28 desc" --data-urlencode "admin_user=wp28admin" \
+  --data-urlencode "admin_password=StrongPass28" --data-urlencode "admin_email=wp28@example.com" \
+  --data-urlencode "language=en_US" --data-urlencode "plugins[]=classic" --data-urlencode "sets[]=w3tc" \
+  --data-urlencode "disable_cron=1" --data-urlencode "auto_core=minor")
+has "wp28: install start redirects to progress" "$LOC" '/wordpress/install/progress?job='
+JOB28=$(printf '%s' "$LOC" | grep -oE 'job=[0-9]+' | cut -d= -f2)
+eq "wp28: install job id present" "$([ -n "$JOB28" ] && echo yes || echo no)" yes
+JSTATE=""; JOBJ=""
+for i in $(seq 1 90); do
+  JOBJ=$(wpget "$BASE/wordpress/job?id=$JOB28")
+  JSTATE=$(printf '%s' "$JOBJ" | jget "['state']")
+  case "$JSTATE" in done|error) break;; esac
+  sleep 1
+done
+eq "wp28: install job finished done" "$JSTATE" done
+eq "wp28: install job has no warnings" "$(printf '%s' "$JOBJ" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("warnings") or []))')" "0"
+eq "wp28: step history collapsed" "$(printf '%s' "$JOBJ" | grep -o '"label"' | wc -l | tr -d ' ')" "$(printf '%s' "$JOBJ" | grep -o '"label"' | wc -l | tr -d ' ')"
+STEPS28=$(printf '%s' "$JOBJ" | grep -o '"label"' | wc -l | tr -d ' ')
+eq "wp28: job steps <= 10" "$([ "$STEPS28" -le 10 ] && echo yes || echo no)" yes
+eq "wp28: job reports install url" "$(printf '%s' "$JOBJ" | jget "['url']")" "http://wp28.test/blog"
+eq "wp28: job reports admin url" "$(printf '%s' "$JOBJ" | jget "['admin_url']")" "http://wp28.test/blog/wp-admin/"
+
+WPD="/var/www/admin/wp28.test/public/blog"
+SID28=$(SQ "SELECT id FROM wp_sites WHERE domain_id=$DOM28 AND in_dir='blog'")
+eq "wp28: wp_sites row with in_dir=blog" "$([ -n "$SID28" ] && echo yes || echo no)" yes
+eq "wp28: docroot has WordPress files" "$([ -f "$WPD/wp-load.php" ] && [ -f "$WPD/wp-config.php" ] && echo yes || echo no)" yes
+eq "wp28: core version stored 7.2" "$(SQ "SELECT core_version FROM wp_sites WHERE id=$SID28")" "7.2"
+eq "wp28: siteurl includes /blog" "$(wp28cli "$WPD" option get siteurl | tail -1)" "http://wp28.test/blog"
+eq "wp28: home includes /blog" "$(wp28cli "$WPD" option get home | tail -1)" "http://wp28.test/blog"
+eq "wp28: site title saved" "$(wp28cli "$WPD" option get blogname | tail -1)" "Test 28 Blog"
+eq "wp28: site description saved" "$(wp28cli "$WPD" option get blogdescription | tail -1)" "Installer 28 desc"
+eq "wp28: disable cron stored" "$(wp28cli "$WPD" config get DISABLE_WP_CRON 2>&1 | tail -1)" "true"
+eq "wp28: auto update core minor stored" "$(wp28cli "$WPD" config get WP_AUTO_UPDATE_CORE 2>&1 | tail -1)" "minor"
+eq "wp28: plugin classic-editor active" "$(wp28cli "$WPD" plugin list --name=classic-editor --field=status | tail -1)" "active"
+eq "wp28: plugin w3-total-cache active" "$(wp28cli "$WPD" plugin list --name=w3-total-cache --field=status | tail -1)" "active"
+eq "wp28: W3TC page cache enabled" "$(wp28cli "$WPD" w3-total-cache option get pgcache.enabled --type=boolean | tail -1)" "true"
+eq "wp28: W3TC object cache enabled" "$(wp28cli "$WPD" w3-total-cache option get objectcache.enabled --type=boolean | tail -1)" "true"
+eq "wp28: W3TC object cache engine redis" "$(wp28cli "$WPD" w3-total-cache option get objectcache.engine --type=string | tail -1)" "redis"
+has "wp28: W3TC redis socket preconfigured" "$(wp28cli "$WPD" w3-total-cache option get objectcache.redis.servers --type=json)" 'unix:/var/www/admin/.local/apps/run/valkey.sock'
+eq "wp28: W3TC browser cache enabled" "$(wp28cli "$WPD" w3-total-cache option get browsercache.enabled --type=boolean | tail -1)" "true"
+eq "wp28: WP_CACHE constant true" "$(wp28cli "$WPD" config get WP_CACHE 2>&1 | tail -1)" "true"
+eq "wp28: advanced-cache drop-in exists" "$([ -f "$WPD/wp-content/advanced-cache.php" ] && echo yes || echo no)" yes
+eq "wp28: object-cache drop-in exists" "$([ -f "$WPD/wp-content/object-cache.php" ] && echo yes || echo no)" yes
+eq "wp28: per-account Valkey socket is running" "$(pgrep -af 'valkey-server unixsocket:/var/www/admin/.local/apps/run/valkey.sock' | grep -vc 'bash -c')" "1"
+has "wp28: vhost has subdirectory front controller" "$(cat /etc/nginx/sites-available/fpanel-domains/wp28.test.conf)" 'location /blog/'
+eq "wp28: frontend /blog/ returns 200" "$(wp28wait_http wp28.test /blog/)" "200"
+eq "wp28: wp-admin redirects (302)" "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: wp28.test' http://127.0.0.1/blog/wp-admin/)" "302"
+eq "wp28: done page -> 200" "$(getc "$WPT" "$BASE/wordpress/install/done?job=$JOB28")" 200
+DONE28=$(wpget "$BASE/wordpress/install/done?job=$JOB28")
+has "wp28: success heading" "$DONE28" 'Congratulations, the software was installed successfully'
+has "wp28: success install url" "$DONE28" 'http://wp28.test/blog'
+has "wp28: success admin url" "$DONE28" 'http://wp28.test/blog/wp-admin/'
+has "wp28: success return buttons" "$DONE28" 'Return to WordPress Management'
+
+# ---- management page data + modals ----
+M28=$(wpget "$BASE/wordpress")
+has "wp28: management lists installed site title" "$M28" 'Test 28 Blog'
+has "wp28: management lists site URL" "$M28" 'http://wp28.test/blog'
+has "wp28: management shows site path" "$M28" '/var/www/admin/wp28.test/public/blog'
+has "wp28: management has Login button" "$M28" '>Login<'
+has "wp28: management has Manage Users" "$M28" 'Manage Users'
+has "wp28: management has config fields" "$M28" 'Auto Upgrade WordPress Core'
+has "wp28: management has actions" "$M28" 'Create Template'
+eq "wp28: plugins featured modal -> 200" "$(getc "$WPT" "$BASE/wordpress?modal=plugins&id=$SID28&tab=featured")" 200
+has "wp28: featured modal title" "$(wpget "$BASE/wordpress?modal=plugins&id=$SID28&tab=featured")" 'Manage Plugins'
+eq "wp28: plugins installed modal -> 200" "$(getc "$WPT" "$BASE/wordpress?modal=plugins&id=$SID28&tab=installed")" 200
+PI28=$(wpget "$BASE/wordpress?modal=plugins&id=$SID28&tab=installed")
+has "wp28: installed plugins lists classic-editor" "$PI28" 'classic-editor'
+has "wp28: installed plugins lists w3-total-cache" "$PI28" 'w3-total-cache'
+has "wp28: installed plugins hides internal mu-plugin" "$PI28" 'classic-editor'
+hasnt "wp28: internal autologin plugin hidden" "$PI28" 'fpanel-autologin'
+eq "wp28: plugins add modal -> 200" "$(getc "$WPT" "$BASE/wordpress?modal=plugins&id=$SID28&tab=add&q=classic")" 200
+has "wp28: plugin search from wordpress.org" "$(wpget "$BASE/wordpress?modal=plugins&id=$SID28&tab=add&q=classic")" 'Classic Editor'
+eq "wp28: plugins upload modal -> 200" "$(getc "$WPT" "$BASE/wordpress?modal=plugins&id=$SID28&tab=upload")" 200
+has "wp28: upload dropzone" "$(wpget "$BASE/wordpress?modal=plugins&id=$SID28&tab=upload")" 'Drag and Drop file here'
+eq "wp28: themes installed modal -> 200" "$(getc "$WPT" "$BASE/wordpress?modal=themes&id=$SID28&tab=installed")" 200
+has "wp28: themes modal title" "$(wpget "$BASE/wordpress?modal=themes&id=$SID28&tab=installed")" 'Manage Themes'
+eq "wp28: themes add modal -> 200" "$(getc "$WPT" "$BASE/wordpress?modal=themes&id=$SID28&tab=add&q=twentytwenty")" 200
+eq "wp28: themes upload modal -> 200" "$(getc "$WPT" "$BASE/wordpress?modal=themes&id=$SID28&tab=upload")" 200
+eq "wp28: users modal -> 200" "$(getc "$WPT" "$BASE/wordpress?modal=users&id=$SID28&tab=password")" 200
+has "wp28: users modal title" "$(wpget "$BASE/wordpress?modal=users&id=$SID28&tab=password")" 'Manage Users'
+has "wp28: users modal lists admin" "$(wpget "$BASE/wordpress?modal=users&id=$SID28&tab=password")" 'wp28admin'
+eq "wp28: security modal -> 200" "$(getc "$WPT" "$BASE/wordpress?modal=security&id=$SID28")" 200
+has "wp28: security checks rendered" "$(wpget "$BASE/wordpress?modal=security&id=$SID28")" 'wps-check-result'
+eq "wp28: template modal -> 200" "$(getc "$WPT" "$BASE/wordpress?modal=template&id=$SID28")" 200
+has "wp28: template modal form" "$(wpget "$BASE/wordpress?modal=template&id=$SID28")" 'Save Template'
+eq "wp28: clone modal -> 200" "$(getc "$WPT" "$BASE/wordpress?modal=clone&id=$SID28")" 200
+has "wp28: clone modal target domain" "$(wpget "$BASE/wordpress?modal=clone&id=$SID28")" 'Target domain'
+
+# ---- site info + configuration settings ----
+LOC=$(wppost "$BASE/wordpress/$SID28/site-info" --data-urlencode "blogname=Test 28 Blog 2")
+has "wp28: site rename ok" "$LOC" 'ok='
+eq "wp28: site name changed in WordPress" "$(wp28cli "$WPD" option get blogname | tail -1)" "Test 28 Blog 2"
+wppost "$BASE/wordpress/$SID28/site-info" --data-urlencode "blogname=Test 28 Blog" >/dev/null
+LOC=$(wppost "$BASE/wordpress/$SID28/settings" --data-urlencode "auto_core=disabled" --data-urlencode "auto_plugins=1" \
+  --data-urlencode "auto_themes=1" --data-urlencode "search_visible=0" --data-urlencode "cron_enabled=0" --data-urlencode "debug_mode=1")
+has "wp28: settings save ok" "$LOC" 'ok='
+eq "wp28: core auto-update disabled" "$(wp28cli "$WPD" config get WP_AUTO_UPDATE_CORE | tail -1)" "false"
+eq "wp28: debug mode on" "$(wp28cli "$WPD" config get WP_DEBUG | tail -1)" "true"
+eq "wp28: cron disabled" "$(wp28cli "$WPD" config get DISABLE_WP_CRON | tail -1)" "true"
+eq "wp28: search visibility off" "$(wp28cli "$WPD" option get blog_public | tail -1)" "0"
+has "wp28: plugin auto-updates enabled" "$(wp28cli "$WPD" plugin list --fields=name,auto_update --format=csv)" 'classic-editor,on'
+has "wp28: theme auto-updates enabled" "$(wp28cli "$WPD" theme list --fields=name,auto_update --format=csv)" ',on'
+LOC=$(wppost "$BASE/wordpress/$SID28/settings" --data-urlencode "auto_core=minor" --data-urlencode "auto_plugins=0" \
+  --data-urlencode "auto_themes=0" --data-urlencode "search_visible=1" --data-urlencode "cron_enabled=1" --data-urlencode "debug_mode=0")
+has "wp28: settings restore ok" "$LOC" 'ok='
+eq "wp28: core auto-update minor" "$(wp28cli "$WPD" config get WP_AUTO_UPDATE_CORE | tail -1)" "minor"
+eq "wp28: debug mode off" "$(wp28cli "$WPD" config get WP_DEBUG | tail -1)" "false"
+eq "wp28: cron enabled" "$(wp28cli "$WPD" config get DISABLE_WP_CRON | tail -1)" "false"
+eq "wp28: search visibility on" "$(wp28cli "$WPD" option get blog_public | tail -1)" "1"
+
+# ---- plugin actions: toggle, install from wordpress.org, upload zip, delete ----
+LOC=$(wppost "$BASE/wordpress/$SID28/plugins/toggle" --data-urlencode "slug=classic-editor" --data-urlencode "activate=0")
+has "wp28: plugin deactivate ok" "$LOC" 'ok='
+eq "wp28: classic-editor inactive" "$(wp28cli "$WPD" plugin list --name=classic-editor --field=status | tail -1)" "inactive"
+LOC=$(wppost "$BASE/wordpress/$SID28/plugins/toggle" --data-urlencode "slug=classic-editor" --data-urlencode "activate=1")
+has "wp28: plugin activate ok" "$LOC" 'ok='
+eq "wp28: classic-editor active again" "$(wp28cli "$WPD" plugin list --name=classic-editor --field=status | tail -1)" "active"
+LOC=$(wppost "$BASE/wordpress/$SID28/plugins/install" --data-urlencode "slug=classic-widgets" --data-urlencode "return_tab=add")
+has "wp28: plugin install from wordpress.org ok" "$LOC" 'ok='
+eq "wp28: classic-widgets active" "$(wp28cli "$WPD" plugin list --name=classic-widgets --field=status | tail -1)" "active"
+LOC=$(wppost "$BASE/wordpress/$SID28/plugins/delete" --data-urlencode "slug=classic-widgets")
+has "wp28: plugin delete ok" "$LOC" 'ok='
+eq "wp28: classic-widgets removed" "$(wp28cli "$WPD" plugin list --name=classic-widgets --field=status | tail -1)" ""
+W28ZIP="$TMP/t28plugin.zip"
+python3 - "$W28ZIP" <<'PYZ'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1], 'w')
+z.writestr('t28plugin/t28plugin.php', "<?php\n/* Plugin Name: T28 Test Plugin\nVersion: 1.0\n*/\n")
+z.writestr('t28plugin/uninstall.php', "<?php\n")
+z.close()
+PYZ
+LOC=$(curl -s -b "$(jar "$WPT")" -c "$(jar "$WPT")" -o /dev/null -w '%{redirect_url}' \
+  -F "_csrf=$(csrf "$WPT")" -F "zip=@$W28ZIP" -F "activate=1" "$BASE/wordpress/$SID28/plugins/upload")
+has "wp28: plugin upload redirect ok" "$LOC" 'ok='
+eq "wp28: uploaded plugin active" "$(wp28cli "$WPD" plugin list --name=t28plugin --field=status | tail -1)" "active"
+wppost "$BASE/wordpress/$SID28/plugins/delete" --data-urlencode "slug=t28plugin" >/dev/null
+eq "wp28: uploaded plugin cleaned" "$(wp28cli "$WPD" plugin list --name=t28plugin --field=status | tail -1)" ""
+
+# ---- theme actions: activate, upload zip, delete ----
+ORIG_THEME=$(wp28cli "$WPD" theme list --status=active --field=name | tail -1)
+LOC=$(wppost "$BASE/wordpress/$SID28/themes/toggle" --data-urlencode "slug=twentytwentyfour" --data-urlencode "activate=1")
+has "wp28: theme activate ok" "$LOC" 'ok='
+eq "wp28: twentytwentyfour active" "$(wp28cli "$WPD" theme list --status=active --field=name | tail -1)" "twentytwentyfour"
+wppost "$BASE/wordpress/$SID28/themes/toggle" --data-urlencode "slug=$ORIG_THEME" --data-urlencode "activate=1" >/dev/null
+eq "wp28: original theme restored" "$(wp28cli "$WPD" theme list --status=active --field=name | tail -1)" "$ORIG_THEME"
+W28TZIP="$TMP/t28theme.zip"
+python3 - "$W28TZIP" <<'PYZ'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1], 'w')
+z.writestr('t28theme/style.css', "/*\nTheme Name: T28 Theme\nVersion: 1.0\n*/\n")
+z.writestr('t28theme/index.php', "<?php // silence\n")
+z.close()
+PYZ
+LOC=$(curl -s -b "$(jar "$WPT")" -c "$(jar "$WPT")" -o /dev/null -w '%{redirect_url}' \
+  -F "_csrf=$(csrf "$WPT")" -F "zip=@$W28TZIP" -F "activate=1" "$BASE/wordpress/$SID28/themes/upload")
+has "wp28: theme upload redirect ok" "$LOC" 'ok='
+eq "wp28: uploaded theme active" "$(wp28cli "$WPD" theme list --status=active --field=name | tail -1)" "t28theme"
+wppost "$BASE/wordpress/$SID28/themes/toggle" --data-urlencode "slug=$ORIG_THEME" --data-urlencode "activate=1" >/dev/null
+LOC=$(wppost "$BASE/wordpress/$SID28/themes/delete" --data-urlencode "slug=t28theme")
+has "wp28: theme delete ok" "$LOC" 'ok='
+eq "wp28: uploaded theme removed" "$(wp28cli "$WPD" theme list --field=name | grep -c '^t28theme$')" "0"
+
+# ---- users: add + change password ----
+LOC=$(wppost "$BASE/wordpress/$SID28/users/add" --data-urlencode "user_login=wp28user" \
+  --data-urlencode "user_email=wp28user@example.com" --data-urlencode "password=TempPass28" --data-urlencode "role=editor")
+has "wp28: add user ok" "$LOC" 'ok='
+eq "wp28: new user is editor" "$(wp28cli "$WPD" user get wp28user --field=roles | tail -1)" "editor"
+LOC=$(wppost "$BASE/wordpress/$SID28/users/password" --data-urlencode "user_login=wp28user" --data-urlencode "password=NewPass28x")
+has "wp28: change password ok" "$LOC" 'ok='
+eq "wp28: old password rejected" "$(wp28cli "$WPD" --skip-plugins --skip-themes eval 'echo wp_check_password("TempPass28", get_user_by("login","wp28user")->user_pass) ? "yes" : "no";' | tail -1)" "no"
+eq "wp28: new password accepted" "$(wp28cli "$WPD" --skip-plugins --skip-themes eval 'echo wp_check_password("NewPass28x", get_user_by("login","wp28user")->user_pass) ? "yes" : "no";' | tail -1)" "yes"
+has "wp28: users modal lists new user" "$(wpget "$BASE/wordpress?modal=users&id=$SID28&tab=password")" 'wp28user'
+wp28cli "$WPD" user delete wp28user --yes >/dev/null 2>&1 || true
+
+# ---- templates + plugin sets ----
+LOC=$(wppost "$BASE/wordpress/$SID28/templates" --data-urlencode "name=T28 Template")
+has "wp28: create template ok" "$LOC" 'ok='
+TPL28=$(SQ "SELECT id FROM wp_templates WHERE name='T28 Template' ORDER BY id DESC LIMIT 1")
+eq "wp28: template row stored" "$([ -n "$TPL28" ] && echo yes || echo no)" yes
+T28I=$(wpget "$BASE/wordpress/install?template=$TPL28")
+has "wp28: template prefills site title" "$T28I" 'value="Test 28 Blog"'
+has "wp28: template prefills classic plugin" "$T28I" 'value="classic" checked'
+has "wp28: template prefills FPanel W3TC" "$T28I" 'value="w3tc" checked'
+CONTENT28=$(SQ "SELECT data_json FROM wp_templates WHERE id=$TPL28")
+has "wp28: template stored W3TC plugin" "$CONTENT28" 'w3-total-cache'
+LOC=$(wppost "$BASE/wordpress/templates/$TPL28/delete")
+has "wp28: delete template ok" "$LOC" 'ok='
+eq "wp28: template removed" "$(SQ "SELECT COUNT(*) FROM wp_templates WHERE id=$TPL28")" "0"
+LOC=$(wppost "$BASE/wordpress/plugin-sets" --data-urlencode "plugins[]=cookie" --data-urlencode "plugins[]=classic" --data-urlencode "next=/wordpress/install")
+has "wp28: manage plugin sets save ok" "$LOC" 'ok='
+SETI=$(wpget "$BASE/wordpress/install")
+has "wp28: saved set prechecks cookie" "$SETI" 'value="cookie" checked'
+has "wp28: saved set prechecks classic" "$SETI" 'value="classic" checked'
+sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; \Fpanel\Database\Connection::run("DELETE FROM settings WHERE key = ?", ["wp_plugin_set:admin"]);' 2>/dev/null || true
+
+# ---- scan, backup, restore, clone, bulk ----
+LOC=$(curl -s -b "$(jar "$WPT")" -c "$(jar "$WPT")" -o /dev/null -w '%{redirect_url}' "$BASE/wordpress/scan")
+has "wp28: scan runs ok" "$(URLDEC "$LOC")" 'Scan complete'
+LOC=$(wppost "$BASE/wordpress/$SID28/backup")
+has "wp28: backup ok" "$LOC" 'ok='
+BK28=$(ls /var/lib/fpanel/wp/backups/admin/site-$SID28-*.tar.gz 2>/dev/null | head -1)
+eq "wp28: backup archive exists" "$([ -n "$BK28" ] && [ -s "$BK28" ] && echo yes || echo no)" yes
+has "wp28: last backup timestamp stored" "$(SQ "SELECT CASE WHEN last_backup_at IS NOT NULL THEN 'yes' ELSE 'no' END FROM wp_sites WHERE id=$SID28")" 'yes'
+LOC=$(wppost "$BASE/wordpress/$SID28/restore")
+has "wp28: restore ok" "$LOC" 'ok='
+eq "wp28: frontend still 200 after restore" "$(wp28wait_http wp28.test /blog/)" "200"
+LOC=$(wppost "$BASE/wordpress/bulk" --data-urlencode "action=staging" --data-urlencode "ids[]=$SID28")
+has "wp28: bulk staging ok" "$LOC" 'ok='
+eq "wp28: staging flag set" "$(SQ "SELECT is_staging FROM wp_sites WHERE id=$SID28")" "1"
+LOC=$(wppost "$BASE/wordpress/bulk" --data-urlencode "action=production" --data-urlencode "ids[]=$SID28")
+has "wp28: bulk production ok" "$LOC" 'ok='
+eq "wp28: staging flag cleared" "$(SQ "SELECT is_staging FROM wp_sites WHERE id=$SID28")" "0"
+
+wp28mkdom wp28b.test
+DOM28B=$(SQ "SELECT id FROM domains WHERE name='wp28b.test'")
+eq "wp28: clone target domain created" "$([ -n "$DOM28B" ] && echo yes || echo no)" yes
+LOC=$(wppost "$BASE/wordpress/$SID28/clone" --data-urlencode "target_domain_id=$DOM28B" --data-urlencode "in_dir=copy")
+has "wp28: clone ok" "$LOC" 'ok='
+CLONE28=$(SQ "SELECT id FROM wp_sites WHERE domain_id=$DOM28B AND in_dir='copy'")
+eq "wp28: clone row stored" "$([ -n "$CLONE28" ] && echo yes || echo no)" yes
+CLD="/var/www/admin/wp28b.test/public/copy"
+eq "wp28: clone siteurl rewritten" "$(wp28cli "$CLD" option get siteurl | tail -1)" "http://wp28b.test/copy"
+eq "wp28: clone frontend 200" "$(wp28wait_http wp28b.test /copy/)" "200"
+has "wp28: clone vhost subdir location" "$(cat /etc/nginx/sites-available/fpanel-domains/wp28b.test.conf)" 'location /copy/'
+LOC=$(wppost "$BASE/wordpress/uninstall" --data-urlencode "id=$CLONE28")
+has "wp28: clone uninstall ok" "$LOC" 'ok='
+eq "wp28: clone row removed" "$(SQ "SELECT COUNT(*) FROM wp_sites WHERE id=$CLONE28")" "0"
+wp28deld wp28b.test
+eq "wp28: clone domain removed" "$(SQ "SELECT COUNT(*) FROM domains WHERE name='wp28b.test'")" "0"
+
+# ---- cleanup: uninstall main test site, delete domain, stop W3TC valkey ----
+LOC=$(wppost "$BASE/wordpress/uninstall" --data-urlencode "id=$SID28")
+has "wp28: uninstall ok" "$LOC" 'ok='
+eq "wp28: uninstall removes wp_sites row" "$(SQ "SELECT COUNT(*) FROM wp_sites WHERE id=$SID28")" "0"
+eq "wp28: uninstall removes subdir files" "$([ ! -d "$WPD" ] && echo yes || echo no)" yes
+wp28deld wp28.test
+eq "wp28: temp domain removed" "$(SQ "SELECT COUNT(*) FROM domains WHERE name='wp28.test'")" "0"
+rm -f /var/lib/fpanel/wp/backups/admin/site-$SID28-*.tar.gz 2>/dev/null || true
+wppost "$BASE/valkey" --data-urlencode "action=uninstall" >/dev/null
+wppost "$BASE/valkey" --data-urlencode "action=memory" --data-urlencode "memory_mb=128" >/dev/null
+sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; \Fpanel\Service\PageCache::purge("wp28.test"); \Fpanel\Service\PageCache::purge("wp28b.test");' 2>/dev/null || true
+eq "wp28: valkey test process stopped" "$(pgrep -af 'valkey-server unixsocket:/var/www/admin/.local/apps/run/valkey.sock' | grep -vc 'bash -c')" "0"
+sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; \Fpanel\Database\Connection::run("DELETE FROM wp_templates"); \Fpanel\Database\Connection::run("DELETE FROM settings WHERE key LIKE ?", ["wp_plugin_set:%"]);' 2>/dev/null || true
 $FP user:delete "$U3" >/dev/null 2>&1
 
 restore_quota

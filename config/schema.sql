@@ -313,8 +313,16 @@ CREATE TABLE IF NOT EXISTS wp_sites (
   core_version TEXT NOT NULL,
   is_staging   INTEGER NOT NULL DEFAULT 0,
   production_id INTEGER REFERENCES wp_sites(id) ON DELETE SET NULL,
+  in_dir       TEXT NOT NULL DEFAULT '',
   last_backup_at TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS wp_templates (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  data_json  TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS ix_wp_user ON wp_sites(user_id);
 

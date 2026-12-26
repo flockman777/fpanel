@@ -2,6 +2,8 @@
 declare(strict_types=1);
 namespace Fpanel\Service;
 
+use Fpanel\Database\Connection;
+
 /**
  * nginx vhost generator.
  *
@@ -274,6 +276,27 @@ final class Vhost
             // completely blank.
             $common .= "    # {$type} domain with no live app: static only\n";
             $common .= "    location / {\n        try_files \$uri \$uri/ /index.html =404;\n    }\n";
+        }
+
+        // WordPress installations in a subdirectory of this domain need their own
+        // front controller (/wp/foo -> /wp/index.php?foo) for pretty permalinks.
+        try {
+            $wpSubs = Connection::all(
+                'SELECT DISTINCT w.in_dir FROM wp_sites w JOIN domains d ON d.id = w.domain_id
+                  WHERE d.name = :n AND w.in_dir <> \'\'',
+                ['n' => $domain]
+            );
+            foreach ($wpSubs as $sub) {
+                $subDir = trim((string)$sub['in_dir'], '/');
+                if ($subDir !== '' && preg_match('#^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$#', $subDir) === 1) {
+                    $common .= "    # WordPress in /{$subDir}/ (subdirectory front controller)\n";
+                    $common .= "    location /{$subDir}/ {\n";
+                    $common .= "        try_files \$uri \$uri/ /{$subDir}/index.php?\$query_string;\n";
+                    $common .= "    }\n\n";
+                }
+            }
+        } catch (\Throwable $e) {
+            // Older databases may not have wp_sites.in_dir yet.
         }
 
         if (!empty($features['xmlrpc_block'])) {

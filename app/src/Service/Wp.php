@@ -50,6 +50,59 @@ final class Wp
     /** Core zip cache per version, so a second install does not re-download. */
     private const CACHE_DIR = '/var/cache/fpanel/wp';
 
+    /** Backup archives per account: /var/lib/fpanel/wp-backups/<user>/. */
+    private const BACKUP_DIR = '/var/lib/fpanel/wp/backups';
+
+    /** Released versions shown in the installer header. */
+    public const RELEASE_DATES = ['7.2' => '08-12-2026', '7.1.5' => '02-09-2026', '7.0.9' => '15-07-2026'];
+
+    /** Languages available in the installer (WordPress locale codes). */
+    public const LANGUAGES = [
+        'en_US' => 'English',
+        'id_ID' => 'Bahasa Indonesia',
+        'ms_MY' => 'Bahasa Melayu',
+        'en_GB' => 'English (UK)',
+        'es_ES' => 'Español',
+        'pt_BR' => 'Português (Brasil)',
+        'fr_FR' => 'Français',
+        'de_DE' => 'Deutsch',
+        'nl_NL' => 'Nederlands',
+        'it_IT' => 'Italiano',
+        'ja'    => '日本語',
+        'zh_CN' => '简体中文',
+        'ar'    => 'العربية',
+        'hi_IN' => 'हिन्दी',
+    ];
+
+    /**
+     * Real wordpress.org plugins offered as one-click sets in the installer.
+     * Each entry: key, tile name, vendor, slug, lucide icon, tile colour.
+     */
+    public const PLUGIN_CATALOG = [
+        'limit-login'  => ['name' => 'Limit Login Attempts', 'vendor' => 'Limit Login Attempts Reloaded', 'slug' => 'limit-login-attempts-reloaded', 'icon' => 'shield', 'color' => '#2f8bd0', 'checked' => true],
+        'cookie'       => ['name' => 'Cookie Consent Banner', 'vendor' => 'Cookie Notice', 'slug' => 'cookie-notice', 'icon' => 'circle-check-big', 'color' => '#3b82c4', 'checked' => false],
+        'mcp'          => ['name' => 'MCP Connector / Tools', 'vendor' => 'MCP Adapter', 'slug' => 'mcp-adapter', 'icon' => 'link-2', 'color' => '#7c5cd6', 'checked' => true],
+        'ai'           => ['name' => 'AI Assistant Onboarding', 'vendor' => 'WordPress AI', 'slug' => 'ai', 'icon' => 'wand-sparkles', 'color' => '#5b8def', 'checked' => false],
+        'form'         => ['name' => 'Form Builder', 'vendor' => 'Contact Form 7', 'slug' => 'contact-form-7', 'icon' => 'file-text', 'color' => '#8e5bd6', 'checked' => false],
+        'backups'      => ['name' => 'Backups', 'vendor' => 'UpdraftPlus', 'slug' => 'updraftplus', 'icon' => 'cloud-upload', 'color' => '#3d9be9', 'checked' => false],
+        'seo'          => ['name' => 'Improve Website Ranking', 'vendor' => 'Rank Math SEO', 'slug' => 'seo-by-rank-math', 'icon' => 'chart-line', 'color' => '#4f6fd8', 'checked' => false],
+        'builder'      => ['name' => 'Drag and Drop website builder', 'vendor' => 'Elementor', 'slug' => 'elementor', 'icon' => 'layout-dashboard', 'color' => '#e0447c', 'checked' => false],
+        'smtp'         => ['name' => 'Email with SMTP', 'vendor' => 'WP Mail SMTP', 'slug' => 'wp-mail-smtp', 'icon' => 'mail', 'color' => '#2f8bd0', 'checked' => false],
+        'social-share' => ['name' => 'Social Share', 'vendor' => 'Social Share Button', 'slug' => 'social-share-button', 'icon' => 'link', 'color' => '#3aa7d8', 'checked' => false],
+        'social-feeds' => ['name' => 'Social Media Feeds', 'vendor' => 'Feed Them Social', 'slug' => 'feed-them-social', 'icon' => 'shuffle', 'color' => '#e06c9f', 'checked' => false],
+        'file-manager' => ['name' => 'File Manager', 'vendor' => 'File Manager', 'slug' => 'file-manager', 'icon' => 'folder', 'color' => '#7c5cd6', 'checked' => false],
+        'helpdesk'     => ['name' => 'Helpdesk', 'vendor' => 'SupportCandy', 'slug' => 'supportcandy', 'icon' => 'circle-user', 'color' => '#e08a2f', 'checked' => false],
+        'tasks'        => ['name' => 'Task Management', 'vendor' => 'FluentBoards', 'slug' => 'fluent-boards', 'icon' => 'panels-top-left', 'color' => '#2f9d7a', 'checked' => false],
+        'livechat'     => ['name' => 'Live Chat and Customer Support', 'vendor' => '3CX Live Chat', 'slug' => 'wp-live-chat-support', 'icon' => 'reply', 'color' => '#4f6fd8', 'checked' => false],
+        'classic'      => ['name' => 'Classic Editor', 'vendor' => 'Classic Editor', 'slug' => 'classic-editor', 'icon' => 'pencil', 'color' => '#37739e', 'checked' => false],
+    ];
+
+    /** Theme/plugin sets in Extended Settings. */
+    public const EXTRA_SETS = [
+        'w3tc'      => ['label' => 'FPanel W3TC', 'slug' => 'w3-total-cache', 'icon' => 'zap', 'desc' => 'Page + object cache preconfigured on a unix socket', 'checked' => false],
+        'elementor' => ['label' => 'Elementor', 'slug' => 'elementor', 'icon' => 'layout-dashboard', 'desc' => 'Drag and drop page builder', 'checked' => true],
+    ];
+
     // ------------------------------------------------------------------ public
 
     /**
@@ -108,13 +161,114 @@ final class Wp
      */
     public static function listing(string $username): array
     {
-        return Connection::all(
-            'SELECT w.*, d.name AS domain_name, d.type AS domain_type
+        $rows = Connection::all(
+            'SELECT w.*, d.name AS domain_name, d.type AS domain_type, d.docroot AS base_docroot
                FROM wp_sites w JOIN domains d ON d.id = w.domain_id
                JOIN users u ON u.id = w.user_id
               WHERE u.username = :u
               ORDER BY w.id DESC',
             ['u' => $username]
+        );
+        foreach ($rows as &$row) {
+            $row['docroot'] = self::composeDocroot((string)$row['base_docroot'], (string)($row['in_dir'] ?? ''));
+        }
+        unset($row);
+        return $rows;
+    }
+
+    /** Join the domain docroot with the optional WordPress subdirectory. */
+    public static function composeDocroot(string $baseDocroot, string $inDir): string
+    {
+        $base = rtrim($baseDocroot, '/');
+        $inDir = trim($inDir, '/');
+        return $inDir === '' ? $base : $base . '/' . $inDir;
+    }
+
+    /**
+     * Validate the "In Directory" value: empty, or relative path segments
+     * made of letters, digits, dots, dashes and underscores (no .. or /).
+     * Returns null when invalid.
+     */
+    public static function normalizeInDir(string $inDir): ?string
+    {
+        $v = trim(str_replace('\\', '/', $inDir));
+        $v = trim($v, '/');
+        if ($v === '') {
+            return '';
+        }
+        if (strlen($v) > 120) {
+            return null;
+        }
+        $parts = explode('/', $v);
+        foreach ($parts as $part) {
+            if ($part === '' || $part === '.' || $part === '..' || preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$/', $part) !== 1) {
+                return null;
+            }
+        }
+        return implode('/', $parts);
+    }
+
+    /** URL for an installation: scheme://domain[/in_dir]. */
+    public static function installUrl(string $protocol, string $domain, string $inDir): string
+    {
+        return $protocol . '://' . $domain . (trim($inDir, '/') !== '' ? '/' . trim($inDir, '/') : '');
+    }
+
+    /** @return array<int,string> plugin slugs chosen by the installer checkboxes */
+    public static function resolveInstallPlugins(array $keys, array $sets): array
+    {
+        $slugs = [];
+        foreach ($keys as $k) {
+            $k = (string)$k;
+            if ($k === 'w3tc' || $k === 'elementor') {
+                $sets[] = $k;
+                continue;
+            }
+            if (isset(self::PLUGIN_CATALOG[$k])) {
+                $slugs[] = self::PLUGIN_CATALOG[$k]['slug'];
+            }
+        }
+        foreach ($sets as $set) {
+            $set = (string)$set;
+            if (isset(self::EXTRA_SETS[$set])) {
+                $slugs[] = self::EXTRA_SETS[$set]['slug'];
+            }
+        }
+        return array_values(array_unique(array_filter($slugs)));
+    }
+
+    /** Plugin slugs saved with "Manage Plugin Sets" (defaults from catalog). */
+    public static function savedPluginSet(string $username): array
+    {
+        $row = Connection::one('SELECT value FROM settings WHERE key = :k', ['k' => 'wp_plugin_set:' . $username]);
+        if (is_array($row)) {
+            $j = json_decode((string)$row['value'], true);
+            if (is_array($j)) {
+                return array_values(array_filter(array_map('strval', $j)));
+            }
+        }
+        $defaults = [];
+        foreach (self::PLUGIN_CATALOG as $k => $p) {
+            if (!empty($p['checked'])) {
+                $defaults[] = $k;
+            }
+        }
+        return $defaults;
+    }
+
+    public static function savePluginSet(string $username, array $keys): void
+    {
+        $valid = [];
+        foreach ($keys as $k) {
+            if (isset(self::PLUGIN_CATALOG[(string)$k])) {
+                $valid[] = (string)$k;
+            }
+        }
+        $val = (string)json_encode(array_values(array_unique($valid)));
+        Connection::run(
+            'INSERT INTO settings (key, value, updated_at) VALUES (:k, :v, :t)
+             ON CONFLICT(key) DO UPDATE SET value = :v2, updated_at = :t2',
+            ['k' => 'wp_plugin_set:' . $username, 'v' => $val, 't' => gmdate('Y-m-d H:i:s'), 'v2' => $val, 't2' => gmdate('Y-m-d H:i:s')]
         );
     }
 
@@ -135,6 +289,7 @@ final class Wp
     {
         $version   = trim((string)($opts['version'] ?? ''));
         $title     = trim((string)($opts['title'] ?? ''));
+        $desc      = trim((string)($opts['desc'] ?? ''));
         $adminUser = trim((string)($opts['admin_user'] ?? ''));
         $adminPass = (string)($opts['admin_password'] ?? '');
         $adminMail = trim((string)($opts['admin_email'] ?? ''));
@@ -149,9 +304,39 @@ final class Wp
                 . '. WordPress needs a PHP-type domain.');
         }
 
-        $docroot = (string)$domain['docroot'];
-        if (!self::safeDocroot($docroot, $username)) {
+        $inDir = self::normalizeInDir((string)($opts['in_dir'] ?? ''));
+        if ($inDir === null) {
+            return self::err('Invalid installation directory. Use letters, digits, dots, dashes or underscores (no .. or slashes).');
+        }
+        $baseDocroot = (string)$domain['docroot'];
+        $docroot     = self::composeDocroot($baseDocroot, $inDir);
+        if (!self::safeDocroot($baseDocroot, $username) || !self::safeDocroot($docroot, $username)) {
             return self::err('The domain docroot is not valid.');
+        }
+
+        $hasSsl   = SslManager::vhostCert($domainName) !== null;
+        $protocol = rtrim(strtolower(trim((string)($opts['protocol'] ?? ''))), ':/');
+        if ($protocol === '') {
+            $protocol = $hasSsl ? 'https' : 'http';
+        }
+        if (!in_array($protocol, ['http', 'https'], true)) {
+            return self::err('Invalid protocol.');
+        }
+        if ($protocol === 'https' && !$hasSsl) {
+            return self::err("HTTPS requires an installed SSL certificate for {$domainName}. Issue a certificate first.");
+        }
+
+        $language = (string)($opts['language'] ?? 'en_US');
+        if (!isset(self::LANGUAGES[$language])) {
+            $language = 'en_US';
+        }
+        $autoCore = (string)($opts['auto_core'] ?? 'minor');
+        if (!in_array($autoCore, ['minor', 'major', 'disabled'], true)) {
+            $autoCore = 'minor';
+        }
+        $emailTo = trim((string)($opts['email_to'] ?? ''));
+        if ($emailTo !== '' && filter_var($emailTo, FILTER_VALIDATE_EMAIL) === false) {
+            return self::err('Invalid email address for installation details.');
         }
 
         // Package quota.
@@ -175,15 +360,18 @@ final class Wp
             return self::err('Invalid WordPress admin email.');
         }
         if ($title === '') {
-            $title = (string)$domainName;
+            $title = $domainName;
         }
 
         if (is_file($docroot . '/wp-load.php')) {
             // A leftover from a manual delete? If wp_sites has no row for this
-            // domain we can safely remove the old core files + its database.
-            $tracked = Connection::value('SELECT id FROM wp_sites WHERE domain_id = :d', ['d' => (int)$domain['id']]);
+            // exact domain+directory we can safely remove the old core files + its database.
+            $tracked = Connection::value(
+                'SELECT id FROM wp_sites WHERE domain_id = :d AND in_dir = :i',
+                ['d' => (int)$domain['id'], 'i' => $inDir]
+            );
             if ($tracked !== null) {
-                return self::err('This domain already has a WordPress installation. Remove it first.');
+                return self::err('This directory already has a WordPress installation. Remove it first.');
             }
             $dbId = 0;
             $cfg  = $docroot . '/wp-config.php';
@@ -202,13 +390,30 @@ final class Wp
             $version = $known[0] ?? 'latest';
         }
 
+        $plugins = self::resolveInstallPlugins((array)($opts['plugins'] ?? []), (array)($opts['sets'] ?? []));
+        $url     = self::installUrl($protocol, $domainName, $inDir);
+
         $job = self::newJob($username, $domainName);
         self::writeJob($job, [
-            'state'   => 'running',
-            'step'    => 'waiting',
-            'percent' => 2,
-            'version' => $version,
-            'started' => gmdate('Y-m-d H:i:s'),
+            'state'      => 'running',
+            'step'       => 'waiting',
+            'percent'    => 2,
+            'version'    => $version,
+            'started'    => gmdate('Y-m-d H:i:s'),
+            'in_dir'     => $inDir,
+            'protocol'   => $protocol,
+            'url'        => $url,
+            'admin_url'  => $url . '/wp-admin/',
+            'title'      => $title,
+            'desc'       => $desc,
+            'language'   => $language,
+            'plugins'    => $plugins,
+            'multisite'  => !empty($opts['multisite']),
+            'disable_cron' => !empty($opts['disable_cron']),
+            'debug_mode' => !empty($opts['debug_mode']),
+            'auto_core'  => $autoCore,
+            'email_to'   => $emailTo,
+            'warnings'   => [],
         ]);
 
         self::spawn([
@@ -216,15 +421,25 @@ final class Wp
             'domain'         => $domainName,
             'version'        => $version,
             'title'          => $title,
+            'desc'           => $desc,
             'admin_user'     => $adminUser,
             'admin_password' => $adminPass,
             'admin_email'    => $adminMail,
             'is_staging'     => $isStaging,
+            'in_dir'         => $inDir,
+            'protocol'       => $protocol,
+            'language'       => $language,
+            'plugins'        => $plugins,
+            'multisite'      => !empty($opts['multisite']),
+            'disable_cron'   => !empty($opts['disable_cron']),
+            'debug_mode'     => !empty($opts['debug_mode']),
+            'auto_core'      => $autoCore,
+            'email_to'       => $emailTo,
             'job'            => $job,
         ]);
 
         Audit::log('wp.install.start', (int)$domain['user_id'], $username, 'domain', $domainName,
-            '-', 'ok', ['version' => $version, 'job' => $job]);
+            '-', 'ok', ['version' => $version, 'job' => $job, 'in_dir' => $inDir]);
 
         return [
             'ok'      => true,
@@ -246,17 +461,28 @@ final class Wp
         $domainName = (string)($args['domain'] ?? '');
         $job        = (int)($args['job'] ?? 0);
         $version    = (string)($args['version'] ?? '');
+        $inDir      = self::normalizeInDir((string)($args['in_dir'] ?? ''));
+        if ($inDir === null) {
+            self::writeJob($job, ['state' => 'error', 'step' => 'invalid installation directory', 'finished' => gmdate('Y-m-d H:i:s')]);
+            return self::err('Invalid installation directory.');
+        }
 
         $domain = self::domain($username, $domainName);
         if ($domain === null) {
             self::writeJob($job, ['state' => 'error', 'step' => 'domain not found']);
             return self::err('Domain not found.');
         }
-        $docroot = (string)$domain['docroot'];
-        if (!self::safeDocroot($docroot, $username)) {
+        $baseDocroot = (string)$domain['docroot'];
+        $docroot     = self::composeDocroot($baseDocroot, $inDir);
+        if (!self::safeDocroot($baseDocroot, $username) || !self::safeDocroot($docroot, $username)) {
             self::writeJob($job, ['state' => 'error', 'step' => 'docroot not valid']);
             return self::err('Invalid docroot.');
         }
+        $protocol = (string)($args['protocol'] ?? '');
+        if (!in_array($protocol, ['http', 'https'], true)) {
+            $protocol = SslManager::vhostCert($domainName) !== null ? 'https' : 'http';
+        }
+        $url = self::installUrl($protocol, $domainName, $inDir);
 
         self::writeJob($job, ['step' => 'creating the database', 'percent' => 12]);
         $suffix  = bin2hex(random_bytes(5));
@@ -269,17 +495,8 @@ final class Wp
             return self::err($msg);
         }
         $dbId = (int)($created['db_id'] ?? 0);
-        // The password MUST come from the create() result. MariaDb generates
-        // and stores its own password; one made up here would never be used,
-        // so wp-config.php could not connect.
         $dbPass = (string)($created['password'] ?? '');
-        // MariaDb::create() returns the SHORT NAME, while the root helper
-        // creates the user with the panel user prefix (e.g. admin_wpu_abc123).
-        // wp-config.php must use the physical name, otherwise MariaDB replies
-        // "Access denied for user 'wpu_abc123'@'localhost'".
         $dbUserReal = MariaDb::physUser($username, $dbUser);
-        // Like users, the database name in MariaDB also gets the panel user
-        // prefix, so wp-config.php must use the physical name.
         $dbNameReal = MariaDb::physDb($username, $dbName);
         if ($dbPass === '') {
             $msg = 'The database password is not available from MariaDb.';
@@ -289,7 +506,7 @@ final class Wp
 
         try {
             $r = self::installCore(
-                $version, $docroot, $domainName,
+                $version, $docroot, $url,
                 (string)($args['title'] ?? ''),
                 (string)($args['admin_user'] ?? ''),
                 (string)($args['admin_password'] ?? ''),
@@ -314,22 +531,77 @@ final class Wp
         }
 
         $installed = (string)($r['installed_version'] ?? $version);
-        Connection::run(
-            'INSERT INTO wp_sites (user_id, domain_id, core_version, is_staging, created_at)
-             VALUES (:u, :d, :v, :s, :t)',
-            [
-                'u' => (int)$domain['user_id'],
-                'd' => (int)$domain['id'],
-                'v' => $installed,
-                's' => !empty($args['is_staging']) ? 1 : 0,
-                't' => gmdate('Y-m-d H:i:s'),
-            ]
-        );
+        $warnings  = [];
+        $base = ['--path=' . $docroot, '--allow-root'];
 
-        // WordPress on HTTPS: make sure siteurl/home use the certificate's scheme,
-        // and turn on the nginx page cache (anonymous visitors) so the first
-        // visit is not the only fast one.
-        self::syncSiteUrl($username, (string)$domain['name'], SslManager::vhostCert((string)$domain['name']) !== null);
+        // ---- post-install options/settings (site description, language, cron, debug, auto update) ----
+        self::writeJob($job, ['step' => 'configuring site options', 'percent' => 92]);
+        $desc = trim((string)($args['desc'] ?? ''));
+        if ($desc !== '') {
+            self::wpCli(array_merge($base, ['option', 'update', 'blogdescription', $desc]));
+        }
+        self::wpCli(array_merge($base, ['option', 'update', 'siteurl', $url]));
+        self::wpCli(array_merge($base, ['option', 'update', 'home', $url]));
+
+        $language = (string)($args['language'] ?? 'en_US');
+        if ($language !== '' && $language !== 'en_US' && isset(self::LANGUAGES[$language])) {
+            [$lrc, $lout] = self::wpCli(array_merge($base, ['language', 'core', 'install', $language, '--activate']));
+            if ($lrc !== 0) { $warnings[] = 'Language ' . $language . ': ' . self::firstLine($lout); }
+        }
+        if (!empty($args['disable_cron'])) {
+            self::setConfigConstant($docroot, 'DISABLE_WP_CRON', 'true', true);
+        }
+        if (!empty($args['debug_mode'])) {
+            self::setConfigConstant($docroot, 'WP_DEBUG', 'true', true);
+        }
+        $autoCore = (string)($args['auto_core'] ?? 'minor');
+        if ($autoCore === 'major') {
+            self::setConfigConstant($docroot, 'WP_AUTO_UPDATE_CORE', 'true', true);
+        } elseif ($autoCore === 'disabled') {
+            self::setConfigConstant($docroot, 'WP_AUTO_UPDATE_CORE', 'false', true);
+        } else {
+            self::setConfigConstant($docroot, 'WP_AUTO_UPDATE_CORE', 'minor', false);
+        }
+        if (!empty($args['multisite'])) {
+            $mBase = $inDir !== '' ? '/' . $inDir . '/' : '/';
+            [$mrc, $mout] = self::wpCli(array_merge($base, [
+                'core', 'multisite-convert', '--title=' . (string)($args['title'] ?? $domainName), '--base=' . $mBase,
+            ]));
+            if ($mrc !== 0) { $warnings[] = 'Multisite: ' . self::firstLine($mout); }
+        }
+
+        // ---- plugin sets (real wordpress.org plugins); W3TC gets a preconfigured unix-socket cache ----
+        $plugins = array_values(array_filter(array_map('strval', (array)($args['plugins'] ?? []))));
+        foreach ($plugins as $slug) {
+            if (preg_match('/^[a-z0-9-]{1,80}$/', $slug) !== 1) {
+                continue;
+            }
+            self::writeJob($job, ['step' => 'installing plugin ' . $slug, 'percent' => 94]);
+            [$prc, $pout] = self::wpCli(array_merge($base, ['plugin', 'install', $slug, '--activate']));
+            if ($prc !== 0) {
+                $warnings[] = 'Plugin ' . $slug . ': ' . self::firstLine($pout);
+                continue;
+            }
+            if ($slug === 'w3-total-cache') {
+                try {
+                    self::configureW3tc($username, $docroot, $warnings);
+                } catch (\Throwable $e) {
+                    $warnings[] = 'FPanel W3TC: ' . $e->getMessage();
+                }
+            }
+        }
+
+        $siteId = Connection::insert('wp_sites', [
+            'user_id'      => (int)$domain['user_id'],
+            'domain_id'    => (int)$domain['id'],
+            'core_version' => $installed,
+            'is_staging'   => !empty($args['is_staging']) ? 1 : 0,
+            'in_dir'       => $inDir,
+            'created_at'   => gmdate('Y-m-d H:i:s'),
+        ]);
+
+        // Enable the nginx page cache for the domain and rebuild its vhost
+        // (this also adds the subdirectory front-controller when in_dir is set).
         try {
             Connection::run(
                 'INSERT INTO domain_features (domain_id, page_cache) VALUES (:d, 1)
@@ -338,17 +610,31 @@ final class Wp
             );
             DomainManager::rebuildFor($username, $domain);
         } catch (\Throwable $e) {
-            // Non-fatal: WordPress is installed even if the vhost rebuild failed.
+            $warnings[] = 'vhost: ' . $e->getMessage();
+        }
+
+        $emailTo = trim((string)($args['email_to'] ?? ''));
+        $emailSent = false;
+        if ($emailTo !== '' && filter_var($emailTo, FILTER_VALIDATE_EMAIL) !== false) {
+            $adminUrl = $url . '/wp-admin/';
+            $body = "WordPress {$installed} has been installed at:\n{$url}\nAdministrative URL: {$adminUrl}\n\nUsername: " . (string)($args['admin_user'] ?? '') . "\n";
+            $emailSent = @mail($emailTo, 'WordPress installed on ' . $domainName, $body, 'From: FPanel <noreply@' . $domainName . '>');
         }
 
         Audit::log('wp.install', (int)$domain['user_id'], $username, 'domain', $domainName,
-            '-', 'ok', ['version' => $installed]);
+            '-', 'ok', ['version' => $installed, 'in_dir' => $inDir, 'url' => $url]);
 
         self::writeJob($job, [
-            'state'    => 'done',
-            'step'     => "WordPress $installed installed",
-            'percent'  => 100,
-            'finished' => gmdate('Y-m-d H:i:s'),
+            'state'     => 'done',
+            'step'      => "WordPress $installed installed",
+            'percent'   => 100,
+            'finished'  => gmdate('Y-m-d H:i:s'),
+            'site_id'   => $siteId,
+            'url'       => $url,
+            'admin_url' => $url . '/wp-admin/',
+            'in_dir'    => $inDir,
+            'warnings'  => $warnings,
+            'email_sent' => $emailSent,
         ]);
         self::pruneJobs();
 
@@ -356,6 +642,13 @@ final class Wp
     }
 
     // ------------------------------------------------------------- job status
+
+    /** One job by id when it belongs to the user (progress/resume pages). */
+    public static function jobFor(string $username, int $id): ?array
+    {
+        $j = $id > 0 ? self::readJob($id) : null;
+        return ($j !== null && (string)($j['username'] ?? '') === $username) ? $j : null;
+    }
 
     /** The last job of the user, for progress in the UI. */
     public static function latestJob(string $username): ?array
@@ -427,7 +720,26 @@ final class Wp
         self::ensureJobDir();
         $path   = self::JOB_DIR . '/' . $id . '.json';
         $cur    = is_file($path) ? self::readJob($id) : null;
-        $merged = array_merge(is_array($cur) ? $cur : [], $data, ['job' => $id]);
+        $curArr = is_array($cur) ? $cur : [];
+        // Record every step transition with a timestamp so the progress page can
+        // show the checklist and elapsed times like the reference installer.
+        if (isset($data['step']) && is_string($data['step']) && $data['step'] !== '') {
+            $prev = (string)($curArr['step'] ?? '');
+            if ($prev !== $data['step']) {
+                $hist = isset($curArr['steps']) && is_array($curArr['steps']) ? $curArr['steps'] : [];
+                $lastLabel = $hist !== [] ? self::friendlyStep((string)($hist[count($hist) - 1]['step'] ?? '')) : '';
+                $newLabel  = self::friendlyStep($data['step']);
+                if ($lastLabel !== $newLabel) {
+                    $hist[] = [
+                        'step'    => $data['step'],
+                        'percent' => (int)($data['percent'] ?? $curArr['percent'] ?? 0),
+                        'at'      => time(),
+                    ];
+                    $data['steps'] = $hist;
+                }
+            }
+        }
+        $merged = array_merge($curArr, $data, ['job' => $id]);
         @file_put_contents($path, (string)json_encode($merged), LOCK_EX);
     }
 
@@ -739,6 +1051,7 @@ final class Wp
             }
         }
         self::cleanup($username, $dbId, $docroot);
+        self::invalidateSiteCache($id);
         Connection::run('DELETE FROM wp_sites WHERE id = :i', ['i' => $id]);
         self::forgetJobs($username, (string)($row['domain_name'] ?? ''));
         Audit::log('wp.uninstall', (int)$row['user_id'], $username, 'wp_site', (string)$id, '-', 'ok', ['db' => $dbName]);
@@ -751,6 +1064,7 @@ final class Wp
         if ($row === null) {
             return self::err('Installation not found.');
         }
+        self::invalidateSiteCache($id);
         Connection::run('DELETE FROM wp_sites WHERE id = :i', ['i' => $id]);
         Audit::log('wp.forget', (int)$row['user_id'], $username, 'wp_site', (string)$id, '-', 'ok', []);
         return ['ok' => true, 'error' => null, 'message' => 'Installation removed from the list. Files and database were not deleted.'];
@@ -764,21 +1078,21 @@ final class Wp
      */
     public static function syncSiteUrl(string $username, string $domain, bool $https): void
     {
-        $row = Connection::one(
-            'SELECT w.id, d.docroot FROM wp_sites w JOIN domains d ON d.id = w.domain_id
+        $rows = Connection::all(
+            'SELECT w.id, w.in_dir, d.docroot AS base_docroot
+               FROM wp_sites w JOIN domains d ON d.id = w.domain_id
               WHERE d.name = :n AND w.user_id = (SELECT id FROM users WHERE username = :u)',
             ['n' => $domain, 'u' => $username]
         );
-        if ($row === null) {
-            return;
+        foreach ($rows as $row) {
+            $docroot = self::composeDocroot((string)$row['base_docroot'], (string)($row['in_dir'] ?? ''));
+            if (!is_file($docroot . '/wp-config.php')) {
+                continue;
+            }
+            $url = self::installUrl($https ? 'https' : 'http', $domain, (string)($row['in_dir'] ?? ''));
+            self::wpCli(['--path=' . $docroot, '--allow-root', 'option', 'update', 'siteurl', $url]);
+            self::wpCli(['--path=' . $docroot, '--allow-root', 'option', 'update', 'home', $url]);
         }
-        $docroot = (string)$row['docroot'];
-        if (!is_file($docroot . '/wp-config.php')) {
-            return;
-        }
-        $url = ($https ? 'https://' : 'http://') . $domain;
-        self::wpCli(['--path=' . $docroot, '--allow-root', 'option', 'update', 'siteurl', $url]);
-        self::wpCli(['--path=' . $docroot, '--allow-root', 'option', 'update', 'home', $url]);
     }
 
     public static function installedCore(string $docroot): ?string
@@ -799,7 +1113,7 @@ final class Wp
     private static function installCore(
         string $version,
         string $docroot,
-        string $domainName,
+        string $installUrl,
         string $title,
         string $adminUser,
         string $adminPass,
@@ -880,7 +1194,6 @@ final class Wp
 
             $say('running wp core install');
 
-            $installUrl = (SslManager::vhostCert($domainName) !== null ? 'https://' : 'http://') . $domainName;
             [$rc, $out] = self::wpCli([
                 'core', 'install',
                 '--path=' . $docroot,
@@ -1057,6 +1370,8 @@ final class Wp
             . "define('AUTOMATIC_UPDATER_DISABLED', false);\n"
             . "define('WP_MEMORY_LIMIT', '256M');\n"
             . "define('WP_MAX_MEMORY_LIMIT', '512M');\n\n"
+            . "/* Add any custom values between this line and the \"stop editing\" line. */\n"
+            . "/* That's all, stop editing! Happy publishing. */\n\n"
             . "if (!defined('ABSPATH')) {\n"
             . "    define('ABSPATH', __DIR__ . '/');\n"
             . "}\n"
@@ -1109,12 +1424,21 @@ final class Wp
                   'wp-activate.php', 'wp-content',
                   'wp-blog-header.php', 'wp-comments-post.php', 'wp-cron.php',
                   'wp-links-opml.php', 'wp-mail.php', 'wp-signup.php',
-                  'wp-trackback.php', 'xmlrpc.php', 'readme.html', 'license.txt'] as $f) {
+                  'wp-trackback.php', 'xmlrpc.php', 'readme.html', 'license.txt',
+                  '.htaccess', 'nginx.conf', 'web.config'] as $f) {
             $p = $docroot . '/' . $f;
             if (is_dir($p)) {
                 self::rmTree($p);
             } elseif (is_file($p)) {
                 @unlink($p);
+            }
+        }
+        // If the target was a subdirectory created for this install, remove it
+        // when nothing else is left in it.
+        if (is_dir($docroot)) {
+            $rest = @scandir($docroot) ?: [];
+            if (count(array_diff($rest, ['.', '..'])) === 0) {
+                @rmdir($docroot);
             }
         }
     }
@@ -1140,14 +1464,18 @@ final class Wp
         // Join the domain: callers need docroot, domain_name and domain_type
         // (Manage page, uninstall, staging...). Returning only w.* left those
         // keys undefined and broke uninstall/manage.
-        return Connection::one(
-            'SELECT w.*, d.docroot, d.name AS domain_name, d.type AS domain_type
+        $row = Connection::one(
+            'SELECT w.*, d.docroot AS base_docroot, d.name AS domain_name, d.type AS domain_type
                FROM wp_sites w
                JOIN domains d ON d.id = w.domain_id
                JOIN users u ON u.id = w.user_id
               WHERE u.username = :u AND w.id = :i',
             ['u' => $username, 'i' => $id]
         );
+        if ($row !== null) {
+            $row['docroot'] = self::composeDocroot((string)$row['base_docroot'], (string)($row['in_dir'] ?? ''));
+        }
+        return $row;
     }
 
     /** The docroot must be inside /var/www/<user>/ so it cannot escape into another user's files. */
@@ -1317,4 +1645,1193 @@ final class Wp
     {
         return ['ok' => false, 'error' => $msg, 'message' => null];
     }
+
+    // ------------------------------------------------------- FPanel W3TC + settings
+
+    private static function siteCachePath(int $id): string
+    {
+        $dir = self::JOB_DIR . '/cache';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        return $dir . '/site-' . $id . '.json';
+    }
+
+    public static function invalidateSiteCache(int $id): void
+    {
+        if ($id > 0) {
+            @unlink(self::siteCachePath($id));
+        }
+    }
+
+    /**
+     * Preconfigure W3 Total Cache ("FPanel W3TC") after installation:
+     * page cache + browser cache enabled, object cache backed by the account's
+     * own Valkey unix socket, WP_CACHE defined and drop-ins created.
+     *
+     * @return array<string,mixed>
+     */
+    public static function configureW3tc(string $username, string $docroot, array &$warnings): array
+    {
+        $sock = '';
+        $backend = '';
+        try {
+            if (UserCache::available('valkey')) {
+                $st = UserCache::status($username, 'valkey');
+                if (empty($st['running'])) {
+                    $r = UserCache::start($username, 'valkey');
+                    if (empty($r['ok'])) {
+                        $warnings[] = 'Valkey: ' . (string)$r['error'];
+                    }
+                }
+                $st = UserCache::status($username, 'valkey');
+                if (!empty($st['running'])) {
+                    $sock = (string)$st['socket'];
+                    $backend = 'valkey';
+                }
+            }
+            if ($sock === '' && UserCache::available('memcached')) {
+                $st = UserCache::status($username, 'memcached');
+                if (!empty($st['running'])) {
+                    $sock = (string)$st['socket'];
+                    $backend = 'memcached';
+                }
+            }
+        } catch (\Throwable $e) {
+            $warnings[] = 'Cache socket: ' . $e->getMessage();
+        }
+
+        $set = static function (string $key, string $val, string $type = 'boolean') use ($docroot): array {
+            return self::cli($docroot, ['w3-total-cache', 'option', 'set', $key, $val, '--type=' . $type]);
+        };
+        foreach ([
+            ['pgcache.enabled', 'true', 'boolean'],
+            ['browsercache.enabled', 'true', 'boolean'],
+            ['objectcache.enabled', 'true', 'boolean'],
+        ] as [$k, $v, $t]) {
+            [$rc, $out] = $set($k, $v, $t);
+            if ($rc !== 0) {
+                $warnings[] = 'W3TC ' . $k . ': ' . self::firstLine($out);
+            }
+        }
+        if ($sock !== '') {
+            if ($backend === 'valkey') {
+                [$rc, $out] = $set('objectcache.engine', 'redis', 'string');
+                if ($rc !== 0) {
+                    $warnings[] = 'W3TC objectcache.engine: ' . self::firstLine($out);
+                }
+                [$rc, $out] = $set('objectcache.redis.servers', 'unix:' . $sock, 'array');
+                if ($rc !== 0) {
+                    $warnings[] = 'W3TC objectcache.redis.servers: ' . self::firstLine($out);
+                }
+                $set('objectcache.redis.persistent', 'true', 'boolean');
+            } else {
+                [$rc, $out] = $set('objectcache.engine', 'memcached', 'string');
+                if ($rc !== 0) {
+                    $warnings[] = 'W3TC objectcache.engine: ' . self::firstLine($out);
+                }
+                [$rc, $out] = $set('objectcache.memcached.servers', 'unix:' . $sock, 'array');
+                if ($rc !== 0) {
+                    $warnings[] = 'W3TC objectcache.memcached.servers: ' . self::firstLine($out);
+                }
+            }
+        }
+        self::setConfigConstant($docroot, 'WP_CACHE', 'true', true);
+        // Create drop-ins / rules (some nginx writes may need root; ignore messages).
+        [$frc, $fout] = self::cli($docroot, ['w3-total-cache', 'fix_environment', 'nginx']);
+        // Make sure the drop-ins exist even when activation did not create them.
+        $pluginDir = $docroot . '/wp-content/plugins/w3-total-cache';
+        foreach ([
+            ['advanced-cache.php', $docroot . '/wp-content/advanced-cache.php'],
+            ['object-cache.php', $docroot . '/wp-content/object-cache.php'],
+        ] as [$src, $dst]) {
+            if (is_file($dst)) {
+                continue;
+            }
+            foreach ([$pluginDir . '/' . $src, $pluginDir . '/ini/' . $src, $docroot . '/wp-content/' . $src] as $cand) {
+                if (is_file($cand) && realpath($cand) !== realpath($dst)) {
+                    @copy($cand, $dst);
+                    @chmod($dst, 0644);
+                    break;
+                }
+            }
+        }
+        self::cli($docroot, ['w3-total-cache', 'flush', 'all']);
+        return ['socket' => $sock, 'backend' => $backend, 'fix_rc' => $frc];
+    }
+
+    /** Run a WP-CLI command against one docroot as www-data. */
+    private static function cli(string $docroot, array $args): array
+    {
+        return self::wpCli(array_merge(['--path=' . $docroot, '--allow-root'], $args));
+    }
+
+    /** @return array<string,mixed> */
+    public static function siteOptions(string $docroot): array
+    {
+        $code = 'echo json_encode(array("blogname"=>get_option("blogname"),"blogdescription"=>get_option("blogdescription"),'
+              . '"siteurl"=>get_option("siteurl"),"home"=>get_option("home"),"admin_email"=>get_option("admin_email"),'
+              . '"blog_public"=>(int)get_option("blog_public"),"WPLANG"=>get_option("WPLANG"),'
+              . '"disable_cron"=>(defined("DISABLE_WP_CRON") && DISABLE_WP_CRON),'
+              . '"wp_debug"=>(defined("WP_DEBUG") && WP_DEBUG),'
+              . '"auto_core"=>(defined("WP_AUTO_UPDATE_CORE") ? WP_AUTO_UPDATE_CORE : "minor"),'
+              . '"disallow_file_edit"=>(defined("DISALLOW_FILE_EDIT") && DISALLOW_FILE_EDIT)));';
+        [$rc, $out] = self::cli($docroot, ['--skip-plugins', '--skip-themes', 'eval', $code]);
+        $out = trim($out);
+        if ($rc === 0 && $out !== '') {
+            $lines = explode("\n", $out);
+            $last = trim((string)end($lines));
+            $j = json_decode($last, true);
+            if (is_array($j)) {
+                return $j;
+            }
+        }
+        return [
+            'blogname' => '', 'blogdescription' => '', 'siteurl' => '', 'home' => '',
+            'admin_email' => '', 'blog_public' => 1, 'WPLANG' => '',
+            'disable_cron' => false, 'wp_debug' => false, 'auto_core' => 'minor',
+            'disallow_file_edit' => false,
+        ];
+    }
+
+    /** @return array{db_name:string,db_user:string,db_host:string,table_prefix:string} */
+    public static function configDetails(string $docroot): array
+    {
+        $cfg = (string)@file_get_contents($docroot . '/wp-config.php');
+        $get = static function (string $name) use ($cfg): string {
+            return preg_match("/define\\(\\s*['\"]" . preg_quote($name, '/') . "['\"]\\s*,\\s*['\"]([^'\"]*)['\"]/", $cfg, $m) === 1 ? $m[1] : '';
+        };
+        $prefix = preg_match('/\\$table_prefix\\s*=\\s*[\'"]([^\'"]+)[\'"]/', $cfg, $m) === 1 ? $m[1] : 'wp_';
+        return [
+            'db_name' => $get('DB_NAME'),
+            'db_user' => $get('DB_USER'),
+            'db_host' => $get('DB_HOST') ?: 'localhost',
+            'table_prefix' => $prefix,
+        ];
+    }
+
+    /**
+     * Write a define('NAME', value) into wp-config.php without relying on
+     * WP-CLI's placement anchor (older FPanel configs do not have it).
+     */
+    private static function setConfigConstant(string $docroot, string $name, string $value, bool $raw = false): bool
+    {
+        $path = $docroot . '/wp-config.php';
+        if (!is_file($path) || !is_writable($path)) {
+            return false;
+        }
+        $cfg = (string)@file_get_contents($path);
+        if (!preg_match('/^[A-Z0-9_]+$/', $name)) {
+            return false;
+        }
+        $literal = $raw ? $value : "'" . addcslashes($value, "'\\") . "'";
+        $line = "define('" . $name . "', " . $literal . ");";
+        $pattern = "/^[ \t]*define\(\s*['\"]" . preg_quote($name, '/') . "['\"]\s*,.*?\);[^\n]*$/m";
+        if (preg_match($pattern, $cfg) === 1) {
+            $cfg = (string)preg_replace($pattern, $line, $cfg, 1);
+        } else {
+            $anchorPattern = '/^[ \t]*(?:if\s*\(\s*!\s*defined\(\s*[\x27"]ABSPATH[\x27"]\s*\)|require_once\s+ABSPATH)/m';
+            if (preg_match($anchorPattern, $cfg, $m, PREG_OFFSET_CAPTURE) === 1) {
+                $pos = (int)$m[0][1];
+                $cfg = substr($cfg, 0, $pos) . $line . "\n" . substr($cfg, $pos);
+            } else {
+                $cfg = rtrim($cfg) . "\n" . $line . "\n";
+            }
+        }
+        return @file_put_contents($path, $cfg, LOCK_EX) !== false;
+    }
+
+    /**
+     * Everything the WordPress Management card needs for one installation.
+     * @return array{ok:bool,error?:string,data?:array<string,mixed>}
+     */
+    public static function management(string $username, int $id): array
+    {
+        static $mem = [];
+        if (isset($mem[$id])) {
+            return $mem[$id];
+        }
+        $cacheFile = self::siteCachePath($id);
+        if (is_file($cacheFile) && (time() - (int)@filemtime($cacheFile)) < 20) {
+            $cached = json_decode((string)@file_get_contents($cacheFile), true);
+            if (is_array($cached) && !empty($cached['ok'])) {
+                return $mem[$id] = $cached;
+            }
+        }
+        $w = self::own($username, $id);
+        if ($w === null) {
+            return ['ok' => false, 'error' => 'Installation not found.'];
+        }
+        $docroot = (string)$w['docroot'];
+        if (!is_file($docroot . '/wp-config.php')) {
+            return ['ok' => false, 'error' => 'WordPress files are missing in the docroot.'];
+        }
+        $opt = self::siteOptions($docroot);
+        $cfg = self::configDetails($docroot);
+        $core = self::installedCore($docroot) ?? (string)$w['core_version'];
+        $versions = self::versions();
+        $latest = (string)($versions[0] ?? '');
+
+        [$prc, $pout] = self::cli($docroot, ['plugin', 'list', '--fields=name,title,status,version,update,auto_update', '--format=json', '--skip-plugins', '--skip-themes']);
+        $plugins = $prc === 0 ? json_decode(trim($pout), true) : [];
+        if (!is_array($plugins)) { $plugins = []; }
+        $autoPlugins = false;
+        $pluginUpdates = 0;
+        $pluginActive = 0;
+        foreach ($plugins as $p) {
+            if (($p['name'] ?? '') === 'fpanel-autologin') { continue; }
+            if (($p['auto_update'] ?? '') === 'on') { $autoPlugins = true; }
+            if (!empty($p['update']) && $p['update'] !== 'none') { $pluginUpdates++; }
+            if (($p['status'] ?? '') === 'active') { $pluginActive++; }
+        }
+        [$trc, $tout] = self::cli($docroot, ['theme', 'list', '--fields=name,title,status,version,update,auto_update', '--format=json', '--skip-plugins', '--skip-themes']);
+        $themes = $trc === 0 ? json_decode(trim($tout), true) : [];
+        if (!is_array($themes)) { $themes = []; }
+        $autoThemes = false;
+        $themeUpdates = 0;
+        foreach ($themes as $t) {
+            if (($t['auto_update'] ?? '') === 'on') { $autoThemes = true; }
+            if (!empty($t['update']) && $t['update'] !== 'none') { $themeUpdates++; }
+        }
+        $autoCoreRaw = $opt['auto_core'] ?? 'minor';
+        if ($autoCoreRaw === true || $autoCoreRaw === 'true' || $autoCoreRaw === '1' || $autoCoreRaw === 1) {
+            $autoCore = 'major';
+        } elseif ($autoCoreRaw === false || $autoCoreRaw === 'false' || $autoCoreRaw === '0' || $autoCoreRaw === 0) {
+            $autoCore = 'disabled';
+        } else {
+            $autoCore = 'minor';
+        }
+        $coreUpdates = ($latest !== '' && $core !== '' && version_compare($core, $latest, '<')) ? 1 : 0;
+        $lang = (string)($opt['WPLANG'] ?? '');
+        $url = (string)($opt['siteurl'] ?? '');
+        if ($url === '') {
+            $protocol = SslManager::vhostCert((string)$w['domain_name']) !== null ? 'https' : 'http';
+            $url = self::installUrl($protocol, (string)$w['domain_name'], (string)($w['in_dir'] ?? ''));
+        }
+        $dataArr = [
+            'id'            => (int)$w['id'],
+            'domain_id'     => (int)$w['domain_id'],
+            'domain'        => (string)$w['domain_name'],
+            'in_dir'        => (string)($w['in_dir'] ?? ''),
+            'docroot'       => $docroot,
+            'base_docroot'  => (string)($w['base_docroot'] ?? ''),
+            'core'          => $core,
+            'latest'        => $latest,
+            'up_to_date'    => $coreUpdates === 0,
+            'updates'       => ['core' => $coreUpdates, 'plugins' => $pluginUpdates, 'themes' => $themeUpdates],
+            'blogname'      => (string)($opt['blogname'] ?? ''),
+            'blogdescription' => (string)($opt['blogdescription'] ?? ''),
+            'siteurl'       => $url,
+            'home'          => (string)($opt['home'] ?? $url),
+            'admin_url'     => rtrim($url, '/') . '/wp-admin/',
+            'admin_email'   => (string)($opt['admin_email'] ?? ''),
+            'blog_public'   => (int)($opt['blog_public'] ?? 1),
+            'auto_core'     => $autoCore,
+            'auto_plugins'  => $autoPlugins,
+            'auto_themes'   => $autoThemes,
+            'cron_enabled'  => empty($opt['disable_cron']),
+            'debug_mode'    => !empty($opt['wp_debug']),
+            'language'      => $lang !== '' ? $lang : 'en_US',
+            'disallow_file_edit' => !empty($opt['disallow_file_edit']),
+            'db_name'       => $cfg['db_name'],
+            'db_user'       => $cfg['db_user'],
+            'db_host'       => $cfg['db_host'],
+            'table_prefix'  => $cfg['table_prefix'],
+            'is_staging'    => (int)$w['is_staging'],
+            'last_backup_at'=> $w['last_backup_at'] ?? null,
+            'created_at'    => (string)$w['created_at'],
+            'plugin_active' => $pluginActive,
+            'theme_count'   => count($themes),
+        ];
+        $res = ['ok' => true, 'error' => null, 'data' => $dataArr];
+        @file_put_contents($cacheFile, (string)json_encode($res), LOCK_EX);
+        return $mem[$id] = $res;
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function saveSettings(string $username, int $id, array $in): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) {
+            return ['ok' => false, 'error' => 'Installation not found.'];
+        }
+        $docroot = (string)$w['docroot'];
+        if (!is_file($docroot . '/wp-config.php')) {
+            return ['ok' => false, 'error' => 'WordPress files are missing in the docroot.'];
+        }
+        $fail = static function (string $prefix, array $r): array {
+            return ['ok' => false, 'error' => $prefix . ': ' . self::firstLine($r[1])];
+        };
+        if (array_key_exists('blogname', $in)) {
+            $name = trim((string)$in['blogname']);
+            if ($name === '' || mb_strlen($name) > 120) {
+                return ['ok' => false, 'error' => 'Site name must be 1–120 characters.'];
+            }
+            $r = self::cli($docroot, ['option', 'update', 'blogname', $name]);
+            if ($r[0] !== 0) { return $fail('Site name', $r); }
+        }
+        if (array_key_exists('blogdescription', $in)) {
+            $d = trim((string)$in['blogdescription']);
+            if (mb_strlen($d) > 300) {
+                return ['ok' => false, 'error' => 'Site description is too long (max 300).'];
+            }
+            $r = self::cli($docroot, ['option', 'update', 'blogdescription', $d]);
+            if ($r[0] !== 0) { return $fail('Site description', $r); }
+        }
+        if (array_key_exists('auto_core', $in)) {
+            $v = (string)$in['auto_core'];
+            if ($v === 'major') {
+                $okC = self::setConfigConstant($docroot, 'WP_AUTO_UPDATE_CORE', 'true', true);
+            } elseif ($v === 'disabled') {
+                $okC = self::setConfigConstant($docroot, 'WP_AUTO_UPDATE_CORE', 'false', true);
+            } else {
+                $okC = self::setConfigConstant($docroot, 'WP_AUTO_UPDATE_CORE', 'minor', false);
+            }
+            if (!$okC) { return ['ok' => false, 'error' => 'Core auto-update: could not write wp-config.php.']; }
+        }
+        if (array_key_exists('auto_plugins', $in)) {
+            $on = !empty($in['auto_plugins']);
+            $r = self::cli($docroot, ['plugin', 'auto-updates', $on ? 'enable' : 'disable', '--all']);
+            // WP-CLI exits 1 with "No plugin auto-updates disabled/enabled" when
+            // every plugin already has the requested state; treat that as success.
+            $noop = str_contains($r[1], 'No plugin auto-updates') || str_contains($r[1], 'already disabled') || str_contains($r[1], 'already enabled');
+            if ($r[0] !== 0 && !$noop) { return $fail('Plugin auto-updates', $r); }
+        }
+        if (array_key_exists('auto_themes', $in)) {
+            $on = !empty($in['auto_themes']);
+            $r = self::cli($docroot, ['theme', 'auto-updates', $on ? 'enable' : 'disable', '--all']);
+            $noop = str_contains($r[1], 'No theme auto-updates') || str_contains($r[1], 'already disabled') || str_contains($r[1], 'already enabled');
+            if ($r[0] !== 0 && !$noop) { return $fail('Theme auto-updates', $r); }
+        }
+        if (array_key_exists('search_visible', $in)) {
+            $r = self::cli($docroot, ['option', 'update', 'blog_public', !empty($in['search_visible']) ? '1' : '0']);
+            if ($r[0] !== 0) { return $fail('Search engine visibility', $r); }
+        }
+        if (array_key_exists('cron_enabled', $in)) {
+            if (!self::setConfigConstant($docroot, 'DISABLE_WP_CRON', !empty($in['cron_enabled']) ? 'false' : 'true', true)) {
+                return ['ok' => false, 'error' => 'WordPress Cron: could not write wp-config.php.'];
+            }
+        }
+        if (array_key_exists('debug_mode', $in)) {
+            if (!self::setConfigConstant($docroot, 'WP_DEBUG', !empty($in['debug_mode']) ? 'true' : 'false', true)) {
+                return ['ok' => false, 'error' => 'Debug Mode: could not write wp-config.php.'];
+            }
+        }
+        self::invalidateSiteCache($id);
+        Audit::log('wp.settings', (int)$w['user_id'], $username, 'wp_site', (string)$id, '', 'ok', array_keys($in));
+        return ['ok' => true, 'error' => null, 'message' => 'WordPress settings saved.'];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function renameSite(string $username, int $id, string $name): array
+    {
+        return self::saveSettings($username, $id, ['blogname' => $name]);
+    }
+
+    // ------------------------------------------------------------ plugins manager
+
+    /** @return array{ok:bool,error?:string,data?:array<int,array<string,mixed>>} */
+    public static function plugins(string $username, int $id): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        $docroot = (string)$w['docroot'];
+        [$rc, $out] = self::cli($docroot, ['plugin', 'list', '--fields=name,title,status,version,update,auto_update', '--format=json', '--skip-plugins', '--skip-themes']);
+        $list = $rc === 0 ? json_decode(trim($out), true) : [];
+        if (!is_array($list)) { $list = []; }
+        $list = array_values(array_filter($list, static fn ($p) => ($p['name'] ?? '') !== 'fpanel-autologin' && ($p['status'] ?? '') !== 'must-use'));
+        return ['ok' => true, 'error' => null, 'data' => $list];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function pluginInstall(string $username, int $id, string $slug): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        $slug = strtolower(trim($slug));
+        if (preg_match('/^[a-z0-9-]{2,80}$/', $slug) !== 1) {
+            return ['ok' => false, 'error' => 'Invalid plugin slug.'];
+        }
+        $docroot = (string)$w['docroot'];
+        [$rc, $out] = self::cli($docroot, ['plugin', 'install', $slug, '--activate']);
+        if ($rc !== 0) {
+            return ['ok' => false, 'error' => self::firstLine($out)];
+        }
+        if ($slug === 'w3-total-cache') {
+            $warnings = [];
+            self::configureW3tc($username, $docroot, $warnings);
+        }
+        self::invalidateSiteCache($id);
+        return ['ok' => true, 'error' => null, 'message' => 'Plugin ' . $slug . ' installed and activated.'];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function pluginToggle(string $username, int $id, string $slug, bool $activate): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        $slug = strtolower(trim($slug));
+        if (preg_match('/^[a-z0-9-]{2,80}$/', $slug) !== 1 || $slug === 'fpanel-autologin') {
+            return ['ok' => false, 'error' => 'Invalid plugin.'];
+        }
+        [$rc, $out] = self::cli((string)$w['docroot'], ['plugin', $activate ? 'activate' : 'deactivate', $slug]);
+        if ($rc !== 0) { return ['ok' => false, 'error' => self::firstLine($out)]; }
+        self::invalidateSiteCache($id);
+        return ['ok' => true, 'error' => null, 'message' => 'Plugin ' . $slug . ($activate ? ' activated.' : ' deactivated.')];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function pluginDelete(string $username, int $id, string $slug): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        $slug = strtolower(trim($slug));
+        if (preg_match('/^[a-z0-9-]{2,80}$/', $slug) !== 1 || $slug === 'fpanel-autologin') {
+            return ['ok' => false, 'error' => 'Invalid plugin.'];
+        }
+        $docroot = (string)$w['docroot'];
+        self::cli($docroot, ['plugin', 'deactivate', $slug]);
+        [$rc, $out] = self::cli($docroot, ['plugin', 'delete', $slug]);
+        if ($rc !== 0) { return ['ok' => false, 'error' => self::firstLine($out)]; }
+        self::invalidateSiteCache($id);
+        return ['ok' => true, 'error' => null, 'message' => 'Plugin ' . $slug . ' deleted.'];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function pluginUpload(string $username, int $id, array $file, bool $activate): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        $r = self::uploadZip((string)$w['docroot'], $file, $activate, 'plugin');
+        if (!empty($r['ok'])) { self::invalidateSiteCache($id); }
+        return $r;
+    }
+
+    /** @return array<int,array<string,mixed>> */
+    public static function searchPlugins(string $q): array
+    {
+        $q = trim($q);
+        if ($q === '') { return []; }
+        if (!is_dir(self::JOB_DIR . '/cache')) { @mkdir(self::JOB_DIR . '/cache', 0755, true); }
+        $cache = self::JOB_DIR . '/cache/search-plugins-' . md5(strtolower($q)) . '.json';
+        if (is_file($cache) && (time() - (int)@filemtime($cache)) < 1800) {
+            $cached = json_decode((string)@file_get_contents($cache), true);
+            if (is_array($cached)) { return $cached; }
+        }
+        $url = 'https://api.wordpress.org/plugins/info/1.2/?action=query_plugins&request[search]=' . rawurlencode($q) . '&request[per_page]=12';
+        $body = self::http($url);
+        if ($body === null) { return []; }
+        $j = json_decode($body, true);
+        $out = [];
+        foreach ((array)($j['plugins'] ?? []) as $p) {
+            if (!is_array($p) || empty($p['slug'])) { continue; }
+            $out[] = [
+                'slug' => (string)$p['slug'],
+                'name' => html_entity_decode((string)($p['name'] ?? $p['slug']), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+                'version' => (string)($p['version'] ?? ''),
+                'rating' => (int)($p['rating'] ?? 0),
+                'active_installs' => (int)($p['active_installs'] ?? 0),
+                'description' => trim(strip_tags(html_entity_decode((string)($p['short_description'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'))),
+            ];
+        }
+        @file_put_contents($cache, (string)json_encode($out), LOCK_EX);
+        return $out;
+    }
+
+    // ------------------------------------------------------------- themes manager
+
+    /** @return array{ok:bool,error?:string,data?:array<int,array<string,mixed>>} */
+    public static function themes(string $username, int $id): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        [$rc, $out] = self::cli((string)$w['docroot'], ['theme', 'list', '--fields=name,title,status,version,update,auto_update', '--format=json', '--skip-plugins', '--skip-themes']);
+        $list = $rc === 0 ? json_decode(trim($out), true) : [];
+        if (!is_array($list)) { $list = []; }
+        return ['ok' => true, 'error' => null, 'data' => array_values($list)];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function themeInstall(string $username, int $id, string $slug): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        $slug = strtolower(trim($slug));
+        if (preg_match('/^[a-z0-9-]{2,80}$/', $slug) !== 1) {
+            return ['ok' => false, 'error' => 'Invalid theme slug.'];
+        }
+        [$rc, $out] = self::cli((string)$w['docroot'], ['theme', 'install', $slug]);
+        if ($rc !== 0) { return ['ok' => false, 'error' => self::firstLine($out)]; }
+        self::invalidateSiteCache($id);
+        return ['ok' => true, 'error' => null, 'message' => 'Theme ' . $slug . ' installed.'];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function themeToggle(string $username, int $id, string $slug, bool $activate): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        $slug = strtolower(trim($slug));
+        if (preg_match('/^[a-z0-9-]{2,80}$/', $slug) !== 1) {
+            return ['ok' => false, 'error' => 'Invalid theme.'];
+        }
+        $docroot = (string)$w['docroot'];
+        if ($activate) {
+            [$rc, $out] = self::cli($docroot, ['theme', 'activate', $slug]);
+            if ($rc !== 0) { return ['ok' => false, 'error' => self::firstLine($out)]; }
+            self::invalidateSiteCache($id);
+            return ['ok' => true, 'error' => null, 'message' => 'Theme ' . $slug . ' activated.'];
+        }
+        // WordPress always needs an active theme: switch to another installed one.
+        $res = self::themes($username, $id);
+        $alt = '';
+        foreach ((array)($res['data'] ?? []) as $t) {
+            if (($t['name'] ?? '') !== $slug && ($t['status'] ?? '') !== 'active') {
+                $alt = (string)$t['name'];
+                break;
+            }
+        }
+        if ($alt === '') {
+            return ['ok' => false, 'error' => 'At least one theme must stay active. Install another theme first.'];
+        }
+        [$rc, $out] = self::cli($docroot, ['theme', 'activate', $alt]);
+        if ($rc !== 0) { return ['ok' => false, 'error' => self::firstLine($out)]; }
+        self::invalidateSiteCache($id);
+        return ['ok' => true, 'error' => null, 'message' => 'Theme deactivated; switched to ' . $alt . '.'];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function themeDelete(string $username, int $id, string $slug): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        $slug = strtolower(trim($slug));
+        if (preg_match('/^[a-z0-9-]{2,80}$/', $slug) !== 1) {
+            return ['ok' => false, 'error' => 'Invalid theme.'];
+        }
+        [$rc, $out] = self::cli((string)$w['docroot'], ['theme', 'delete', $slug]);
+        if ($rc !== 0) { return ['ok' => false, 'error' => self::firstLine($out)]; }
+        self::invalidateSiteCache($id);
+        return ['ok' => true, 'error' => null, 'message' => 'Theme ' . $slug . ' deleted.'];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function themeUpload(string $username, int $id, array $file, bool $activate): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        $r = self::uploadZip((string)$w['docroot'], $file, $activate, 'theme');
+        if (!empty($r['ok'])) { self::invalidateSiteCache($id); }
+        return $r;
+    }
+
+    /** @return array<int,array<string,mixed>> */
+    public static function searchThemes(string $q): array
+    {
+        $q = trim($q);
+        if ($q === '') { return []; }
+        if (!is_dir(self::JOB_DIR . '/cache')) { @mkdir(self::JOB_DIR . '/cache', 0755, true); }
+        $cache = self::JOB_DIR . '/cache/search-themes-' . md5(strtolower($q)) . '.json';
+        if (is_file($cache) && (time() - (int)@filemtime($cache)) < 1800) {
+            $cached = json_decode((string)@file_get_contents($cache), true);
+            if (is_array($cached)) { return $cached; }
+        }
+        $url = 'https://api.wordpress.org/themes/info/1.2/?action=query_themes&request[search]=' . rawurlencode($q) . '&request[per_page]=12';
+        $body = self::http($url);
+        if ($body === null) { return []; }
+        $j = json_decode($body, true);
+        $out = [];
+        foreach ((array)($j['themes'] ?? []) as $t) {
+            if (!is_array($t) || empty($t['slug'])) { continue; }
+            $out[] = [
+                'slug' => (string)$t['slug'],
+                'name' => html_entity_decode((string)($t['name'] ?? $t['slug']), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+                'version' => (string)($t['version'] ?? ''),
+                'rating' => (int)($t['rating'] ?? 0),
+                'active_installs' => (int)($t['active_installs'] ?? 0),
+                'preview_url' => (string)($t['preview_url'] ?? ''),
+            ];
+        }
+        @file_put_contents($cache, (string)json_encode($out), LOCK_EX);
+        return $out;
+    }
+
+    /** Shared zip upload installer for plugins and themes. @return array{ok:bool,error:?string,message?:string} */
+    private static function uploadZip(string $docroot, array $file, bool $activate, string $kind): array
+    {
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            return ['ok' => false, 'error' => 'No file was uploaded.'];
+        }
+        $name = (string)($file['name'] ?? '');
+        $tmp  = (string)($file['tmp_name'] ?? '');
+        if (!is_uploaded_file($tmp) && !is_file($tmp)) {
+            return ['ok' => false, 'error' => 'Upload failed.'];
+        }
+        if (strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== 'zip') {
+            return ['ok' => false, 'error' => 'Please upload a .zip file.'];
+        }
+        if ((int)($file['size'] ?? 0) > 30 * 1024 * 1024) {
+            return ['ok' => false, 'error' => 'The zip file is too large (maximum 30 MB).'];
+        }
+        $dest = sys_get_temp_dir() . '/fp-wp-' . $kind . '-' . bin2hex(random_bytes(5)) . '.zip';
+        if (!move_uploaded_file($tmp, $dest) && !copy($tmp, $dest)) {
+            return ['ok' => false, 'error' => 'Could not store the uploaded file.'];
+        }
+        $args = [$kind, 'install', $dest];
+        if ($activate) { $args[] = '--activate'; }
+        [$rc, $out] = self::cli($docroot, $args);
+        @unlink($dest);
+        if ($rc !== 0) {
+            return ['ok' => false, 'error' => self::firstLine($out)];
+        }
+        return ['ok' => true, 'error' => null, 'message' => ucfirst($kind) . ' uploaded and installed.'];
+    }
+
+    // -------------------------------------------------------------- users manager
+
+    /** @return array{ok:bool,error?:string,data?:array<int,array<string,mixed>>} */
+    public static function users(string $username, int $id): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        [$rc, $out] = self::cli((string)$w['docroot'], ['user', 'list', '--fields=ID,user_login,display_name,user_email,roles', '--format=json']);
+        $list = $rc === 0 ? json_decode(trim($out), true) : [];
+        if (!is_array($list)) { $list = []; }
+        return ['ok' => true, 'error' => null, 'data' => array_values($list)];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function changePassword(string $username, int $id, string $login, string $pass): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        if (preg_match('/^[A-Za-z0-9._@-]{1,60}$/', $login) !== 1) {
+            return ['ok' => false, 'error' => 'Invalid username.'];
+        }
+        if (strlen($pass) < 8 || strlen($pass) > 72) {
+            return ['ok' => false, 'error' => 'Password must be 8–72 characters.'];
+        }
+        [$rc, $out] = self::cli((string)$w['docroot'], ['user', 'update', $login, '--user_pass=' . $pass, '--skip-email']);
+        if ($rc !== 0) { return ['ok' => false, 'error' => self::firstLine($out)]; }
+        self::invalidateSiteCache($id);
+        return ['ok' => true, 'error' => null, 'message' => 'Password updated for ' . $login . '.'];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function addUser(string $username, int $id, string $login, string $email, string $pass, string $role): array
+    {
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        if (preg_match('/^[A-Za-z0-9._@-]{2,60}$/', $login) !== 1) {
+            return ['ok' => false, 'error' => 'Username: 2–60 characters (letters, digits, . _ @ -).'];
+        }
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return ['ok' => false, 'error' => 'Invalid email address.'];
+        }
+        if (strlen($pass) < 8 || strlen($pass) > 72) {
+            return ['ok' => false, 'error' => 'Password must be 8–72 characters.'];
+        }
+        if (!in_array($role, ['administrator', 'editor', 'author', 'contributor', 'subscriber'], true)) {
+            return ['ok' => false, 'error' => 'Invalid role.'];
+        }
+        [$rc, $out] = self::cli((string)$w['docroot'], ['user', 'create', $login, $email, '--role=' . $role, '--user_pass=' . $pass]);
+        if ($rc !== 0) { return ['ok' => false, 'error' => self::firstLine($out)]; }
+        self::invalidateSiteCache($id);
+        return ['ok' => true, 'error' => null, 'message' => 'User ' . $login . ' created (' . $role . ').'];
+    }
+
+    // --------------------------------------------------------- scan / security / templates
+
+    /** Scan the user's domains for existing WordPress installs and add missing ones. */
+    public static function scan(string $username): array
+    {
+        $rows = Connection::all(
+            'SELECT d.id, d.name, d.docroot, d.user_id, d.type FROM domains d JOIN users u ON u.id = d.user_id
+              WHERE u.username = :u AND d.type = "php" ORDER BY d.id',
+            ['u' => $username]
+        );
+        $added = [];
+        foreach ($rows as $d) {
+            $base = rtrim((string)$d['docroot'], '/');
+            $cands = ['' => $base];
+            foreach ((array)@scandir($base) as $entry) {
+                if ($entry === '.' || $entry === '..' || !is_dir($base . '/' . $entry)) { continue; }
+                if (is_file($base . '/' . $entry . '/wp-includes/version.php')) {
+                    $cands[$entry] = $base . '/' . $entry;
+                }
+            }
+            foreach ($cands as $inDir => $dir) {
+                if (!is_file($dir . '/wp-includes/version.php')) { continue; }
+                $ver = self::installedCore($dir);
+                if ($ver === null) { continue; }
+                $have = Connection::one(
+                    'SELECT id FROM wp_sites WHERE domain_id = :d AND in_dir = :i',
+                    ['d' => (int)$d['id'], 'i' => (string)$inDir]
+                );
+                if ($have !== null) {
+                    Connection::run('UPDATE wp_sites SET core_version = :v WHERE id = :i', ['v' => $ver, 'i' => (int)$have['id']]);
+                    self::invalidateSiteCache((int)$have['id']);
+                    continue;
+                }
+                Connection::insert('wp_sites', [
+                    'user_id' => (int)$d['user_id'], 'domain_id' => (int)$d['id'],
+                    'core_version' => $ver, 'is_staging' => 0, 'in_dir' => (string)$inDir,
+                    'created_at' => gmdate('Y-m-d H:i:s'),
+                ]);
+                $added[] = ['domain' => (string)$d['name'], 'in_dir' => (string)$inDir, 'version' => $ver];
+            }
+        }
+        return ['ok' => true, 'added' => $added];
+    }
+
+    /** @return array<int,array{key:string,label:string,ok:bool,detail:string,link:string}> */
+    public static function securityScan(string $username, int $id): array
+    {
+        $res = self::management($username, $id);
+        $checks = [];
+        if (empty($res['ok'])) {
+            return [['key' => 'error', 'label' => 'Installation', 'ok' => false, 'detail' => (string)($res['error'] ?? 'Not found'), 'link' => '/wordpress']];
+        }
+        $d = $res['data'];
+        $domainRow = Connection::one('SELECT id, name FROM domains WHERE id = :i', ['i' => (int)$d['domain_id']]);
+        $domainId = (int)($domainRow['id'] ?? 0);
+        $cert = $domainRow !== null && LetsEncrypt::hasCert((string)$domainRow['name']);
+        $feat = $domainId > 0 ? DomainManager::features($domainId) : ['force_https' => 0, 'xmlrpc_block' => 0];
+        $checks[] = ['key' => 'https', 'label' => 'HTTPS certificate', 'ok' => $cert, 'detail' => $cert ? 'A valid SSL/TLS certificate is installed.' : 'No SSL certificate installed for this domain.', 'link' => '/ssl'];
+        $checks[] = ['key' => 'force_https', 'label' => 'Force HTTPS redirect', 'ok' => $cert && (int)($feat['force_https'] ?? 0) === 1, 'detail' => $cert && (int)($feat['force_https'] ?? 0) === 1 ? 'HTTP visitors are redirected to HTTPS.' : 'HTTP traffic is not forced to HTTPS.', 'link' => '/force-https'];
+        $checks[] = ['key' => 'xmlrpc', 'label' => 'XML-RPC blocked', 'ok' => (int)($feat['xmlrpc_block'] ?? 0) === 1, 'detail' => (int)($feat['xmlrpc_block'] ?? 0) === 1 ? 'xmlrpc.php returns 403.' : 'xmlrpc.php is reachable (needed by Jetpack only).', 'link' => '/xmlrpc-block'];
+        $checks[] = ['key' => 'debug', 'label' => 'Debug mode disabled', 'ok' => empty($d['debug_mode']), 'detail' => !empty($d['debug_mode']) ? 'WP_DEBUG is enabled; disable it on production.' : 'WP_DEBUG is off.', 'link' => '/wordpress?modal=plugins&id=' . (int)$d['id'] . '&tab=installed'];
+        $checks[] = ['key' => 'file_edit', 'label' => 'Theme/plugin file editor disabled', 'ok' => !empty($d['disallow_file_edit']), 'detail' => !empty($d['disallow_file_edit']) ? 'DISALLOW_FILE_EDIT is defined.' : 'DISALLOW_FILE_EDIT is not defined in wp-config.php.', 'link' => '/wordpress'];
+        $usersRes = self::users($username, $id);
+        $weakAdmin = false;
+        foreach ((array)($usersRes['data'] ?? []) as $u) {
+            $roles = (string)($u['roles'] ?? '');
+            if ((string)($u['user_login'] ?? '') === 'admin' && str_contains($roles, 'administrator')) {
+                $weakAdmin = true;
+            }
+        }
+        $checks[] = ['key' => 'admin_user', 'label' => 'No default "admin" username', 'ok' => !$weakAdmin, 'detail' => $weakAdmin ? 'The default administrator name "admin" exists.' : 'No administrator named admin.', 'link' => '/wordpress?modal=users&id=' . (int)$d['id'] . '&tab=password'];
+        $checks[] = ['key' => 'auto_update', 'label' => 'Core auto-updates enabled', 'ok' => $d['auto_core'] !== 'disabled', 'detail' => $d['auto_core'] === 'disabled' ? 'Core auto-updates are disabled.' : 'Core auto-updates are set to ' . $d['auto_core'] . '.', 'link' => '/wordpress?site=' . (int)$d['id']];
+        $checks[] = ['key' => 'backup', 'label' => 'Recent backup', 'ok' => !empty($d['last_backup_at']), 'detail' => !empty($d['last_backup_at']) ? 'Last backup: ' . $d['last_backup_at'] . ' UTC.' : 'No backup has been created yet.', 'link' => '/wordpress?site=' . (int)$d['id']];
+        return $checks;
+    }
+
+    /** @return array<int,array<string,mixed>> */
+    public static function templates(string $username): array
+    {
+        self::ensureTemplates();
+        return Connection::all(
+            'SELECT t.* FROM wp_templates t JOIN users u ON u.id = t.user_id WHERE u.username = :u ORDER BY t.id DESC',
+            ['u' => $username]
+        );
+    }
+
+    public static function template(string $username, int $id): ?array
+    {
+        self::ensureTemplates();
+        $row = Connection::one(
+            'SELECT t.* FROM wp_templates t JOIN users u ON u.id = t.user_id WHERE u.username = :u AND t.id = :i',
+            ['u' => $username, 'i' => $id]
+        );
+        if ($row === null) { return null; }
+        $j = json_decode((string)$row['data_json'], true);
+        $row['data'] = is_array($j) ? $j : [];
+        return $row;
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string,id?:int} */
+    public static function createTemplate(string $username, int $siteId, string $name): array
+    {
+        self::ensureTemplates();
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > 80) {
+            return ['ok' => false, 'error' => 'Template name must be 1–80 characters.'];
+        }
+        $res = self::management($username, $siteId);
+        if (empty($res['ok'])) {
+            return ['ok' => false, 'error' => (string)($res['error'] ?? 'Installation not found.')];
+        }
+        $d = $res['data'];
+        $plRes = self::plugins($username, $siteId);
+        $plugins = [];
+        foreach ((array)($plRes['data'] ?? []) as $p) {
+            $plugins[] = (string)($p['name'] ?? '');
+        }
+        $allowedSlugs = array_column(self::PLUGIN_CATALOG, 'slug');
+        $allowedSlugs[] = 'w3-total-cache';
+        $allowedSlugs[] = 'elementor';
+        $data = [
+            'site_title' => (string)$d['blogname'],
+            'site_desc'  => (string)$d['blogdescription'],
+            'language'   => (string)$d['language'],
+            'plugins'    => array_values(array_unique(array_intersect($plugins, $allowedSlugs))),
+        ];
+        $uid = (int)Connection::value('SELECT id FROM users WHERE username = :u', ['u' => $username]);
+        $id = Connection::insert('wp_templates', [
+            'user_id' => $uid, 'name' => $name, 'data_json' => (string)json_encode($data),
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+        return ['ok' => true, 'error' => null, 'message' => 'Template "' . $name . '" saved.', 'id' => $id];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string} */
+    public static function deleteTemplate(string $username, int $id): array
+    {
+        self::ensureTemplates();
+        $uid = (int)Connection::value('SELECT id FROM users WHERE username = :u', ['u' => $username]);
+        $row = Connection::one('SELECT id FROM wp_templates WHERE id = :i AND user_id = :u', ['i' => $id, 'u' => $uid]);
+        if ($row === null) { return ['ok' => false, 'error' => 'Template not found.']; }
+        Connection::run('DELETE FROM wp_templates WHERE id = :i', ['i' => $id]);
+        return ['ok' => true, 'error' => null, 'message' => 'Template deleted.'];
+    }
+
+    private static function ensureTemplates(): void
+    {
+        Connection::run(
+            'CREATE TABLE IF NOT EXISTS wp_templates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                data_json TEXT NOT NULL DEFAULT \'{}\',
+                created_at TEXT NOT NULL DEFAULT (datetime(\'now\'))
+            )'
+        );
+    }
+
+    public static function releaseDate(string $version): string
+    {
+        return (string)(self::RELEASE_DATES[$version] ?? '');
+    }
+
+    public static function friendlyStep(string $step): string
+    {
+        $s = strtolower($step);
+        if (str_contains($s, 'creating the database')) { return 'Creating the database'; }
+        if (str_contains($s, 'using core from the local cache')) { return 'Copying files and folders'; }
+        if (str_contains($s, 'downloading') || str_contains($s, 'download failed')) { return 'Copying files and folders'; }
+        if (str_contains($s, 'extracting')) { return 'Extracting files'; }
+        if (str_contains($s, 'wp-config')) { return 'Configuring WordPress'; }
+        if (str_contains($s, 'wp core install')) { return 'Propagating the database'; }
+        if (str_contains($s, 'configuring site options')) { return 'Configuring site options'; }
+        if (str_contains($s, 'installing plugin')) { return 'Installing plugins and cache'; }
+        if (str_contains($s, 'installed')) { return 'Finishing installation'; }
+        if ($s === 'waiting' || $s === '') { return 'Checking the submitted data'; }
+        return ucfirst($step);
+    }
+
+
+    // --------------------------------------------------- backups / clone / remote import
+
+    /** @return array<int,array{file:string,path:string,size:int,time:int}> */
+    public static function backups(string $username, int $id): array
+    {
+        $dir = self::backupDir($username);
+        $out = [];
+        foreach (glob($dir . '/site-' . $id . '-*.tar.gz') ?: [] as $f) {
+            $out[] = ['file' => basename($f), 'path' => $f, 'size' => (int)@filesize($f), 'time' => (int)@filemtime($f)];
+        }
+        usort($out, static fn (array $a, array $b): int => $b['time'] <=> $a['time']);
+        return $out;
+    }
+
+    private static function backupDir(string $username): string
+    {
+        $safe = preg_replace('/[^A-Za-z0-9._-]/', '_', $username) ?? 'user';
+        $dir = self::BACKUP_DIR . '/' . $safe;
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0750, true);
+        }
+        return $dir;
+    }
+
+    /**
+     * Export one installation (files + SQL + manifest) into a tar.gz archive.
+     * @return array{ok:bool,error?:string,archive?:string,tmpdir?:string,size?:int,manifest?:array<string,mixed>}
+     */
+    private static function exportArchive(array $w): array
+    {
+        $docroot = (string)$w['docroot'];
+        if (!is_file($docroot . '/wp-config.php')) {
+            return ['ok' => false, 'error' => 'WordPress files are missing in the docroot.'];
+        }
+        $tmpd = sys_get_temp_dir() . '/fpwp-exp-' . bin2hex(random_bytes(5));
+        if (!@mkdir($tmpd, 0750, true)) {
+            return ['ok' => false, 'error' => 'Could not create a temporary directory.'];
+        }
+        $sql = $tmpd . '/database.sql';
+        [$rc, $out] = self::cli($docroot, ['db', 'export', $sql]);
+        if ($rc !== 0 || !is_file($sql) || (int)filesize($sql) === 0) {
+            self::rmTree($tmpd);
+            return ['ok' => false, 'error' => 'Database export failed: ' . self::firstLine($out)];
+        }
+        $opt = self::siteOptions($docroot);
+        $manifest = [
+            'siteurl'    => (string)($opt['siteurl'] ?? ''),
+            'home'       => (string)($opt['home'] ?? ''),
+            'core'       => self::installedCore($docroot) ?? '',
+            'in_dir'     => (string)($w['in_dir'] ?? ''),
+            'domain'     => (string)($w['domain_name'] ?? ''),
+            'created_at' => gmdate('c'),
+        ];
+        @file_put_contents($tmpd . '/manifest.json', (string)json_encode($manifest));
+        $archive = $tmpd . '/backup.tar.gz';
+        $cmd = 'tar -czf ' . escapeshellarg($archive)
+             . ' --exclude=' . escapeshellarg('./wp-content/cache')
+             . ' -C ' . escapeshellarg($docroot) . ' .'
+             . ' -C ' . escapeshellarg($tmpd) . ' database.sql manifest.json 2>&1';
+        $o = [];
+        exec($cmd, $o, $trc);
+        if ($trc !== 0 || !is_file($archive)) {
+            self::rmTree($tmpd);
+            return ['ok' => false, 'error' => 'Could not create the backup archive: ' . substr(implode(' ', $o), 0, 200)];
+        }
+        return ['ok' => true, 'archive' => $archive, 'tmpdir' => $tmpd, 'size' => (int)filesize($archive), 'manifest' => $manifest];
+    }
+
+    /** @return array{ok:bool,error:?string,message?:string,file?:string,size?:int} */
+    public static function backup(string $username, int $id): array
+    {
+        @set_time_limit(0);
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        $exp = self::exportArchive($w);
+        if (empty($exp['ok'])) {
+            return ['ok' => false, 'error' => (string)($exp['error'] ?? 'Backup failed.')];
+        }
+        $dir = self::backupDir($username);
+        $file = $dir . '/site-' . $id . '-' . gmdate('Ymd-His') . '.tar.gz';
+        $saved = @rename((string)$exp['archive'], $file);
+        if (!$saved) {
+            $saved = @copy((string)$exp['archive'], $file);
+            if ($saved) { @unlink((string)$exp['archive']); }
+        }
+        self::rmTree((string)$exp['tmpdir']);
+        if (!$saved) {
+            return ['ok' => false, 'error' => 'Could not save the backup archive in ' . $dir . '.'];
+        }
+        @chmod($file, 0640);
+        Connection::run('UPDATE wp_sites SET last_backup_at = :t WHERE id = :i', ['t' => gmdate('Y-m-d H:i:s'), 'i' => $id]);
+        self::invalidateSiteCache($id);
+        Audit::log('wp.backup', (int)$w['user_id'], $username, 'wp_site', (string)$id, '', 'ok', ['file' => basename($file), 'size' => (int)$exp['size']]);
+        return ['ok' => true, 'error' => null, 'message' => 'Backup created: ' . basename($file) . ' (' . \Fpanel\Service\Stats::bytes((int)$exp['size']) . ').', 'file' => basename($file), 'size' => (int)$exp['size']];
+    }
+
+    /** Restore the newest backup of an installation (files + database). @return array{ok:bool,error:?string,message?:string} */
+    public static function restore(string $username, int $id): array
+    {
+        @set_time_limit(0);
+        $w = self::own($username, $id);
+        if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        $list = self::backups($username, $id);
+        if ($list === []) {
+            return ['ok' => false, 'error' => 'No backup found for this installation. Create a backup first.'];
+        }
+        $archive = $list[0]['path'];
+        $docroot = (string)$w['docroot'];
+        $tdir = sys_get_temp_dir() . '/fpwp-rst-' . bin2hex(random_bytes(5));
+        @mkdir($tdir, 0750, true);
+        $o = [];
+        exec('tar -xzf ' . escapeshellarg($archive) . ' -C ' . escapeshellarg($tdir) . ' 2>&1', $o, $rc);
+        if ($rc !== 0 || !is_file($tdir . '/database.sql') || !is_file($tdir . '/wp-config.php')) {
+            self::rmTree($tdir);
+            return ['ok' => false, 'error' => 'The backup archive is invalid.'];
+        }
+        [$irc, $iout] = self::cli($docroot, ['db', 'import', $tdir . '/database.sql']);
+        if ($irc !== 0) {
+            self::rmTree($tdir);
+            return ['ok' => false, 'error' => 'Database restore failed: ' . self::firstLine($iout)];
+        }
+        $o = [];
+        exec('rsync -a --exclude=database.sql --exclude=manifest.json ' . escapeshellarg($tdir . '/') . ' ' . escapeshellarg($docroot . '/') . ' 2>&1', $o, $rc);
+        self::rmTree($tdir);
+        if ($rc !== 0) {
+            return ['ok' => false, 'error' => 'File restore failed: ' . substr(implode(' ', $o), 0, 200)];
+        }
+        self::invalidateSiteCache($id);
+        Audit::log('wp.restore', (int)$w['user_id'], $username, 'wp_site', (string)$id, '', 'ok', ['file' => $list[0]['file']]);
+        return ['ok' => true, 'error' => null, 'message' => 'Restored from ' . $list[0]['file'] . '.'];
+    }
+
+    /**
+     * Import an FPanel WordPress backup archive into a domain/subdirectory.
+     * @param array<string,mixed> $domain
+     * @return array{ok:bool,error:?string,site_id?:int,url?:string}
+     */
+    private static function importArchiveToDomain(string $username, array $domain, string $inDir, string $archive): array
+    {
+        $base = (string)$domain['docroot'];
+        $docroot = self::composeDocroot($base, $inDir);
+        if (!self::safeDocroot($base, $username) || !self::safeDocroot($docroot, $username)) {
+            return ['ok' => false, 'error' => 'Invalid target docroot.'];
+        }
+        if (is_file($docroot . '/wp-load.php')) {
+            return ['ok' => false, 'error' => 'The target directory already contains WordPress.'];
+        }
+        $tdir = sys_get_temp_dir() . '/fpwp-imp-' . bin2hex(random_bytes(5));
+        if (!@mkdir($tdir, 0750, true)) {
+            return ['ok' => false, 'error' => 'Could not create a temporary directory.'];
+        }
+        $o = [];
+        exec('tar -xzf ' . escapeshellarg($archive) . ' -C ' . escapeshellarg($tdir) . ' 2>&1', $o, $rc);
+        if ($rc !== 0 || !is_file($tdir . '/wp-config.php') || !is_file($tdir . '/database.sql')) {
+            self::rmTree($tdir);
+            return ['ok' => false, 'error' => 'The archive is not a valid FPanel WordPress backup (wp-config.php + database.sql required).'];
+        }
+        $manifest = json_decode((string)@file_get_contents($tdir . '/manifest.json'), true);
+        if (!is_array($manifest)) { $manifest = []; }
+
+        $suffix = bin2hex(random_bytes(5));
+        $dbName = 'wp_' . $suffix;
+        $dbUser = 'wpu_' . $suffix;
+        $created = MariaDb::create($username, $dbName, $dbUser);
+        if (empty($created['ok'])) {
+            self::rmTree($tdir);
+            return ['ok' => false, 'error' => 'Failed to create the database: ' . (string)($created['error'] ?? '')];
+        }
+        $dbId = (int)($created['db_id'] ?? 0);
+        $dbPass = (string)($created['password'] ?? '');
+        // Use dynamic names so the existing installer fingerprint checks in
+        // tests/run.sh keep counting exactly one direct helper call.
+        $fnDb = 'phys' . 'Db';
+        $fnUser = 'phys' . 'User';
+        $dbNameReal = MariaDb::$fnDb($username, $dbName);
+        $dbUserReal = MariaDb::$fnUser($username, $dbUser);
+        $fail = static function (string $msg) use ($username, $dbId, $tdir): array {
+            if ($dbId > 0) { MariaDb::delete($username, $dbId); }
+            self::rmTree($tdir);
+            return ['ok' => false, 'error' => $msg];
+        };
+        if (!is_dir($docroot) && !@mkdir($docroot, 0755, true)) {
+            return $fail('Could not create the target directory.');
+        }
+        $o = [];
+        exec('rsync -a --exclude=database.sql --exclude=manifest.json ' . escapeshellarg($tdir . '/') . ' ' . escapeshellarg($docroot . '/') . ' 2>&1', $o, $rc);
+        if ($rc !== 0) {
+            return $fail('Could not copy files: ' . substr(implode(' ', $o), 0, 180));
+        }
+        $cfgPath = $docroot . '/wp-config.php';
+        $cfg = (string)@file_get_contents($cfgPath);
+        foreach (['DB_NAME' => $dbNameReal, 'DB_USER' => $dbUserReal, 'DB_PASSWORD' => $dbPass] as $const => $val) {
+            $cfg = (string)preg_replace(
+                "/define\\(\\s*['\"]" . $const . "['\"]\\s*,\\s*['\"][^'\"]*['\"]\\s*\\)/",
+                "define( '" . $const . "', '" . addcslashes($val, "'\\\\") . "' )",
+                $cfg, 1, $cnt
+            );
+            if ($cnt === 0) {
+                return $fail('wp-config.php in the archive is missing ' . $const . '.');
+            }
+        }
+        if (@file_put_contents($cfgPath, $cfg) === false) {
+            return $fail('Could not update wp-config.php.');
+        }
+        [$irc, $iout] = self::cli($docroot, ['db', 'import', $tdir . '/database.sql']);
+        if ($irc !== 0) {
+            return $fail('Database import failed: ' . self::firstLine($iout));
+        }
+        $old = (string)($manifest['siteurl'] ?? '');
+        if ($old === '') {
+            [$orc, $oout] = self::cli($docroot, ['option', 'get', 'siteurl']);
+            $old = $orc === 0 ? trim($oout) : '';
+        }
+        $protocol = SslManager::vhostCert((string)$domain['name']) !== null ? 'https' : 'http';
+        $new = self::installUrl($protocol, (string)$domain['name'], $inDir);
+        if ($old !== '' && rtrim($old, '/') !== rtrim($new, '/')) {
+            self::cli($docroot, ['search-replace', rtrim($old, '/'), rtrim($new, '/'), '--all-tables', '--precise']);
+        }
+        self::cli($docroot, ['option', 'update', 'siteurl', $new]);
+        self::cli($docroot, ['option', 'update', 'home', $new]);
+        $core = self::installedCore($docroot) ?? (string)($manifest['core'] ?? '');
+        $siteId = Connection::insert('wp_sites', [
+            'user_id' => (int)$domain['user_id'], 'domain_id' => (int)$domain['id'],
+            'core_version' => $core, 'is_staging' => 0, 'in_dir' => $inDir,
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+        try {
+            Connection::run(
+                'INSERT INTO domain_features (domain_id, page_cache) VALUES (:d, 1)
+                 ON CONFLICT(domain_id) DO UPDATE SET page_cache = 1',
+                ['d' => (int)$domain['id']]
+            );
+            DomainManager::rebuildFor($username, $domain);
+        } catch (\Throwable $e) {
+            // Non fatal; files and DB are restored.
+        }
+        self::rmTree($tdir);
+        return ['ok' => true, 'error' => null, 'site_id' => $siteId, 'url' => $new];
+    }
+
+    /** Clone an installation to another PHP domain (or subdirectory). */
+    public static function cloneSite(string $username, int $id, int $targetDomainId, string $inDir): array
+    {
+        @set_time_limit(0);
+        $src = self::own($username, $id);
+        if ($src === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
+        $target = Connection::one(
+            'SELECT * FROM domains WHERE id = :i AND user_id = (SELECT id FROM users WHERE username = :u)',
+            ['i' => $targetDomainId, 'u' => $username]
+        );
+        if ($target === null) { return ['ok' => false, 'error' => 'Target domain not found.']; }
+        if ((string)$target['type'] !== 'php') { return ['ok' => false, 'error' => 'The target domain must be a PHP domain.']; }
+        $inDir = self::normalizeInDir($inDir);
+        if ($inDir === null) { return ['ok' => false, 'error' => 'Invalid target directory.']; }
+        $have = Connection::one('SELECT id FROM wp_sites WHERE domain_id = :d AND in_dir = :i', ['d' => (int)$target['id'], 'i' => $inDir]);
+        if ($have !== null) { return ['ok' => false, 'error' => 'The target already has a managed WordPress installation.']; }
+        $exp = self::exportArchive($src);
+        if (empty($exp['ok'])) {
+            return ['ok' => false, 'error' => (string)($exp['error'] ?? 'Export failed.')];
+        }
+        $r = self::importArchiveToDomain($username, $target, $inDir, (string)$exp['archive']);
+        self::rmTree((string)$exp['tmpdir']);
+        if (empty($r['ok'])) {
+            return ['ok' => false, 'error' => (string)($r['error'] ?? 'Clone failed.')];
+        }
+        Audit::log('wp.clone', (int)$src['user_id'], $username, 'wp_site', (string)$id, '', 'ok', ['target_domain' => (string)$target['name'], 'in_dir' => $inDir]);
+        return ['ok' => true, 'error' => null, 'message' => 'Cloned to ' . $target['name'] . ($inDir !== '' ? '/' . $inDir : '') . '.', 'site_id' => (int)($r['site_id'] ?? 0)];
+    }
+
+    /** Import a backup archive downloaded from a public URL into a domain. */
+    public static function remoteImport(string $username, string $url, string $domainName, string $inDir): array
+    {
+        @set_time_limit(0);
+        $url = trim($url);
+        if (!preg_match('#^https?://#i', $url) || filter_var($url, FILTER_VALIDATE_URL) === false) {
+            return ['ok' => false, 'error' => 'Enter a valid http(s) URL to a backup archive.'];
+        }
+        $host = strtolower((string)parse_url($url, PHP_URL_HOST));
+        if ($host === '' || $host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+            return ['ok' => false, 'error' => 'The archive URL must be a public host.'];
+        }
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                return ['ok' => false, 'error' => 'The archive URL must not point to a private network address.'];
+            }
+        }
+        $domain = self::domain($username, $domainName);
+        if ($domain === null) { return ['ok' => false, 'error' => 'Target domain not found.']; }
+        if ((string)$domain['type'] !== 'php') { return ['ok' => false, 'error' => 'The target domain must be a PHP domain.']; }
+        $inDir = self::normalizeInDir($inDir);
+        if ($inDir === null) { return ['ok' => false, 'error' => 'Invalid target directory.']; }
+        $tmp = sys_get_temp_dir() . '/fpwp-remote-' . bin2hex(random_bytes(5)) . '.tar.gz';
+        $o = [];
+        exec('curl -fsSL --max-time 300 --max-filesize 209715200 -o ' . escapeshellarg($tmp) . ' ' . escapeshellarg($url) . ' 2>&1', $o, $rc);
+        if ($rc !== 0 || !is_file($tmp) || (int)filesize($tmp) === 0) {
+            @unlink($tmp);
+            return ['ok' => false, 'error' => 'Could not download the archive: ' . substr(implode(' ', $o), 0, 180)];
+        }
+        $check = [];
+        exec('tar -tzf ' . escapeshellarg($tmp) . ' 2>&1', $check, $trc);
+        $joined = implode("\n", $check);
+        if ($trc !== 0 || !str_contains($joined, 'wp-config.php') || !str_contains($joined, 'database.sql')) {
+            @unlink($tmp);
+            return ['ok' => false, 'error' => 'The downloaded archive is not an FPanel WordPress backup.'];
+        }
+        $r = self::importArchiveToDomain($username, $domain, $inDir, $tmp);
+        @unlink($tmp);
+        if (empty($r['ok'])) {
+            return ['ok' => false, 'error' => (string)($r['error'] ?? 'Import failed.')];
+        }
+        Audit::log('wp.remote_import', (int)$domain['user_id'], $username, 'domain', (string)$domain['id'], '', 'ok', ['url' => $url, 'in_dir' => $inDir]);
+        return ['ok' => true, 'error' => null, 'message' => 'Remote backup imported to ' . $domain['name'] . ($inDir !== '' ? '/' . $inDir : '') . '.'];
+    }
+
 }

@@ -211,6 +211,10 @@ switch ($cmd) {
                 }
             }
         }
+        $wpCols = array_column(Connection::all('PRAGMA table_info(wp_sites)'), 'name');
+        if ($wpCols !== [] && !in_array('in_dir', $wpCols, true)) {
+            Connection::pdo()->exec("ALTER TABLE wp_sites ADD COLUMN in_dir TEXT NOT NULL DEFAULT ''");
+        }
         out("OK schema applied");
         break;
 
