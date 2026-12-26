@@ -422,7 +422,7 @@ $editorAssets = is_array($edit);
                       <?php if ($trashMode): ?>
                         <span class="fmgr-name"><?= $e($name) ?></span>
                       <?php else: ?>
-                        <a class="fmgr-name" href="<?= $e($href) ?>" title="<?= $e($name) ?>"><?= $e($name) ?></a>
+                        <a class="fmgr-name" href="<?= $e($href) ?>" title="<?= $e($name) ?>"<?= ($editable || $htmlEdit) ? ' target="_blank" rel="noopener"' : '' ?>><?= $e($name) ?></a>
                       <?php endif; ?>
                       <?php if (($trashMode || $searchMode) && $origin !== ''): ?>
                         <span class="fmgr-origin" title="<?= $e($origin) ?>"><?= $trashMode ? 'from' : 'in' ?> /<?= $e($origin) ?></span>
@@ -869,7 +869,12 @@ $editorAssets = is_array($edit);
         var tr = ev.target.closest('tr.fmgr-row');
         if (!tr) { return; }
         var a = tr.querySelector('a.fmgr-name');
-        if (a && a.href) { window.location.href = a.href; }
+        if (a && a.href) {
+          // Editable files open the code editor in a new tab (cPanel behaviour);
+          // folders navigate in this tab.
+          if (a.target === '_blank') { window.open(a.href, '_blank'); }
+          else { window.location.href = a.href; }
+        }
       });
     }
 
@@ -1117,7 +1122,7 @@ $editorAssets = is_array($edit);
         return;
       }
       if (kind === 'edit' || kind === 'html') {
-        window.location.href = '/files?path=' + encodeURIComponent(curPath) + '&edit=' + encodeURIComponent(name);
+        window.open('/files?path=' + encodeURIComponent(curPath) + '&edit=' + encodeURIComponent(name), '_blank');
         return;
       }
       if (kind === 'copy' || kind === 'move') {
@@ -1176,7 +1181,10 @@ $editorAssets = is_array($edit);
     var dir = tr.getAttribute('data-dir') === '1';
     if (act === 'open') {
       var a = tr.querySelector('a.fmgr-name');
-      if (a && a.href) { window.location.href = a.href; }
+      if (a && a.href) {
+        if (a.target === '_blank') { window.open(a.href, '_blank'); }
+        else { window.location.href = a.href; }
+      }
       return;
     }
     if (act === 'download' && !dir) {
@@ -1188,7 +1196,7 @@ $editorAssets = is_array($edit);
       return;
     }
     if (act === 'edit' || act === 'html') {
-      window.location.href = '/files?path=' + encodeURIComponent(folder) + '&edit=' + encodeURIComponent(name);
+      window.open('/files?path=' + encodeURIComponent(folder) + '&edit=' + encodeURIComponent(name), '_blank');
       return;
     }
     // Everything else reuses the toolbar handler so the same modal and

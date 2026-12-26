@@ -458,6 +458,7 @@ eq "HTTP CodeMirror asset -> 200" "$(getc "$JF" "$BASE/assets/vendor/codemirror/
 eq "HTTP file-editor.js asset -> 200" "$(getc "$JF" "$BASE/assets/js/file-editor.js")" 200
 has "listing has select-all checkbox" "$(body "$JF" "$BASE/files")" 'class="fmgr-checkall"'
 has "rows have checkbox selection" "$(body "$JF" "$BASE/files")" 'class="fm-row fmgr-check"'
+has "editable file links open a new tab" "$(body "$JF" "$BASE/files")" 'target="_blank" rel="noopener"'
 has "context menu container rendered" "$(body "$JF" "$BASE/files")" 'id="fm-ctx"'
 eq "HTTP download file contents correct" "$(body "$JF" "$BASE/files/download?path=&name=testdown.txt")" "download-body"
 eq "HTTP download traversal -> 404" "$(getc "$JF" "$BASE/files/download?path=&name=../fpanel.php")" 404
