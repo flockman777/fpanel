@@ -481,25 +481,44 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
     </div>
 
     <!-- ============================ editor (when ?edit=) ============================ -->
+    <!-- Opens as an overlay so clicking Edit / HTML Editor immediately shows the editor. -->
     <?php if (is_array($edit)): ?>
-      <section class="fp-fm-editor">
-        <div class="fp-fm-editor-head">
-          <i data-lucide="file-code" class="h-4 w-4"></i>
-          <span><?= $e((string)$edit['name']) ?></span>
-          <a href="/files<?= $cur !== '' ? '?path=' . $q($cur) : '' ?>" class="ml-auto" title="Close"><i data-lucide="x" class="h-4 w-4"></i></a>
-        </div>
-        <form method="post" action="/files/save">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="path" value="<?= $e($cur) ?>">
-          <input type="hidden" name="name" value="<?= $e((string)$edit['name']) ?>">
-          <textarea name="body" rows="20" spellcheck="false"><?= $e((string)$edit['body']) ?></textarea>
-          <div class="fp-fm-editor-foot">
-            <button type="submit" class="btn-primary h-8 px-3 text-xs"><i data-lucide="save" class="h-3.5 w-3.5"></i>Save</button>
-            <a href="/files<?= $cur !== '' ? '?path=' . $q($cur) : '' ?>" class="fp-btn-plain text-xs no-underline">Close</a>
-            <span class="text-xs text-slate-500"><?= $e($fmtSize(strlen((string)$edit['body']))) ?></span>
+      <div class="fp-fm-editor-overlay">
+        <section class="fp-fm-editor" role="dialog" aria-modal="true" aria-labelledby="fp-fm-editor-title">
+          <div class="fp-fm-editor-head">
+            <i data-lucide="file-code" class="h-4 w-4"></i>
+            <span id="fp-fm-editor-title"><?= $e((string)$edit['name']) ?></span>
+            <span class="fp-fm-editor-path">/<?= $e($cur !== '' ? $cur . '/' : '') ?><?= $e((string)$edit['name']) ?></span>
+            <a href="/files<?= $cur !== '' ? '?path=' . $q($cur) : '' ?>" class="ml-auto fp-fm-editor-close" title="Close"><i data-lucide="x" class="h-4 w-4"></i></a>
           </div>
-        </form>
-      </section>
+          <form method="post" action="/files/save">
+            <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+            <input type="hidden" name="path" value="<?= $e($cur) ?>">
+            <input type="hidden" name="name" value="<?= $e((string)$edit['name']) ?>">
+            <textarea name="body" rows="24" spellcheck="false" autofocus><?= $e((string)$edit['body']) ?></textarea>
+            <div class="fp-fm-editor-foot">
+              <button type="submit" class="btn-primary h-8 px-3 text-xs"><i data-lucide="save" class="h-3.5 w-3.5"></i>Save</button>
+              <a href="/files<?= $cur !== '' ? '?path=' . $q($cur) : '' ?>" class="fp-btn-plain text-xs no-underline">Close</a>
+              <span class="text-xs text-slate-500"><?= $e($fmtSize(strlen((string)$edit['body']))) ?></span>
+              <span class="fp-fm-editor-hint">Ctrl/⌘ + S to save</span>
+            </div>
+          </form>
+        </section>
+      </div>
+      <script>
+      (function () {
+        var box = document.querySelector('.fp-fm-editor-overlay textarea');
+        if (!box) { return; }
+        var form = box.form;
+        try { box.focus(); box.setSelectionRange(0, 0); box.scrollTop = 0; } catch (err) {}
+        document.addEventListener('keydown', function (ev) {
+          if ((ev.ctrlKey || ev.metaKey) && (ev.key === 's' || ev.key === 'S')) {
+            ev.preventDefault();
+            if (form && form.requestSubmit) { form.requestSubmit(); } else if (form) { form.submit(); }
+          }
+        });
+      })();
+      </script>
     <?php endif; ?>
 
     <!-- ============================ action modal ============================ -->

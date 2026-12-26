@@ -450,6 +450,7 @@ CF=$(csrf "$JF")
 post "$JF" -o /dev/null --data-urlencode "_csrf=$CF" --data-urlencode "path=" --data-urlencode "name=testedit.php" --data-urlencode "body=<?php // PHP_EDIT_OK" "$BASE/files/save"
 eq "HTTP save writes a .php file" "$(fme "echo (int)str_contains((string)file_get_contents(\"$H/testedit.php\"), \"PHP_EDIT_OK\");")" 1
 eq "HTTP view renders .php source" "$(body "$JF" "$BASE/files/view?path=&name=testedit.php" | grep -c 'PHP_EDIT_OK')" 1
+has "editor opens as overlay (visible without scrolling)" "$(body "$JF" "$BASE/files?path=&edit=testedit.php")" 'class="fp-fm-editor-overlay"'
 has "listing has select-all checkbox" "$(body "$JF" "$BASE/files")" 'class="fmgr-checkall"'
 has "rows have checkbox selection" "$(body "$JF" "$BASE/files")" 'class="fm-row fmgr-check"'
 has "context menu container rendered" "$(body "$JF" "$BASE/files")" 'id="fm-ctx"'

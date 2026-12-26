@@ -348,6 +348,11 @@ html.dark { color-scheme: dark; }
 .dark .fp-fm-menu .is-danger:hover { background: rgba(244, 63, 94, .12); }
 .dark .fp-fm-editor-head { background: #0f1a2c; border-bottom-color: #22304a; color: #c3d2e0; }
 .dark .fp-fm-editor textarea { background: #0b1526; color: #dbe5ef; }
+.dark .fp-fm-editor-overlay { background: rgba(3, 9, 18, .7); }
+.dark .fp-fm-editor-overlay .fp-fm-editor { border-color: #2a3c57; }
+.dark .fp-fm-editor-overlay a.fp-fm-editor-close:hover { background: #1b2c45; color: #dbe5ef !important; }
+.dark .fp-fm-editor-hint { color: #7f92a6; }
+.dark .fp-fm-editor-path { color: #7f92a6; }
 
 .dark .fp-modal-box { background: #111b2e; border-color: #22304a; box-shadow: 0 24px 48px -18px rgba(0, 0, 0, .7); }
 .dark .fp-modal-head { background: #0f1a2c; border-bottom-color: #22304a; }
@@ -628,6 +633,36 @@ html.dark { color-scheme: dark; }
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.6;
 }
 .fp-fm-editor-foot { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid #e8eef3; }
+/* The editor is a modal overlay so clicking Edit / HTML Editor is always visible,
+   regardless of how far down the page the file table is. */
+.fp-fm-editor-overlay {
+  position: fixed; inset: 0; z-index: 80;
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px; background: rgba(10, 20, 32, .56);
+}
+.fp-fm-editor-overlay .fp-fm-editor {
+  display: flex; flex-direction: column;
+  width: min(1040px, 100%); max-height: calc(100vh - 36px);
+  margin: 0; border-radius: 4px; border-color: #c4cfd9;
+  box-shadow: 0 26px 70px rgba(3, 10, 22, .45);
+}
+.fp-fm-editor-overlay .fp-fm-editor form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.fp-fm-editor-overlay .fp-fm-editor-head { flex-shrink: 0; min-height: 40px; padding: 6px 12px; font-size: 13px; }
+.fp-fm-editor-path {
+  margin-left: 6px; color: #8295a6; font-size: 11.5px; font-weight: 500;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.fp-fm-editor-overlay a.fp-fm-editor-close {
+  display: inline-grid; place-items: center; width: 26px; height: 26px;
+  border-radius: 3px; color: #607689 !important;
+}
+.fp-fm-editor-overlay a.fp-fm-editor-close:hover { background: #e8eef4; color: #22384b !important; }
+.fp-fm-editor-overlay .fp-fm-editor textarea {
+  flex: 1 1 auto; min-height: 180px; height: calc(100vh - 194px); max-height: none;
+  resize: none; tab-size: 4;
+}
+.fp-fm-editor-overlay .fp-fm-editor-foot { flex-shrink: 0; }
+.fp-fm-editor-hint { margin-left: auto; color: #8b9aa8; font-size: 11px; }
 
 /* modal */
 #fm-modal {
