@@ -10,7 +10,7 @@
  */
 $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $assetV = trim((string)@file_get_contents(FPANEL_ROOT . '/app/public/assets/VERSION') ?: '') ?: '1';
-$items = (array)($items ?? []);
+$wpItems = (array)($items ?? []);
 $modal = (string)($modal ?? '');
 $modalTab = (string)($modalTab ?? '');
 $modalQ = (string)($modalQ ?? '');
@@ -18,16 +18,18 @@ $modalId = (int)($modalId ?? 0);
 $modalData = (array)($modalData ?? []);
 $activeSite = $activeSite ?? null;
 $username = (string)($me['username'] ?? '');
-$bodyClass = 'wps-body' . ($modal !== '' ? ' modal-open' : '');
+$bodyClass = $modal !== '' ? 'modal-open' : '';
 $firstSiteId = 0;
-foreach ($items as $it) { if (!empty($it['m']['id'])) { $firstSiteId = (int)$it['m']['id']; break; } }
+foreach ($wpItems as $it) { if (!empty($it['m']['id'])) { $firstSiteId = (int)$it['m']['id']; break; } }
 ?>
 <?php require __DIR__ . '/layout/head.php'; ?>
-<div class="wps-shell">
-  <div class="wps-welcome">Welcome <?= $e($username) ?></div>
-  <div class="wps-wrap is-mgmt">
+<?php require __DIR__ . '/layout/topbar.php'; ?>
+<?php require __DIR__ . '/layout/nav.php'; ?>
+<main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
+  <div class="wps-embed wps-wrap is-mgmt">
+    <div class="wps-welcome">Welcome <?= $e($username) ?></div>
     <div class="wps-mgmt-head">
-      <img src="/assets/img/wordpress-standard.png" alt="WordPress" width="44" height="44">
+      <img src="/assets/img/wordpress-wmark.png" alt="WordPress" width="44" height="44">
       <h1>WordPress Management</h1>
     </div>
 
@@ -48,10 +50,10 @@ foreach ($items as $it) { if (!empty($it['m']['id'])) { $firstSiteId = (int)$it[
       <input type="checkbox" data-wps-check-all aria-label="Select all installations">
     </div>
     <div class="wps-inst-list">
-      <?php if ($items === []): ?>
+      <?php if ($wpItems === []): ?>
         <div class="wps-empty">No WordPress installation yet. Click <b>Install</b> to create one, or <b>Scan</b> to find existing installations in your domains.</div>
       <?php endif; ?>
-      <?php foreach ($items as $it):
+      <?php foreach ($wpItems as $it):
         $m = $it['m'] ?? null;
         if (!is_array($m)) {
           $row = (array)($it['row'] ?? []);
@@ -234,9 +236,9 @@ foreach ($items as $it) { if (!empty($it['m']['id'])) { $firstSiteId = (int)$it[
       </select>
       <button class="wps-btn wps-btn-dark">Go</button>
     </form>
+    <?php require __DIR__ . '/partials/wp-footer.php'; ?>
   </div>
-  <?php require __DIR__ . '/partials/wp-footer.php'; ?>
-</div>
+</main>
 
 <?php if ($modal !== ''): ?>
 <div class="wps-modal-backdrop">

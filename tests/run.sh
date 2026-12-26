@@ -2196,8 +2196,8 @@ hasnt "wp manager: no tab hides the panel" \
   "$(body "$UT" "$BASE/wordpress")" 'id="wp-tabs"'
 hasnt "wp manager: no data-panel attribute" \
   "$(body "$UT" "$BASE/wordpress")" 'data-panel='
-has "wp manager: uses the official WordPress logo (standard)" \
-  "$(body "$UT" "$BASE/wordpress")" 'wordpress-standard.png'
+has "wp manager: uses the official WordPress logo (wmark)" \
+  "$(body "$UT" "$BASE/wordpress")" 'wordpress-wmark.png'
 hasnt "wp manager: no made-up SVG" \
   "$(body "$UT" "$BASE/wordpress")" 'wordpress.svg'
 eq "wp manager: official wmark logo available" \

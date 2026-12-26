@@ -18,7 +18,7 @@ $tabs = [
 ];
 ?>
 <div class="wps-wphead">
-  <span class="wps-wphead-logo"><img src="/assets/img/wordpress-standard.png" alt="WordPress" width="58" height="58"></span>
+  <span class="wps-wphead-logo"><img src="/assets/img/wordpress-wmark.png" alt="WordPress" width="58" height="58"></span>
   <div style="flex:1;min-width:0">
     <div class="wps-wphead-name">WordPress
       <span class="wps-stars" aria-label="4.5 out of 5 stars">★★★★<span class="is-dim">★</span></span>

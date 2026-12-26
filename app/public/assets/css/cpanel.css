@@ -3039,3 +3039,24 @@ body.wps-body.modal-open { overflow: hidden; }
 .dark .wps-ptile { background: #111b2e; border-color: #24324a; }
 .dark .wps-ptile.is-checked { background: #10251c; border-color: #2f8a55; }
 .dark .wps-ptile-vendor { color: #8fa3b8; }
+
+/* --- WordPress Manager embedded inside the FPanel shell (sidebar + topbar) --- */
+body.modal-open { overflow: hidden; }
+.wps-embed {
+  background: #fff; border: 1px solid #dfe6ec; border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(20, 40, 60, .06);
+  padding: 8px 24px 16px; margin: 0 auto; max-width: 1080px; box-sizing: border-box;
+}
+.wps-embed.wps-wrap, .wps-embed.wps-wrap.is-mgmt { max-width: 1080px; }
+.wps-embed .wps-welcome { padding: 2px 0 0; }
+.wps-embed .wps-footer { padding: 16px 0 4px; }
+.wps-embed .wps-mgmt-head { padding: 8px 0 12px; }
+.wps-embed .wps-mgmt-head img { width: 42px; height: 42px; }
+.wps-embed .wps-wphead { padding-top: 8px; }
+.wps-embed .wps-wphead-logo { width: 54px; height: 54px; border-radius: 0; }
+.wps-embed .wps-wphead-logo img { width: 54px; height: 54px; object-fit: contain; }
+.wps-embed .wps-tabs { margin-top: 10px; }
+.dark .wps-embed { background: #0f1a2c; border-color: #24324a; }
+@media (max-width: 640px) {
+  .wps-embed { padding: 6px 12px 12px; }
+}

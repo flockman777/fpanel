@@ -23,7 +23,7 @@ $languages = (array)($languages ?? []);
 $templates = (array)($templates ?? []);
 $defaults = (array)($defaults ?? []);
 $job = (array)($job ?? []);
-$bodyClass = 'wps-body';
+$bodyClass = '';
 $d = static function (string $k, mixed $def = '') use ($defaults): mixed { return $defaults[$k] ?? $def; };
 $selProto = (string)$d('protocol', 'https');
 $selDomain = (string)$d('domain', '');
@@ -34,9 +34,11 @@ $jobUrl = (string)($job['url'] ?? '');
 $jobAdmin = (string)($job['admin_url'] ?? ($jobUrl !== '' ? rtrim($jobUrl, '/') . '/wp-admin/' : ''));
 ?>
 <?php require __DIR__ . '/layout/head.php'; ?>
-<div class="wps-shell">
-  <div class="wps-welcome">Welcome <?= $e((string)($me['username'] ?? '')) ?></div>
-  <div class="wps-wrap">
+<?php require __DIR__ . '/layout/topbar.php'; ?>
+<?php require __DIR__ . '/layout/nav.php'; ?>
+<main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
+  <div class="wps-embed wps-wrap">
+    <div class="wps-welcome">Welcome <?= $e((string)($me['username'] ?? '')) ?></div>
     <?php
     $wpsTab = $stage === 'remote' ? 'import' : $tab;
     $wpsMode = $mode;
@@ -413,9 +415,9 @@ $jobAdmin = (string)($job['admin_url'] ?? ($jobUrl !== '' ? rtrim($jobUrl, '/') 
         </div>
       </form>
     <?php endif; ?>
+    <?php require __DIR__ . '/partials/wp-footer.php'; ?>
   </div>
-  <?php require __DIR__ . '/partials/wp-footer.php'; ?>
-</div>
+</main>
 <script src="/assets/js/wp-suite.js?v=<?= $e($assetV) ?>"></script>
 </body>
 </html>
