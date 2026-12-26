@@ -114,7 +114,8 @@ final class Wp
     {
         $cached = Connection::one('SELECT value, updated_at FROM settings WHERE key = :k', ['k' => self::CACHE_KEY]);
         if (is_array($cached) && trim((string)$cached['value']) !== '') {
-            $age = time() - (int)strtotime((string)$cached['updated_at']);
+            // updated_at is written with gmdate() (UTC) while PHP runs in Asia/Jakarta.
+            $age = time() - (int)strtotime((string)$cached['updated_at'] . ' UTC');
             if ($age < self::CACHE_TTL) {
                 $decoded = json_decode((string)$cached['value'], true);
                 if (is_array($decoded) && $decoded !== []) {
@@ -1661,7 +1662,324 @@ final class Wp
     {
         if ($id > 0) {
             @unlink(self::siteCachePath($id));
+            @unlink(self::snapshotCachePath($id));
         }
+    }
+
+    private static function snapshotCachePath(int $id): string
+    {
+        $dir = self::JOB_DIR . '/cache';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        return $dir . '/snap-' . $id . '.json';
+    }
+
+
+    /**
+     * Fast snapshot without spawning WP-CLI: read wp-config.php, query the
+     * WordPress database directly (PDO) and scan plugin/theme headers on disk.
+     * Returns null on any problem so the caller can fall back to WP-CLI.
+     *
+     * @return array<string,mixed>|null
+     */
+    private static function fastSiteSnapshot(string $docroot): ?array
+    {
+        $cfgPath = $docroot . '/wp-config.php';
+        if (!is_file($cfgPath) || !is_readable($cfgPath)) {
+            return null;
+        }
+        $cfg = (string)@file_get_contents($cfgPath);
+        if ($cfg === '') {
+            return null;
+        }
+        $getDefine = static function (string $name) use ($cfg): ?string {
+            if (preg_match("/define\\(\\s*['\"]" . preg_quote($name, '/') . "['\"]\\s*,\\s*['\"]([^'\"]*)['\"]\\s*\\)/", $cfg, $m) === 1) {
+                return $m[1];
+            }
+            return null;
+        };
+        $dbName = $getDefine('DB_NAME');
+        $dbUser = $getDefine('DB_USER');
+        $dbPass = $getDefine('DB_PASSWORD');
+        $dbHost = $getDefine('DB_HOST') ?? 'localhost';
+        if ($dbName === null || $dbUser === null || $dbPass === null) {
+            return null;
+        }
+        if (preg_match('/\\$table_prefix\\s*=\\s*[\'"]([A-Za-z0-9_]+)[\'"]/', $cfg, $m) !== 1) {
+            return null;
+        }
+        $prefix = $m[1];
+        $constBool = static function (string $name) use ($cfg): bool {
+            return preg_match("/define\\(\\s*['\"]" . preg_quote($name, '/') . "['\"]\\s*,\\s*(true|1)\\s*\\)/i", $cfg) === 1;
+        };
+        $autoCore = 'minor';
+        if (preg_match("/define\\(\\s*['\"]WP_AUTO_UPDATE_CORE['\"]\\s*,\\s*([^)]+?)\\s*\\)/i", $cfg, $m) === 1) {
+            $v = trim($m[1]);
+            if (preg_match('/^(true|1)$/i', $v)) { $autoCore = 'major'; }
+            elseif (preg_match('/^(false|0)$/i', $v)) { $autoCore = 'disabled'; }
+            elseif (preg_match('/^[\'"]minor[\'"]$/i', $v)) { $autoCore = 'minor'; }
+            elseif (preg_match('/^[\'"]major[\'"]$/i', $v)) { $autoCore = 'major'; }
+        }
+        try {
+            $dsn = 'mysql:host=' . $dbHost . ';dbname=' . $dbName . ';charset=utf8mb4';
+            $pdo = new \PDO($dsn, $dbUser, $dbPass, [
+                \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
+                \PDO::ATTR_TIMEOUT => 3,
+                \PDO::ATTR_EMULATE_PREPARES => false,
+            ]);
+            $optNames = ['blogname','blogdescription','siteurl','home','admin_email','blog_public','WPLANG','active_plugins','auto_update_plugins','auto_update_themes','stylesheet'];
+            $in = implode(',', array_fill(0, count($optNames), '?'));
+            $st = $pdo->prepare("SELECT option_name, option_value FROM `{$prefix}options` WHERE option_name IN ($in)");
+            $st->execute($optNames);
+            $rawOpts = [];
+            foreach ($st->fetchAll(\PDO::FETCH_NUM) as $row) {
+                $rawOpts[(string)$row[0]] = (string)$row[1];
+            }
+            $unser = static function (string $key) use ($rawOpts): array {
+                if (!isset($rawOpts[$key])) { return []; }
+                $v = @unserialize($rawOpts[$key], ['allowed_classes' => true]);
+                return is_array($v) ? $v : [];
+            };
+            $activePlugins = $unser('active_plugins');
+            $autoPlugins   = $unser('auto_update_plugins');
+            $autoThemes    = $unser('auto_update_themes');
+
+            // Users + roles
+            $users = [];
+            $rolesByUser = [];
+            $stU = $pdo->query("SELECT user_id, meta_value FROM `{$prefix}usermeta` WHERE meta_key = " . $pdo->quote($prefix . 'capabilities'));
+            foreach ($stU->fetchAll(\PDO::FETCH_NUM) as $row) {
+                $caps = @unserialize((string)$row[1], ['allowed_classes' => false]);
+                if (is_array($caps)) {
+                    $roles = [];
+                    foreach ($caps as $r => $on) { if ($on) { $roles[] = (string)$r; } }
+                    sort($roles);
+                    $rolesByUser[(int)$row[0]] = implode(',', $roles);
+                }
+            }
+            $stUsers = $pdo->query("SELECT ID, user_login, display_name, user_email FROM `{$prefix}users` ORDER BY ID ASC");
+            foreach ($stUsers->fetchAll(\PDO::FETCH_ASSOC) as $u) {
+                $users[] = [
+                    'ID' => (int)$u['ID'],
+                    'user_login' => (string)$u['user_login'],
+                    'display_name' => (string)$u['display_name'],
+                    'user_email' => (string)$u['user_email'],
+                    'roles' => $rolesByUser[(int)$u['ID']] ?? '',
+                ];
+            }
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        $readHeader = static function (string $file, string $header): string {
+            if (!is_file($file) || !is_readable($file)) { return ''; }
+            $src = (string)@file_get_contents($file, false, null, 0, 8192);
+            if (preg_match('/^[ \\t\\/*#@]*' . preg_quote($header, '/') . ':[ \\t]*(.+)$/mi', $src, $mm) === 1) {
+                return trim($mm[1]);
+            }
+            return '';
+        };
+
+        // Plugins (same header scan as WordPress get_plugins())
+        $plugins = [];
+        $pdir = $docroot . '/wp-content/plugins';
+        if (is_dir($pdir)) {
+            foreach ((array)glob($pdir . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
+                foreach ((array)glob($dir . '/*.php') ?: [] as $file) {
+                    $title = $readHeader($file, 'Plugin Name');
+                    if ($title === '') { continue; }
+                    $rel = basename($dir) . '/' . basename($file);
+                    $slug = basename($dir);
+                    if ($slug === 'fpanel-autologin') { continue; }
+                    $plugins[] = [
+                        'name' => $slug,
+                        'title' => $title,
+                        'status' => in_array($rel, $activePlugins, true) ? 'active' : 'inactive',
+                        'version' => $readHeader($file, 'Version'),
+                        'update' => 'none',
+                        'auto_update' => in_array($rel, $autoPlugins, true) ? 'on' : 'off',
+                    ];
+                }
+            }
+            foreach ((array)glob($pdir . '/*.php') ?: [] as $file) {
+                $title = $readHeader($file, 'Plugin Name');
+                if ($title === '') { continue; }
+                $rel = basename($file);
+                $slug = basename($file, '.php');
+                if ($slug === 'fpanel-autologin') { continue; }
+                $plugins[] = [
+                    'name' => $slug,
+                    'title' => $title,
+                    'status' => in_array($rel, $activePlugins, true) ? 'active' : 'inactive',
+                    'version' => $readHeader($file, 'Version'),
+                    'update' => 'none',
+                    'auto_update' => in_array($rel, $autoPlugins, true) ? 'on' : 'off',
+                ];
+            }
+        }
+        usort($plugins, static fn (array $a, array $b): int => strcasecmp((string)$a['name'], (string)$b['name']));
+
+        // Themes (style.css headers)
+        $themes = [];
+        $tdir = $docroot . '/wp-content/themes';
+        $activeTheme = (string)($rawOpts['stylesheet'] ?? '');
+        if (is_dir($tdir)) {
+            foreach ((array)glob($tdir . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
+                $css = $dir . '/style.css';
+                $title = $readHeader($css, 'Theme Name');
+                if ($title === '') { continue; }
+                $slug = basename($dir);
+                $themes[] = [
+                    'name' => $slug,
+                    'title' => $title,
+                    'status' => $slug === $activeTheme ? 'active' : 'inactive',
+                    'version' => $readHeader($css, 'Version'),
+                    'update' => 'none',
+                    'auto_update' => in_array($slug, $autoThemes, true) ? 'on' : 'off',
+                ];
+            }
+        }
+        usort($themes, static fn (array $a, array $b): int => strcasecmp((string)$a['name'], (string)$b['name']));
+
+        return [
+            'options' => [
+                'blogname' => (string)($rawOpts['blogname'] ?? ''),
+                'blogdescription' => (string)($rawOpts['blogdescription'] ?? ''),
+                'siteurl' => (string)($rawOpts['siteurl'] ?? ''),
+                'home' => (string)($rawOpts['home'] ?? ''),
+                'admin_email' => (string)($rawOpts['admin_email'] ?? ''),
+                'blog_public' => (int)($rawOpts['blog_public'] ?? 1),
+                'WPLANG' => (string)($rawOpts['WPLANG'] ?? ''),
+                'disable_cron' => $constBool('DISABLE_WP_CRON'),
+                'wp_debug' => $constBool('WP_DEBUG'),
+                'auto_core' => $autoCore,
+                'disallow_file_edit' => $constBool('DISALLOW_FILE_EDIT'),
+            ],
+            'plugins' => $plugins,
+            'themes' => $themes,
+            'users' => $users,
+        ];
+    }
+
+    /**
+     * One WP-CLI call per installation returning options/constants, plugins,
+     * themes and users as JSON. Replaces three+ separate wp-cli invocations so
+     * the WordPress Manager loads quickly; cached for 60 seconds.
+     *
+     * @return array{options:array<string,mixed>,plugins:array<int,array<string,mixed>>,themes:array<int,array<string,mixed>>,users:array<int,array<string,mixed>>}
+     */
+    private static function siteSnapshot(int $id, string $docroot): array
+    {
+        $cache = self::snapshotCachePath($id);
+        if (is_file($cache) && (time() - (int)@filemtime($cache)) < 60) {
+            $cached = json_decode((string)@file_get_contents($cache), true);
+            if (is_array($cached) && isset($cached['options'], $cached['plugins'], $cached['themes'], $cached['users'])) {
+                return $cached;
+            }
+        }
+        $fast = self::fastSiteSnapshot($docroot);
+        if ($fast !== null) {
+            @file_put_contents($cache, (string)json_encode($fast), LOCK_EX);
+            return $fast;
+        }
+        $code = <<<'PHPCODE'
+require_once ABSPATH . 'wp-admin/includes/plugin.php';
+$plugins = array();
+$active_plugins = (array) get_option('active_plugins', array());
+$auto_plugins = (array) get_option('auto_update_plugins', array());
+$upd_plugins = get_site_transient('update_plugins');
+$resp_plugins = (is_object($upd_plugins) && isset($upd_plugins->response) && is_array($upd_plugins->response)) ? $upd_plugins->response : array();
+foreach (get_plugins() as $file => $p) {
+    $slug = (strpos($file, '/') !== false) ? dirname($file) : basename($file, '.php');
+    if ($slug === 'fpanel-autologin') { continue; }
+    $plugins[] = array(
+        'name' => $slug,
+        'title' => (string) ($p['Name'] ?? $slug),
+        'status' => in_array($file, $active_plugins, true) ? 'active' : 'inactive',
+        'version' => (string) ($p['Version'] ?? ''),
+        'update' => isset($resp_plugins[$file]) ? 'available' : 'none',
+        'auto_update' => in_array($file, $auto_plugins, true) ? 'on' : 'off',
+    );
+}
+$themes = array();
+$active_theme = get_stylesheet();
+$auto_themes = (array) get_option('auto_update_themes', array());
+$upd_themes = get_site_transient('update_themes');
+$resp_themes = (is_object($upd_themes) && isset($upd_themes->response) && is_array($upd_themes->response)) ? $upd_themes->response : array();
+foreach (wp_get_themes() as $slug => $t) {
+    $themes[] = array(
+        'name' => (string) $slug,
+        'title' => (string) $t->get('Name'),
+        'status' => ((string) $slug === (string) $active_theme) ? 'active' : 'inactive',
+        'version' => (string) $t->get('Version'),
+        'update' => isset($resp_themes[$slug]) ? 'available' : 'none',
+        'auto_update' => in_array($slug, $auto_themes, true) ? 'on' : 'off',
+    );
+}
+$users = array();
+foreach (get_users() as $u) {
+    $users[] = array(
+        'ID' => (int) $u->ID,
+        'user_login' => (string) $u->user_login,
+        'display_name' => (string) $u->display_name,
+        'user_email' => (string) $u->user_email,
+        'roles' => implode(',', (array) $u->roles),
+    );
+}
+$auto_core = 'minor';
+if (defined('WP_AUTO_UPDATE_CORE')) {
+    $v = WP_AUTO_UPDATE_CORE;
+    if ($v === true || $v === '1' || $v === 1) { $auto_core = 'major'; }
+    elseif ($v === false || $v === '0' || $v === 0) { $auto_core = 'disabled'; }
+    elseif (is_string($v) && $v !== '') { $auto_core = $v; }
+}
+echo json_encode(array(
+    'options' => array(
+        'blogname' => get_option('blogname'),
+        'blogdescription' => get_option('blogdescription'),
+        'siteurl' => get_option('siteurl'),
+        'home' => get_option('home'),
+        'admin_email' => get_option('admin_email'),
+        'blog_public' => (int) get_option('blog_public'),
+        'WPLANG' => get_option('WPLANG'),
+        'disable_cron' => (defined('DISABLE_WP_CRON') && DISABLE_WP_CRON),
+        'wp_debug' => (defined('WP_DEBUG') && WP_DEBUG),
+        'auto_core' => $auto_core,
+        'disallow_file_edit' => (defined('DISALLOW_FILE_EDIT') && DISALLOW_FILE_EDIT),
+    ),
+    'plugins' => $plugins,
+    'themes' => $themes,
+    'users' => $users,
+));
+PHPCODE;
+        [$rc, $out] = self::cli($docroot, ['--skip-plugins', '--skip-themes', 'eval', $code]);
+        $decoded = null;
+        if ($rc === 0 && trim($out) !== '') {
+            $lines = explode("\n", trim($out));
+            $j = json_decode(trim((string)end($lines)), true);
+            if (is_array($j) && isset($j['options'], $j['plugins'], $j['themes'], $j['users'])) {
+                $decoded = [
+                    'options' => (array)$j['options'],
+                    'plugins' => array_values((array)$j['plugins']),
+                    'themes' => array_values((array)$j['themes']),
+                    'users' => array_values((array)$j['users']),
+                ];
+            }
+        }
+        if ($decoded === null) {
+            $decoded = [
+                'options' => [
+                    'blogname' => '', 'blogdescription' => '', 'siteurl' => '', 'home' => '',
+                    'admin_email' => '', 'blog_public' => 1, 'WPLANG' => '',
+                    'disable_cron' => false, 'wp_debug' => false, 'auto_core' => 'minor',
+                    'disallow_file_edit' => false,
+                ],
+                'plugins' => [], 'themes' => [], 'users' => [],
+            ];
+        }
+        @file_put_contents($cache, (string)json_encode($decoded), LOCK_EX);
+        return $decoded;
     }
 
     /**
@@ -1852,7 +2170,7 @@ final class Wp
             return $mem[$id];
         }
         $cacheFile = self::siteCachePath($id);
-        if (is_file($cacheFile) && (time() - (int)@filemtime($cacheFile)) < 20) {
+        if (is_file($cacheFile) && (time() - (int)@filemtime($cacheFile)) < 300) {
             $cached = json_decode((string)@file_get_contents($cacheFile), true);
             if (is_array($cached) && !empty($cached['ok'])) {
                 return $mem[$id] = $cached;
@@ -1866,15 +2184,14 @@ final class Wp
         if (!is_file($docroot . '/wp-config.php')) {
             return ['ok' => false, 'error' => 'WordPress files are missing in the docroot.'];
         }
-        $opt = self::siteOptions($docroot);
+        $snap = self::siteSnapshot($id, $docroot);
+        $opt = $snap['options'];
         $cfg = self::configDetails($docroot);
         $core = self::installedCore($docroot) ?? (string)$w['core_version'];
         $versions = self::versions();
         $latest = (string)($versions[0] ?? '');
 
-        [$prc, $pout] = self::cli($docroot, ['plugin', 'list', '--fields=name,title,status,version,update,auto_update', '--format=json', '--skip-plugins', '--skip-themes']);
-        $plugins = $prc === 0 ? json_decode(trim($pout), true) : [];
-        if (!is_array($plugins)) { $plugins = []; }
+        $plugins = $snap['plugins'];
         $autoPlugins = false;
         $pluginUpdates = 0;
         $pluginActive = 0;
@@ -1884,23 +2201,15 @@ final class Wp
             if (!empty($p['update']) && $p['update'] !== 'none') { $pluginUpdates++; }
             if (($p['status'] ?? '') === 'active') { $pluginActive++; }
         }
-        [$trc, $tout] = self::cli($docroot, ['theme', 'list', '--fields=name,title,status,version,update,auto_update', '--format=json', '--skip-plugins', '--skip-themes']);
-        $themes = $trc === 0 ? json_decode(trim($tout), true) : [];
-        if (!is_array($themes)) { $themes = []; }
+        $themes = $snap['themes'];
         $autoThemes = false;
         $themeUpdates = 0;
         foreach ($themes as $t) {
             if (($t['auto_update'] ?? '') === 'on') { $autoThemes = true; }
             if (!empty($t['update']) && $t['update'] !== 'none') { $themeUpdates++; }
         }
-        $autoCoreRaw = $opt['auto_core'] ?? 'minor';
-        if ($autoCoreRaw === true || $autoCoreRaw === 'true' || $autoCoreRaw === '1' || $autoCoreRaw === 1) {
-            $autoCore = 'major';
-        } elseif ($autoCoreRaw === false || $autoCoreRaw === 'false' || $autoCoreRaw === '0' || $autoCoreRaw === 0) {
-            $autoCore = 'disabled';
-        } else {
-            $autoCore = 'minor';
-        }
+        $autoCore = (string)($opt['auto_core'] ?? 'minor');
+        if (!in_array($autoCore, ['minor', 'major', 'disabled'], true)) { $autoCore = 'minor'; }
         $coreUpdates = ($latest !== '' && $core !== '' && version_compare($core, $latest, '<')) ? 1 : 0;
         $lang = (string)($opt['WPLANG'] ?? '');
         $url = (string)($opt['siteurl'] ?? '');
@@ -2035,11 +2344,8 @@ final class Wp
     {
         $w = self::own($username, $id);
         if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
-        $docroot = (string)$w['docroot'];
-        [$rc, $out] = self::cli($docroot, ['plugin', 'list', '--fields=name,title,status,version,update,auto_update', '--format=json', '--skip-plugins', '--skip-themes']);
-        $list = $rc === 0 ? json_decode(trim($out), true) : [];
-        if (!is_array($list)) { $list = []; }
-        $list = array_values(array_filter($list, static fn ($p) => ($p['name'] ?? '') !== 'fpanel-autologin' && ($p['status'] ?? '') !== 'must-use'));
+        $snap = self::siteSnapshot($id, (string)$w['docroot']);
+        $list = array_values(array_filter($snap['plugins'], static fn ($p) => ($p['name'] ?? '') !== 'fpanel-autologin' && ($p['status'] ?? '') !== 'must-use'));
         return ['ok' => true, 'error' => null, 'data' => $list];
     }
 
@@ -2145,10 +2451,8 @@ final class Wp
     {
         $w = self::own($username, $id);
         if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
-        [$rc, $out] = self::cli((string)$w['docroot'], ['theme', 'list', '--fields=name,title,status,version,update,auto_update', '--format=json', '--skip-plugins', '--skip-themes']);
-        $list = $rc === 0 ? json_decode(trim($out), true) : [];
-        if (!is_array($list)) { $list = []; }
-        return ['ok' => true, 'error' => null, 'data' => array_values($list)];
+        $snap = self::siteSnapshot($id, (string)$w['docroot']);
+        return ['ok' => true, 'error' => null, 'data' => array_values($snap['themes'])];
     }
 
     /** @return array{ok:bool,error:?string,message?:string} */
@@ -2294,10 +2598,8 @@ final class Wp
     {
         $w = self::own($username, $id);
         if ($w === null) { return ['ok' => false, 'error' => 'Installation not found.']; }
-        [$rc, $out] = self::cli((string)$w['docroot'], ['user', 'list', '--fields=ID,user_login,display_name,user_email,roles', '--format=json']);
-        $list = $rc === 0 ? json_decode(trim($out), true) : [];
-        if (!is_array($list)) { $list = []; }
-        return ['ok' => true, 'error' => null, 'data' => array_values($list)];
+        $snap = self::siteSnapshot($id, (string)$w['docroot']);
+        return ['ok' => true, 'error' => null, 'data' => array_values($snap['users'])];
     }
 
     /** @return array{ok:bool,error:?string,message?:string} */
