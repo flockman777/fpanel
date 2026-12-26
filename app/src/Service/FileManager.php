@@ -159,11 +159,12 @@ final class FileManager
                 'name'     => $e,
                 'is_dir'   => $isDir,
                 'is_link'  => $isLink,
-                'size'     => $isDir ? 0 : (int)(@filesize($full) ?: 0),
+                'size'     => $isDir ? self::dirSize($full) : (int)(@filesize($full) ?: 0),
                 'mtime'    => (int)(@filemtime($full) ?: 0),
                 'mode'     => (string)@sprintf('%04o', @fileperms($full) & 0777),
                 'readable' => is_readable($full),
                 'writable' => is_writable($full),
+                'hidden'   => str_starts_with($e, '.'),
             ];
             // Symlinks pointing outside the docroot are hidden so the user cannot
             // inspect the server through a link created earlier.
@@ -580,27 +581,38 @@ final class FileManager
         if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
             return ['ok' => false, 'error' => 'Failed to create the zip archive.'];
         }
-        $root = realpath($src);
-        if ($root === false) {
-            $zip->close();
-            @unlink($zipPath);
-            return ['ok' => false, 'error' => 'The target cannot be read.'];
-        }
-        $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::SELF_FIRST
-        );
         $files = 0;
-        foreach ($it as $f) {
-            if ($f->isLink()) {
-                continue;
+        if (is_file($src)) {
+            // Compress a single file: archive it under its own name so unzip
+            // restores the file itself.
+            if (!$zip->addFile($src, $name)) {
+                $zip->close();
+                @unlink($zipPath);
+                return ['ok' => false, 'error' => 'Failed to add the file to the archive.'];
             }
-            $rel = $name . '/' . substr($f->getPathname(), strlen($root) + 1);
-            if ($f->isDir()) {
-                $zip->addEmptyDir($rel);
-            } else {
-                $zip->addFile($f->getPathname(), $rel);
-                $files++;
+            $files = 1;
+        } else {
+            $root = realpath($src);
+            if ($root === false) {
+                $zip->close();
+                @unlink($zipPath);
+                return ['ok' => false, 'error' => 'The target cannot be read.'];
+            }
+            $it = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+                \RecursiveIteratorIterator::SELF_FIRST
+            );
+            foreach ($it as $f) {
+                if ($f->isLink()) {
+                    continue;
+                }
+                $rel = $name . '/' . substr($f->getPathname(), strlen($root) + 1);
+                if ($f->isDir()) {
+                    $zip->addEmptyDir($rel);
+                } else {
+                    $zip->addFile($f->getPathname(), $rel);
+                    $files++;
+                }
             }
         }
         $zip->close();
@@ -633,9 +645,19 @@ final class FileManager
             return ['ok' => false, 'error' => 'The zip file was not found.'];
         }
 
-        // The destination must be new, so extraction does not overwrite the source folder.
-        $dest = $destName === '' ? $base : $base . '/' . self::validName($destName);
-        if ($dest === null || !@mkdir($dest, 0755, true) && !is_dir($dest)) {
+        // The destination must be a single new folder name (or empty for the
+        // current folder). Never append "null" and silently extract into $base
+        // when the submitted name is a path or otherwise invalid.
+        if ($destName === '') {
+            $dest = $base;
+        } else {
+            $destFolder = self::validName($destName);
+            if ($destFolder === null) {
+                return ['ok' => false, 'error' => 'Invalid destination folder name.'];
+            }
+            $dest = $base . '/' . $destFolder;
+        }
+        if (!@mkdir($dest, 0755, true) && !is_dir($dest)) {
             return ['ok' => false, 'error' => 'The destination folder cannot be created.'];
         }
         $realDest = realpath($dest);
@@ -648,27 +670,25 @@ final class FileManager
             return ['ok' => false, 'error' => 'The zip archive is corrupt or unreadable.'];
         }
 
-        // Archives created by FPanel itself (zip()) store their contents inside one
-        // top-level folder, for example copy/a.txt. If extracted as-is,
-        // the result is result/copy/a.txt - one level too deep compared to
-        // what the user expects. That prefix is stripped so the contents go straight
-        // into the destination folder. Outside archives that do not have a single root
-        // are not touched at all.
-        // Archives created by FPanel itself (zip()) store their contents inside one
-        // top-level folder, for example copy/a.txt. If extracted as-is,
-        // the result is result/copy/a.txt - one level too deep compared to
-        // what the user expects. That prefix is stripped so the contents go straight
-        // into the destination folder. Outside archives without a single root are
-        // not touched at all.
+        // Archives created by FPanel itself (zip()) store folder contents inside
+        // one top-level folder, for example copy/a.txt. If extracted as-is, the
+        // result is result/copy/a.txt - one level too deep. That prefix is
+        // stripped so the contents go straight into the destination folder.
+        // A single file archive (moved.txt) has no top-level folder and must
+        // NOT be stripped, otherwise there would be nothing left to write.
         $firstSeg = [];
+        $hasSlash = false;
         for ($i = 0; $i < $zip->numFiles; $i++) {
-            $e = str_replace('\\', '/', (string)$zip->getNameIndex($i));
-            $seg = explode('/', ltrim($e, '/'))[0] ?? '';
+            $e = ltrim(str_replace('\\', '/', (string)$zip->getNameIndex($i)), '/');
+            $seg = explode('/', $e)[0] ?? '';
             if ($seg !== '') {
                 $firstSeg[$seg] = true;
+                if (str_contains(rtrim($e, '/'), '/')) {
+                    $hasSlash = true;
+                }
             }
         }
-        $strip = count($firstSeg) === 1 ? (string)array_key_first($firstSeg) : null;
+        $strip = count($firstSeg) === 1 && $hasSlash ? (string)array_key_first($firstSeg) : null;
 
         $n = 0;
         for ($i = 0; $i < $zip->numFiles; $i++) {
@@ -780,6 +800,406 @@ final class FileManager
             return null;
         }
         return ['path' => $real, 'name' => $name, 'size' => filesize($real) ?: 0];
+    }
+
+    /**
+     * Recursive byte size of a directory, capped so a huge tree cannot stall a
+     * request. Symlinks are never followed (they may point outside the home).
+     */
+    public static function dirSize(string $path, int $maxNodes = 30000): int
+    {
+        $total = 0;
+        $nodes = 0;
+        try {
+            $it = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS),
+                \RecursiveIteratorIterator::LEAVES_ONLY
+            );
+            foreach ($it as $f) {
+                if (++$nodes > $maxNodes) {
+                    break;
+                }
+                if ($f->isLink() || !$f->isFile()) {
+                    continue;
+                }
+                $total += (int)$f->getSize();
+            }
+        } catch (\Throwable) {
+            // Permission errors / races simply return what has been counted.
+        }
+        return $total;
+    }
+
+    /**
+     * Search file/folder names under the home (scope "all") or one folder
+     * (scope "current"). The walk never follows symlinks and is capped so a
+     * shared VPS stays responsive.
+     *
+     * @return array{ok:bool,error:?string,query:string,scope:string,items:array<int,array<string,mixed>>,truncated:bool}
+     */
+    public static function search(string $username, string $query, string $scope = 'all', string $rel = ''): array
+    {
+        $query = trim($query);
+        $scope = $scope === 'current' ? 'current' : 'all';
+        $out = ['ok' => true, 'error' => null, 'query' => $query, 'scope' => $scope, 'items' => [], 'truncated' => false];
+        if ($query === '') {
+            return $out;
+        }
+        $home = realpath(self::home($username));
+        if ($home === false || !is_dir($home)) {
+            return ['ok' => false, 'error' => 'Home folder not found.', 'query' => $query, 'scope' => $scope, 'items' => [], 'truncated' => false];
+        }
+        $base = $scope === 'current' ? self::resolve($username, $rel) : $home;
+        $realBase = $base !== null ? realpath($base) : false;
+        if ($realBase === false || !is_dir($realBase)
+            || ($realBase !== $home && !str_starts_with($realBase, $home . '/'))) {
+            return ['ok' => false, 'error' => 'Folder not found.', 'query' => $query, 'scope' => $scope, 'items' => [], 'truncated' => false];
+        }
+
+        $needle = mb_strtolower($query);
+        $maxItems = 200;
+        $maxScan  = 20000;
+        $scanned  = 0;
+        $stack    = [[$realBase, 0]];
+        while ($stack !== []) {
+            [$dir, $depth] = array_pop($stack);
+            $entries = @scandir($dir);
+            if ($entries === false) {
+                continue;
+            }
+            foreach ($entries as $name) {
+                if ($name === '.' || $name === '..') {
+                    continue;
+                }
+                if (++$scanned > $maxScan) {
+                    $out['truncated'] = true;
+                    break 2;
+                }
+                $full = $dir . '/' . $name;
+                if (is_link($full)) {
+                    continue;
+                }
+                $isDir = is_dir($full);
+                if (mb_strpos(mb_strtolower($name), $needle) !== false) {
+                    $relPath = ltrim(substr($full, strlen($home)), '/');
+                    $dirRel  = str_replace('\\', '/', dirname($relPath));
+                    if ($dirRel === '.') {
+                        $dirRel = '';
+                    }
+                    $out['items'][] = [
+                        'name'    => $name,
+                        'path'    => $dirRel,
+                        'rel'     => $relPath,
+                        'is_dir'  => $isDir,
+                        'is_link' => false,
+                        'size'    => $isDir ? self::dirSize($full, 5000) : (int)(@filesize($full) ?: 0),
+                        'mtime'   => (int)(@filemtime($full) ?: 0),
+                        'mode'    => (string)@sprintf('%04o', @fileperms($full) & 0777),
+                        'hidden'  => str_starts_with($name, '.'),
+                    ];
+                    if (count($out['items']) >= $maxItems) {
+                        $out['truncated'] = true;
+                        break 2;
+                    }
+                }
+                // Hidden folders (.cache, .cargo, ...) and node_modules are not
+                // descended into, so a search for "a" does not walk 20k cache files.
+                // "Current Folder" is non-recursive: it only matches direct
+                // children of the selected folder.
+                if ($scope === 'all' && $isDir && $name[0] !== '.' && $name !== 'node_modules' && $depth < 10) {
+                    $stack[] = [$full, $depth + 1];
+                }
+            }
+        }
+        return $out;
+    }
+
+    // ----------------------------------------------------------------- Trash
+    // Deleted items are kept under var/trash/<user>/<id>/ (payload "item" +
+    // meta.json), OUTSIDE the user's home, so they are not web-accessible and
+    // cannot be reached by path traversal from the File Manager.
+
+    private static function trashRoot(string $username): string
+    {
+        $safe = preg_replace('/[^A-Za-z0-9._-]/', '_', $username) ?: 'user';
+        return FPANEL_ROOT . '/var/trash/' . $safe;
+    }
+
+    private static function relPath(string $rel): string
+    {
+        $rel = trim(str_replace('\\', '/', $rel), '/');
+        return $rel === '.' ? '' : $rel;
+    }
+
+    private static function nextTrashId(string $root): string
+    {
+        do {
+            $id = date('YmdHis') . '-' . bin2hex(random_bytes(4));
+        } while (file_exists($root . '/' . $id));
+        return $id;
+    }
+
+    /** Move items to the Trash (recoverable). Use delete() for permanent removal. */
+    public static function trashDelete(string $username, string $rel, array $names): array
+    {
+        $base = self::resolve($username, $rel);
+        if ($base === null || !is_dir($base)) {
+            return ['ok' => false, 'error' => 'The folder does not exist.', 'deleted' => 0];
+        }
+        $root = self::trashRoot($username);
+        if (!is_dir($root) && !@mkdir($root, 0700, true) && !is_dir($root)) {
+            return ['ok' => false, 'error' => 'The Trash folder cannot be created.', 'deleted' => 0];
+        }
+        $relClean = self::relPath($rel);
+        $deleted = 0;
+        $failed = [];
+        foreach ($names as $raw) {
+            $n = self::validName((string)$raw);
+            if ($n === null) {
+                continue;
+            }
+            $src = $base . '/' . $n;
+            if (!file_exists($src) && !is_link($src)) {
+                continue;
+            }
+            $id = self::nextTrashId($root);
+            $entryDir = $root . '/' . $id;
+            $payload  = $entryDir . '/item';
+            if (!@mkdir($entryDir, 0700, true)) {
+                $failed[] = $n;
+                continue;
+            }
+            $isLink = is_link($src);
+            $isDir  = is_dir($src) && !$isLink;
+            $ok = @rename($src, $payload);
+            if (!$ok) {
+                // Cross-device fallback.
+                if ($isLink || is_file($src)) {
+                    $ok = @copy($src, $payload);
+                    if ($ok) {
+                        @unlink($src);
+                    }
+                } elseif ($isDir) {
+                    $ok = self::copyTree($src, $payload) && self::rmTree($src);
+                }
+            }
+            if (!$ok) {
+                self::rmTree($entryDir);
+                $failed[] = $n;
+                continue;
+            }
+            $meta = [
+                'id'         => $id,
+                'name'       => $n,
+                'path'       => $relClean,
+                'is_dir'     => $isDir,
+                'size'       => $isDir ? self::dirSize($payload) : (int)(@filesize($payload) ?: 0),
+                'mtime'      => (int)(@filemtime($payload) ?: time()),
+                'deleted_at' => time(),
+                'mode'       => (string)@sprintf('%04o', @fileperms($payload) & 0777),
+            ];
+            if (@file_put_contents($entryDir . '/meta.json', json_encode($meta)) === false) {
+                // Roll back so the item is not silently lost.
+                @rename($payload, $src);
+                self::rmTree($entryDir);
+                $failed[] = $n;
+                continue;
+            }
+            $deleted++;
+        }
+        return [
+            'ok'      => $failed === [],
+            'error'   => $failed === [] ? null : 'Failed to move to Trash: ' . implode(', ', array_slice($failed, 0, 5)),
+            'deleted' => $deleted,
+        ];
+    }
+
+    /** @return array<int,array<string,mixed>> Trash entries, newest first. */
+    public static function trashList(string $username): array
+    {
+        $root = self::trashRoot($username);
+        if (!is_dir($root)) {
+            return [];
+        }
+        $items = [];
+        foreach (@scandir($root) ?: [] as $id) {
+            if ($id === '.' || $id === '..' || !preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
+                continue;
+            }
+            $entryDir = $root . '/' . $id;
+            $metaFile = $entryDir . '/meta.json';
+            $payload  = $entryDir . '/item';
+            if (!is_file($metaFile) || (!file_exists($payload) && !is_link($payload))) {
+                continue;
+            }
+            $m = json_decode((string)@file_get_contents($metaFile), true);
+            if (!is_array($m)) {
+                continue;
+            }
+            $m['id'] = $id;
+            $m['name'] = (string)($m['name'] ?? $id);
+            $m['path'] = self::relPath((string)($m['path'] ?? ''));
+            $m['is_dir'] = !empty($m['is_dir']);
+            $m['size'] = (int)($m['size'] ?? 0);
+            $m['mtime'] = (int)($m['mtime'] ?? 0);
+            $m['deleted_at'] = (int)($m['deleted_at'] ?? 0);
+            $m['mode'] = (string)($m['mode'] ?? '----');
+            $items[] = $m;
+        }
+        usort($items, static fn (array $a, array $b): int => [$b['deleted_at'], $a['name']] <=> [$a['deleted_at'], $b['name']]);
+        return $items;
+    }
+
+    public static function trashCount(string $username): int
+    {
+        $root = self::trashRoot($username);
+        if (!is_dir($root)) {
+            return 0;
+        }
+        $n = 0;
+        foreach (@scandir($root) ?: [] as $id) {
+            if ($id !== '.' && $id !== '..' && is_file($root . '/' . $id . '/meta.json')) {
+                $n++;
+            }
+        }
+        return $n;
+    }
+
+    /** Restore Trash items to their original folder (home if that folder is gone). */
+    public static function trashRestore(string $username, array $ids): array
+    {
+        $root = self::trashRoot($username);
+        $restored = 0;
+        $failed = [];
+        foreach ($ids as $rawId) {
+            $id = (string)$rawId;
+            if (!preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
+                continue;
+            }
+            $entryDir = $root . '/' . $id;
+            $metaFile = $entryDir . '/meta.json';
+            $payload  = $entryDir . '/item';
+            if (!is_file($metaFile) || (!file_exists($payload) && !is_link($payload))) {
+                continue;
+            }
+            $m = json_decode((string)@file_get_contents($metaFile), true);
+            if (!is_array($m)) {
+                continue;
+            }
+            $name = self::validName((string)($m['name'] ?? ''));
+            $origRel = self::relPath((string)($m['path'] ?? ''));
+            if ($name === null) {
+                $failed[] = $id;
+                continue;
+            }
+            // If the original folder still exists restore there, otherwise to home.
+            $destDir = $origRel === '' ? self::home($username) : self::resolve($username, $origRel);
+            if ($destDir === null || !is_dir($destDir)) {
+                $destDir = self::home($username);
+            }
+            if ($destDir === null || !is_dir($destDir)) {
+                $failed[] = $name;
+                continue;
+            }
+            $target = $destDir . '/' . $name;
+            if (file_exists($target) || is_link($target)) {
+                // Find a free name instead of overwriting existing data.
+                $stem = pathinfo($name, PATHINFO_FILENAME);
+                $ext  = pathinfo($name, PATHINFO_EXTENSION);
+                $candidate = '';
+                for ($i = 1; $i <= 500; $i++) {
+                    $suffix = $i === 1 ? ' (restored)' : ' (restored ' . $i . ')';
+                    $candidate = $stem . $suffix . ($ext !== '' ? '.' . $ext : '');
+                    if (strlen($candidate) > 255) {
+                        $stem = mb_substr($stem, 0, max(1, 250 - strlen($suffix) - strlen($ext)));
+                        $candidate = $stem . $suffix . ($ext !== '' ? '.' . $ext : '');
+                    }
+                    if (!file_exists($destDir . '/' . $candidate) && !is_link($destDir . '/' . $candidate)) {
+                        break;
+                    }
+                    $candidate = '';
+                }
+                if ($candidate === '') {
+                    $failed[] = $name;
+                    continue;
+                }
+                $target = $destDir . '/' . $candidate;
+            }
+            $ok = @rename($payload, $target);
+            if (!$ok) {
+                $ok = is_dir($payload) && !is_link($payload)
+                    ? self::copyTree($payload, $target) && self::rmTree($payload)
+                    : @copy($payload, $target) && @unlink($payload);
+            }
+            if (!$ok) {
+                $failed[] = $name;
+                continue;
+            }
+            @chown($target, 'www-data');
+            @unlink($metaFile);
+            @rmdir($entryDir);
+            $restored++;
+        }
+        return [
+            'ok'       => $failed === [],
+            'error'    => $failed === [] ? null : 'Failed to restore: ' . implode(', ', array_slice($failed, 0, 5)),
+            'restored' => $restored,
+        ];
+    }
+
+    /** Permanently remove selected Trash entries. */
+    public static function trashPurge(string $username, array $ids): array
+    {
+        $root = self::trashRoot($username);
+        $purged = 0;
+        $failed = [];
+        foreach ($ids as $rawId) {
+            $id = (string)$rawId;
+            if (!preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
+                continue;
+            }
+            $entryDir = $root . '/' . $id;
+            if (!is_dir($entryDir)) {
+                continue;
+            }
+            if (self::rmTree($entryDir)) {
+                $purged++;
+            } else {
+                $failed[] = $id;
+            }
+        }
+        return [
+            'ok'     => $failed === [],
+            'error'  => $failed === [] ? null : 'Some Trash items could not be deleted.',
+            'purged' => $purged,
+        ];
+    }
+
+    /** Permanently delete everything in the Trash. */
+    public static function emptyTrash(string $username): array
+    {
+        $root = self::trashRoot($username);
+        if (!is_dir($root)) {
+            return ['ok' => true, 'error' => null, 'purged' => 0];
+        }
+        $purged = 0;
+        $failed = 0;
+        foreach (@scandir($root) ?: [] as $id) {
+            if ($id === '.' || $id === '..') {
+                continue;
+            }
+            $entry = $root . '/' . $id;
+            if (is_dir($entry)) {
+                self::rmTree($entry) ? $purged++ : $failed++;
+            } else {
+                @unlink($entry) ? $purged++ : $failed++;
+            }
+        }
+        return [
+            'ok'     => $failed === 0,
+            'error'  => $failed === 0 ? null : 'Some Trash items could not be deleted.',
+            'purged' => $purged,
+        ];
     }
 
     public static function humanSize(int $b): string

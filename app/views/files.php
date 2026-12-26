@@ -1,295 +1,507 @@
 <?php
 /**
- * File Manager — written from scratch to follow cPanel's File Manager:
+ * File Manager — cPanel Jupiter-style layout.
  *
- *   File Manager        [Path .......... Go]        [Search ........]
- *   Home › folder › sub
+ *   dark header: logo + File Manager        Search [All Your Files v] for [ ] [Go] [Settings]
+ *   flat toolbar: +File +Folder Copy Move Upload Download Delete Restore Rename Edit HTML Editor
+ *                 Permissions View Extract Compress (disabled when not applicable)
+ *   left: home + path + Go, Collapse All, folder tree
+ *   right: Home Up Back Forward Reload Select All Unselect All View Trash Empty Trash
+ *          Name | Size | Last Modified | Type | Permissions
  *
- *   [+ Folder][+ File][Upload] | [Copy][Move][Rename][Permissions]
- *   [Compress][Extract] | [Delete]
- *
- *   ┌ folders ┬ Name | Size | Last Modified | Type | Permissions ┐
- *   └─────────┴─────────────────────────────────────────────────┘
+ * Rows select on click (double-click opens); delete moves items to Trash.
  *
  * @var string $csrf
  * @var array $me, array $s
  * @var array $list, array|null $edit, array $tree
- * @var string $used
+ * @var string $mode ('browse'|'trash'|'search')
+ * @var array $trashItems, int $trashCount
+ * @var array|null $search, string $query, string $scope, string $searchPath
  * @var string|null $error, string|null $ok
  */
 use Fpanel\Service\FileManager;
 
-$e   = fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-$q   = fn (string $v): string => rawurlencode($v);
-$sz  = fn (int $b): string => FileManager::humanSize($b);
+$e  = fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$q  = fn (string $v): string => rawurlencode($v);
+
+$mode   = (string)($mode ?? 'browse');
+$isTrash  = $mode === 'trash';
+$isSearch = $mode === 'search';
+$selectable = !$isSearch;
 
 $dirs  = (array)($list['dirs'] ?? []);
 $files = (array)($list['files'] ?? []);
-$cur   = (string)($list['path'] ?? '.');
-$home  = (string)($list['home'] ?? FileManager::home((string)$me['username']));
-$pathVal = $cur === '.' ? '' : $cur;
-$okOk    = !empty($list['ok']);
-$crumbs  = (array)($list['crumbs'] ?? []);
+$curRaw = (string)($list['path'] ?? '.');
+$cur    = $curRaw === '.' ? '' : trim($curRaw, '/');
+if ($isTrash || $isSearch) {
+    $cur = '';
+}
+$treeCur = $isSearch ? trim((string)$searchPath, '/') : ($isTrash ? '' : $cur);
 
-$TYPE = ['php'=>'PHP Script','phtml'=>'PHP Script','html'=>'HTML','htm'=>'HTML','css'=>'CSS','js'=>'JavaScript',
-         'json'=>'JSON','txt'=>'Text','md'=>'Markdown','xml'=>'XML','zip'=>'Zip Archive','gz'=>'Gzip Archive',
-         'tar'=>'Tar Archive','sql'=>'SQL','svg'=>'SVG Image','png'=>'PNG Image','jpg'=>'JPEG Image',
-         'jpeg'=>'JPEG Image','gif'=>'GIF Image','webp'=>'WebP Image','ico'=>'Icon','woff'=>'Font',
-         'woff2'=>'Font','ttf'=>'Font','log'=>'Log'];
-$typeOf = static function (string $n, bool $isDir) use ($TYPE): string {
-    if ($isDir) { return 'Folder'; }
-    $ext = strtolower((string)pathinfo($n, PATHINFO_EXTENSION));
-    return $TYPE[$ext] ?? ($ext !== '' ? strtoupper($ext) . ' File' : 'File');
+$home    = FileManager::home((string)$me['username']);
+$pathVal = $isTrash ? '' : ($isSearch ? trim((string)$searchPath, '/') : $cur);
+$okOk    = !empty($list['ok']) || $isTrash || $isSearch;
+$alerts  = ['err' => $error ?? null, 'ok' => $ok ?? null];
+
+$trashItems = (array)($trashItems ?? []);
+$trashCount = (int)($trashCount ?? count($trashItems));
+$searchRes  = is_array($search ?? null) ? $search : ['ok' => true, 'error' => null, 'items' => [], 'truncated' => false];
+$searchQ    = (string)($query ?? '');
+$searchScope= (string)($scope ?? 'all') === 'current' ? 'current' : 'all';
+$searchBase = trim((string)($searchPath ?? ''), '/');
+
+// ---------------------------------------------------------------- helpers
+$fmtSize = static function (int $b): string {
+    if ($b < 1024) {
+        return $b . ' ' . ($b === 1 ? 'byte' : 'bytes');
+    }
+    $u = ['KB', 'MB', 'GB', 'TB'];
+    $v = $b / 1024;
+    $i = 0;
+    while ($v >= 1024 && $i < count($u) - 1) {
+        $v /= 1024;
+        $i++;
+    }
+    return (abs($v - round($v)) < 0.05 ? (string)(int)round($v) : number_format($v, 1)) . ' ' . $u[$i];
 };
-$TEXT = ['txt','md','markdown','json','xml','yml','yaml','csv','log','ini','conf','cfg','htaccess',
-         'html','htm','css','js','svg','map','sql','sh','env','gitignore'];
-$isText = static function (string $n) use ($TEXT): bool {
-    $ext = strtolower((string)pathinfo($n, PATHINFO_EXTENSION));
-    if ($ext === '') { return in_array(strtolower($n), ['readme','license','htaccess'], true); }
-    return in_array($ext, $TEXT, true);
+
+$fmtDate = static function (int $ts): string {
+    if ($ts <= 0) {
+        return '—';
+    }
+    if (date('Y-m-d', $ts) === date('Y-m-d')) {
+        return 'Today, ' . date('g:i A', $ts);
+    }
+    return date('M j, Y, g:i A', $ts);
+};
+
+$MIME = [
+    'txt' => 'text/plain', 'md' => 'text/markdown', 'markdown' => 'text/markdown',
+    'html' => 'text/html', 'htm' => 'text/html', 'css' => 'text/css',
+    'js' => 'application/javascript', 'mjs' => 'application/javascript', 'json' => 'application/json',
+    'xml' => 'application/xml', 'csv' => 'text/csv', 'log' => 'text/plain',
+    'php' => 'application/x-httpd-php', 'phtml' => 'application/x-httpd-php',
+    'sql' => 'application/sql', 'sh' => 'application/x-sh', 'yml' => 'text/yaml', 'yaml' => 'text/yaml',
+    'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif',
+    'webp' => 'image/webp', 'svg' => 'image/svg+xml', 'ico' => 'image/x-icon', 'bmp' => 'image/bmp',
+    'pdf' => 'application/pdf', 'zip' => 'application/zip', 'gz' => 'application/gzip',
+    'tar' => 'application/x-tar', 'tgz' => 'application/gzip', 'bz2' => 'application/x-bzip2',
+    'rar' => 'application/vnd.rar', '7z' => 'application/x-7z-compressed',
+    'woff' => 'font/woff', 'woff2' => 'font/woff2', 'ttf' => 'font/ttf', 'otf' => 'font/otf',
+    'mp3' => 'audio/mpeg', 'wav' => 'audio/wav', 'mp4' => 'video/mp4', 'webm' => 'video/webm',
+    'doc' => 'application/msword', 'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'xls' => 'application/vnd.ms-excel', 'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+];
+$typeOf = static function (string $name, bool $isDir, bool $isSearchMode = false) use ($MIME): string {
+    if ($isDir) {
+        if (!$isSearchMode) {
+            if ($name === 'mail') {
+                return 'mail';
+            }
+            if ($name === 'public_ftp') {
+                return 'publicftp';
+            }
+            if ($name === 'public_html') {
+                return 'publichtml';
+            }
+        }
+        return 'httpd/unix-directory';
+    }
+    $ext = strtolower((string)pathinfo($name, PATHINFO_EXTENSION));
+    return $MIME[$ext] ?? ($ext !== '' ? 'application/' . $ext : 'application/octet-stream');
+};
+$iconFor = static function (string $name, bool $isDir, bool $isSearchMode = false): array {
+    if ($isDir) {
+        if (!$isSearchMode) {
+            if ($name === 'public_html') {
+                return ['globe', 'is-globe'];
+            }
+            if ($name === 'mail') {
+                return ['mail', 'is-mail'];
+            }
+            if ($name === 'public_ftp') {
+                return ['refresh-cw', 'is-ftp'];
+            }
+        }
+        return ['folder', 'is-folder'];
+    }
+    $ext = strtolower((string)pathinfo($name, PATHINFO_EXTENSION));
+    if (in_array($ext, ['zip', 'gz', 'tar', 'tgz', 'bz2', 'rar', '7z'], true)) {
+        return ['file-archive', 'is-archive'];
+    }
+    if (in_array($ext, ['php', 'phtml', 'html', 'htm', 'css', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'json', 'xml', 'svg', 'sql', 'sh', 'py', 'rb', 'go', 'rs', 'c', 'h', 'cpp', 'java', 'twig'], true)) {
+        return ['file-code', 'is-code'];
+    }
+    return ['file-text', 'is-file'];
+};
+$isEditable = static function (string $name, bool $isDir): bool {
+    if ($isDir) {
+        return false;
+    }
+    if (FileManager::blockedExt($name)) {
+        return false;
+    }
+    $ext  = strtolower((string)pathinfo($name, PATHINFO_EXTENSION));
+    $low  = strtolower($name);
+    if (in_array($ext, ['txt', 'md', 'markdown', 'json', 'xml', 'yml', 'yaml', 'csv', 'log', 'ini', 'conf', 'cfg',
+                         'html', 'htm', 'css', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'svg', 'map', 'sql', 'sh', 'env',
+                         'twig', 'tpl', 'vue', 'py', 'rb', 'go', 'rs', 'c', 'h', 'cpp', 'java', 'toml', 'lock', 'gitignore'], true)) {
+        return true;
+    }
+    if ($ext === '') {
+        return in_array($low, ['readme', 'license', 'changelog'], true);
+    }
+    return false;
+};
+$isHtmlFile = static function (string $name, bool $isDir): bool {
+    if ($isDir || FileManager::blockedExt($name)) {
+        return false;
+    }
+    return in_array(strtolower((string)pathinfo($name, PATHINFO_EXTENSION)), ['html', 'htm', 'css', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'svg', 'xml', 'json'], true);
+};
+
+// Canonical URL used by Reload / Back / Forward / history replaceState.
+$stateUrl = '/files';
+if ($isTrash) {
+    $stateUrl = '/files?view=trash';
+} elseif ($isSearch) {
+    $stateUrl = '/files/search?' . http_build_query(['path' => $searchBase, 'scope' => $searchScope, 'q' => $searchQ]);
+} else {
+    $sp = [];
+    if ($cur !== '') {
+        $sp['path'] = $cur;
+    }
+    if (is_array($edit) && !empty($edit['name'])) {
+        $sp['edit'] = (string)$edit['name'];
+    }
+    if ($sp !== []) {
+        $stateUrl .= '?' . http_build_query($sp);
+    }
+}
+$searchFormPath = $isSearch ? $searchBase : ($isTrash ? '' : $cur);
+$searchFormQ    = $isSearch ? $searchQ : '';
+$searchFormScope= $isSearch ? $searchScope : 'all';
+
+// Up One Level target (browse only).
+$parent = $list['parent'] ?? null;
+$canUp  = !$isTrash && !$isSearch && $parent !== null && $okOk;
+$upHref = $canUp ? '/files' . ((string)$parent !== '' ? '?path=' . $q((string)$parent) : '') : '';
+
+// Draw tree nodes (folder nodes only).
+$drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, $q, $treeCur): void {
+    if ($nodes === []) {
+        return;
+    }
+    echo '<ul class="fmgr-tlist">';
+    foreach ($nodes as $n) {
+        $name = (string)($n['name'] ?? '');
+        $path = (string)($n['path'] ?? '');
+        $kids = (array)($n['children'] ?? []);
+        $hasKids = $kids !== [];
+        $open = $treeCur !== '' && ($treeCur === $path || str_starts_with($treeCur, $path . '/'));
+        $active = $treeCur === $path;
+        echo '<li class="fmgr-tnode' . ($hasKids ? ' has-kids' : '') . ($open ? ' is-open' : '') . '">';
+        echo '<div class="fmgr-trow">';
+        if ($hasKids && $level < 3) {
+            echo '<button type="button" class="fmgr-ttoggle" data-tree-toggle aria-expanded="' . ($open ? 'true' : 'false') . '" aria-label="Toggle ' . $e($name) . '">' . ($open ? '−' : '+') . '</button>';
+        } else {
+            echo '<span class="fmgr-ttoggle is-empty" aria-hidden="true"></span>';
+        }
+        echo '<i data-lucide="folder" class="fmgr-tico"></i>';
+        echo '<a class="fmgr-tlink' . ($active ? ' is-active' : '') . '" href="/files?path=' . $q($path) . '" title="' . $e($name) . '">' . $e($name) . '</a>';
+        echo '</div>';
+        if ($hasKids && $level < 3) {
+            echo '<div class="fmgr-tkids"' . ($open ? '' : ' hidden') . '>';
+            $drawTree($kids, $level + 1);
+            echo '</div>';
+        }
+        echo '</li>';
+    }
+    echo '</ul>';
 };
 ?>
 <?php require __DIR__ . '/layout/head.php'; ?>
 <?php require __DIR__ . '/layout/topbar.php'; ?>
 <?php require __DIR__ . '/layout/nav.php'; ?>
 
-<main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
+<main class="px-3 py-3 sm:px-4 lg:pl-[264px]">
   <div class="w-full">
+    <div class="fmgr" id="fmgr" data-mode="<?= $e($mode) ?>" data-path="<?= $e($pathVal) ?>" data-state-url="<?= $e($stateUrl) ?>" data-selectable="<?= $selectable ? '1' : '0' ?>">
 
-    <!-- ============================ top strip ============================ -->
-    <div class="fp-fm-top">
-      <h1 class="fp-fm-title">File Manager</h1>
+      <!-- ============================ dark header ============================ -->
+      <div class="fmgr-head">
+        <a class="fmgr-brand" href="/files" aria-label="File Manager home">
+          <svg class="fmgr-mark" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true">
+            <rect width="64" height="64" rx="14" fill="#0D9488"/>
+            <path d="M27 50V27Q27 18 36 18H43M19 31H39" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="46" cy="46" r="5" fill="#FCD34D"/>
+          </svg>
+          <span class="fmgr-brand-name"><b>FPanel</b> File Manager</span>
+        </a>
 
-      <form method="get" action="/files" class="fp-fm-path">
-        <label for="fp-path">Path</label>
-        <input id="fp-path" name="path" value="<?= $e($pathVal) ?>" placeholder="/" autocomplete="off">
-        <button type="submit" class="fp-fm-go">Go</button>
-      </form>
-
-      <div class="fp-fm-search">
-        <i data-lucide="search" class="h-3.5 w-3.5"></i>
-        <input id="fm-search" type="search" placeholder="Search" aria-label="Search this folder">
-      </div>
-    </div>
-
-    <!-- ============================ breadcrumb =========================== -->
-    <nav class="fp-fm-crumbs" aria-label="Breadcrumb">
-      <a href="/files"><i data-lucide="house" class="h-3.5 w-3.5"></i><?= $e($me['username']) ?></a>
-      <?php foreach ($crumbs as $i => $c): ?>
-        <span class="sep">›</span>
-        <?php if ($i === count($crumbs) - 1): ?>
-          <span class="is-current"><?= $e((string)$c['label']) ?></span>
-        <?php else: ?>
-          <a href="/files?path=<?= $q((string)$c['path']) ?>"><?= $e((string)$c['label']) ?></a>
-        <?php endif; ?>
-      <?php endforeach; ?>
-    </nav>
-
-    <?php if (($error ?? '') !== ''): ?>
-      <p class="fp-fm-alert is-error"><?= $e($error) ?></p>
-    <?php endif; ?>
-    <?php if (($ok ?? '') !== ''): ?>
-      <p class="fp-fm-alert is-ok"><?= $e($ok) ?></p>
-    <?php endif; ?>
-
-    <?php if (!$okOk): ?>
-      <div class="card p-10 text-center">
-        <i data-lucide="folder-x" class="mx-auto h-8 w-8 text-slate-300"></i>
-        <p class="mt-3 text-sm text-slate-500"><?= $e((string)($list['error'] ?? 'Unable to open this folder.')) ?></p>
-        <a href="/files" class="btn-primary mt-4 inline-flex">Back to Home</a>
-      </div>
-    <?php else: ?>
-
-    <!-- ======================= tree + file pane ========================= -->
-    <div class="fp-fm-grid">
-
-      <aside class="fp-fm-tree">
-        <div class="fp-fm-tree-head">
-          <i data-lucide="folder-open" class="h-4 w-4"></i>Folders
-        </div>
-        <div class="fp-fm-tree-body">
-          <a class="fp-tree-link<?= $cur === '.' ? ' is-active' : '' ?>" href="/files">Home</a>
-          <?php
-          $draw = static function (array $nodes, string $cur, int $level = 0) use (&$draw, $e, $q): void {
-              if ($nodes === []) { return; }
-              echo '<ul class="fp-tree-list">';
-              foreach ($nodes as $n) {
-                  $on = $cur === $n['path'];
-                  $hasKids = !empty($n['children']);
-                  echo '<li>';
-                  echo '<div class="fp-tree-row">';
-                  echo $hasKids
-                      ? '<button type="button" class="fp-tree-twisty" data-tree-toggle>▾</button>'
-                      : '<span class="fp-tree-dot"></span>';
-                  echo '<a class="fp-tree-link' . ($on ? ' is-active' : '') . '" href="/files?path=' . $q($n['path']) . '">' . $e($n['name']) . '</a>';
-                  echo '</div>';
-                  if ($hasKids) {
-                      echo '<div class="fp-tree-kids">';
-                      $draw($n['children'], $cur, $level + 1);
-                      echo '</div>';
-                  }
-                  echo '</li>';
-              }
-              echo '</ul>';
-          };
-          $draw((array)($tree ?? []), $cur);
-          ?>
-        </div>
-      </aside>
-
-      <section class="fp-fm-pane">
-
-        <!-- toolbar -->
-        <div class="fp-fm-toolbar">
-          <?php if ($cur !== '.'): ?>
-            <a href="/files?path=<?= $q((string)($list['parent'] ?? '')) ?>" class="fp-fm-btn" title="Up one level">
-              <i data-lucide="corner-left-up" class="h-4 w-4"></i><span>Up</span>
-            </a>
-          <?php endif; ?>
-          <a href="/files?path=<?= $q($pathVal) ?>" class="fp-fm-btn" title="Reload">
-            <i data-lucide="refresh-cw" class="h-4 w-4"></i><span>Reload</span>
-          </a>
-
-          <span class="fp-fm-sep"></span>
-
-          <button type="button" class="fp-fm-btn" data-fm="mkdir"><i data-lucide="folder-plus" class="h-4 w-4"></i><span>+ Folder</span></button>
-          <button type="button" class="fp-fm-btn" data-fm="newfile"><i data-lucide="file-plus" class="h-4 w-4"></i><span>+ File</span></button>
-          <button type="button" class="fp-fm-btn" data-fm="upload"><i data-lucide="upload" class="h-4 w-4"></i><span>Upload</span></button>
-
-          <span class="fp-fm-sep"></span>
-
-          <button type="button" class="fp-fm-btn" data-fm="view"><i data-lucide="eye" class="h-4 w-4"></i><span>View</span></button>
-          <button type="button" class="fp-fm-btn" data-fm="edit"><i data-lucide="pencil" class="h-4 w-4"></i><span>Edit</span></button>
-          <button type="button" class="fp-fm-btn" data-fm="download"><i data-lucide="download" class="h-4 w-4"></i><span>Download</span></button>
-
-          <span class="fp-fm-sep"></span>
-
-          <button type="button" class="fp-fm-btn" data-fm="copy"><i data-lucide="copy" class="h-4 w-4"></i><span>Copy</span></button>
-          <button type="button" class="fp-fm-btn" data-fm="move"><i data-lucide="folder-symlink" class="h-4 w-4"></i><span>Move</span></button>
-          <button type="button" class="fp-fm-btn" data-fm="rename"><i data-lucide="pencil" class="h-4 w-4"></i><span>Rename</span></button>
-          <button type="button" class="fp-fm-btn" data-fm="chmod"><i data-lucide="lock-keyhole" class="h-4 w-4"></i><span>Permissions</span></button>
-          <button type="button" class="fp-fm-btn" data-fm="compress"><i data-lucide="file-archive" class="h-4 w-4"></i><span>Compress</span></button>
-          <button type="button" class="fp-fm-btn" data-fm="extract"><i data-lucide="folder-input" class="h-4 w-4"></i><span>Extract</span></button>
-
-          <span class="fp-fm-sep"></span>
-
-          <button type="button" class="fp-fm-btn is-danger" data-fm="delete"><i data-lucide="trash" class="h-4 w-4"></i><span>Delete</span></button>
-        </div>
-
-        <form id="fm-list" method="post" action="/files/delete">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
-
-          <table class="fp-fm-table">
-            <thead>
-              <tr>
-                <th class="c-check"><input type="checkbox" id="fm-all" class="h-3.5 w-3.5"></th>
-                <th>Name</th>
-                <th class="c-size">Size</th>
-                <th class="c-date">Last Modified</th>
-                <th class="c-type">Type</th>
-                <th class="c-perm">Permissions</th>
-                <th class="c-act"></th>
-              </tr>
-            </thead>
-            <tbody>
-              <?php if ($cur !== '.'): ?>
-                <tr class="is-parent">
-                  <td></td>
-                  <td colspan="6">
-                    <a href="/files?path=<?= $q((string)($list['parent'] ?? '')) ?>">
-                      <i data-lucide="corner-left-up" class="h-4 w-4"></i> Parent Directory
-                    </a>
-                  </td>
-                </tr>
-              <?php endif; ?>
-
-              <?php if ($dirs === [] && $files === []): ?>
-                <tr><td colspan="7" class="is-empty">This folder is empty.</td></tr>
-              <?php endif; ?>
-
-              <?php
-              $row = static function (array $item, bool $isDir) use ($e, $q, $cur, $pathVal, $sz, $isText, $typeOf): void {
-                  $name = (string)$item['name'];
-                  $href = $isDir
-                      ? '/files?path=' . $q($cur === '.' ? $name : $cur . '/' . $name)
-                      : '/files?path=' . $q($pathVal) . '&edit=' . $q($name);
-                  ?>
-                <tr class="fm-item">
-                  <td class="c-check"><input type="checkbox" name="names[]" value="<?= $e($name) ?>" class="fm-row h-3.5 w-3.5"></td>
-                  <td class="c-name">
-                    <i data-lucide="<?= $isDir ? 'folder' : ($isText($name) ? 'file-text' : 'file') ?>"
-                       class="fp-fm-icon<?= $isDir ? ' is-folder' : '' ?>"></i>
-                    <a href="<?= $href ?>"><?= $e($name) ?></a>
-                  </td>
-                  <td class="c-size"><?= $isDir ? '—' : $e($sz((int)($item['size'] ?? 0))) ?></td>
-                  <td class="c-date"><?= $e(!empty($item['mtime']) ? date('M j, Y H:i', (int)$item['mtime']) : '—') ?></td>
-                  <td class="c-type"><?= $e($typeOf($name, $isDir)) ?></td>
-                  <td class="c-perm"><?= $e((string)($item['mode'] ?? '----')) ?></td>
-                  <td class="c-act">
-                    <div class="fp-fm-rowmenu">
-                      <button type="button" class="fp-fm-dots" data-menu aria-label="Actions">⋯</button>
-                      <div class="fp-fm-menu" hidden>
-                        <?php if (!$isDir): ?>
-                          <a href="/files/view?path=<?= $q($pathVal) ?>&name=<?= $q($name) ?>" target="_blank" rel="noopener">View</a>
-                        <?php endif; ?>
-                        <?php if (!$isDir && $isText($name)): ?>
-                          <a href="<?= $href ?>">Edit</a>
-                        <?php endif; ?>
-                        <?php if (!$isDir): ?>
-                          <a href="/files/download?path=<?= $q($pathVal) ?>&name=<?= $q($name) ?>">Download</a>
-                        <?php endif; ?>
-                        <button type="button" data-fm="copy" data-row="<?= $e($name) ?>">Copy</button>
-                        <button type="button" data-fm="move" data-row="<?= $e($name) ?>">Move</button>
-                        <button type="button" data-fm="rename" data-row="<?= $e($name) ?>">Rename</button>
-                        <button type="button" data-fm="chmod" data-row="<?= $e($name) ?>">Permissions</button>
-                        <button type="button" data-fm="compress" data-row="<?= $e($name) ?>">Compress</button>
-                        <?php if (!$isDir && str_ends_with(strtolower($name), '.zip')): ?>
-                          <button type="button" data-fm="extract" data-row="<?= $e($name) ?>">Extract</button>
-                        <?php endif; ?>
-                        <button type="button" class="is-danger" data-fm="delete" data-row="<?= $e($name) ?>">Delete</button>
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-              <?php };
-              foreach ($dirs as $d) { $row($d, true); }
-              foreach ($files as $f) { $row($f, false); }
-              ?>
-            </tbody>
-          </table>
-
-          <div class="fp-fm-foot">
-            <span><b id="fm-count">0</b> selected · <?= count($dirs) ?> folders, <?= count($files) ?> files · <?= $e($used) ?> used</span>
-            <button type="submit" class="btn-primary h-8 px-3 text-xs" data-confirm-click="Delete the selected items?" data-confirm-danger="1">Delete Selected</button>
-          </div>
+        <form class="fmgr-searchform" method="get" action="/files/search" role="search">
+          <input type="hidden" name="path" value="<?= $e($searchFormPath) ?>">
+          <label class="fmgr-searchlabel" for="fmgr-q">Search</label>
+          <select name="scope" class="fmgr-select" aria-label="Search scope">
+            <option value="all"<?= $searchFormScope === 'all' ? ' selected' : '' ?>>All Your Files</option>
+            <option value="current"<?= $searchFormScope === 'current' ? ' selected' : '' ?>>Current Folder</option>
+          </select>
+          <span class="fmgr-searchfor">for</span>
+          <input id="fmgr-q" type="search" name="q" value="<?= $e($searchFormQ) ?>" class="fmgr-searchinput" autocomplete="off" placeholder="">
+          <button type="submit" class="fmgr-searchgo">Go</button>
         </form>
-      </section>
+        <button type="button" class="fmgr-settingsbtn" data-fm-settings>
+          <i data-lucide="settings" class="h-3.5 w-3.5"></i><span>Settings</span>
+        </button>
+      </div>
+
+      <!-- ============================ toolbar ============================ -->
+      <div class="fmgr-toolbar" role="toolbar" aria-label="File actions">
+        <button type="button" class="fmgr-tool" data-fm="newfile" <?= ($isTrash || $isSearch) ? 'disabled' : '' ?>><i data-lucide="file-plus"></i><span>File</span></button>
+        <button type="button" class="fmgr-tool" data-fm="mkdir" <?= ($isTrash || $isSearch) ? 'disabled' : '' ?>><i data-lucide="folder-plus"></i><span>Folder</span></button>
+        <button type="button" class="fmgr-tool" data-fm="copy" disabled><i data-lucide="copy"></i><span>Copy</span></button>
+        <button type="button" class="fmgr-tool" data-fm="move" disabled><i data-lucide="folder-symlink"></i><span>Move</span></button>
+        <button type="button" class="fmgr-tool" data-fm="upload" <?= ($isTrash || $isSearch) ? 'disabled' : '' ?>><i data-lucide="upload"></i><span>Upload</span></button>
+        <button type="button" class="fmgr-tool" data-fm="download" disabled><i data-lucide="download"></i><span>Download</span></button>
+        <button type="button" class="fmgr-tool" data-fm="delete" disabled><i data-lucide="trash"></i><span><?= $isTrash ? 'Delete Permanently' : 'Delete' ?></span></button>
+        <button type="button" class="fmgr-tool" data-fm="restore" disabled><i data-lucide="undo-2"></i><span>Restore</span></button>
+        <button type="button" class="fmgr-tool" data-fm="rename" disabled><i data-lucide="pencil"></i><span>Rename</span></button>
+        <button type="button" class="fmgr-tool" data-fm="edit" disabled><i data-lucide="pencil"></i><span>Edit</span></button>
+        <button type="button" class="fmgr-tool" data-fm="html" disabled><i data-lucide="code-xml"></i><span>HTML Editor</span></button>
+        <button type="button" class="fmgr-tool" data-fm="chmod" disabled><i data-lucide="lock-keyhole"></i><span>Permissions</span></button>
+        <button type="button" class="fmgr-tool" data-fm="view" disabled><i data-lucide="eye"></i><span>View</span></button>
+        <button type="button" class="fmgr-tool" data-fm="extract" disabled><i data-lucide="folder-input"></i><span>Extract</span></button>
+        <button type="button" class="fmgr-tool" data-fm="compress" disabled><i data-lucide="file-archive"></i><span>Compress</span></button>
+      </div>
+
+      <?php if (($alerts['err'] ?? null) !== null && $alerts['err'] !== ''): ?>
+        <p class="fp-fm-alert is-error fmgr-alert"><?= $e((string)$alerts['err']) ?></p>
+      <?php endif; ?>
+      <?php if (($alerts['ok'] ?? null) !== null && $alerts['ok'] !== ''): ?>
+        <p class="fp-fm-alert is-ok fmgr-alert"><?= $e((string)$alerts['ok']) ?></p>
+      <?php endif; ?>
+
+      <!-- ============================ tree + pane ============================ -->
+      <div class="fmgr-body">
+        <aside class="fmgr-side" aria-label="Folder tree">
+          <form class="fmgr-address" method="get" action="/files">
+            <a class="fmgr-homebtn" href="/files" title="Home folder" aria-label="Home folder"><i data-lucide="house"></i></a>
+            <input type="text" name="path" value="<?= $e($pathVal) ?>" aria-label="Current path" autocomplete="off" spellcheck="false">
+            <button type="submit" class="fmgr-addrgo">Go</button>
+          </form>
+
+          <button type="button" class="fmgr-collapse" data-fm-collapse>Collapse All</button>
+
+          <div class="fmgr-tree" id="fm-tree">
+            <ul class="fmgr-tlist fmgr-troot">
+              <li class="fmgr-tnode has-kids is-open">
+                <div class="fmgr-trow">
+                  <button type="button" class="fmgr-ttoggle" data-tree-toggle aria-expanded="true" aria-label="Toggle home">−</button>
+                  <i data-lucide="house" class="fmgr-tico fmgr-tico-root"></i>
+                  <a class="fmgr-tlink<?= (!$isTrash && !$isSearch && $cur === '') ? ' is-active' : '' ?>" href="/files" title="<?= $e($home) ?>">(<?= $e($home) ?>)</a>
+                </div>
+                <div class="fmgr-tkids">
+                  <?php $drawTree((array)($tree ?? [])); ?>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </aside>
+
+        <section class="fmgr-main" aria-label="Files">
+          <!-- action bar -->
+          <div class="fmgr-actions" role="toolbar" aria-label="Navigation">
+            <a class="fmgr-act" href="/files"><i data-lucide="house"></i>Home</a>
+            <?php if ($canUp): ?>
+              <a class="fmgr-act" href="<?= $e($upHref) ?>"><i data-lucide="corner-left-up"></i>Up One Level</a>
+            <?php else: ?>
+              <button type="button" class="fmgr-act" disabled><i data-lucide="corner-left-up"></i>Up One Level</button>
+            <?php endif; ?>
+            <button type="button" class="fmgr-act" data-fm-nav="back" disabled><i data-lucide="arrow-left"></i>Back</button>
+            <button type="button" class="fmgr-act" data-fm-nav="forward" disabled><i data-lucide="arrow-right"></i>Forward</button>
+            <a class="fmgr-act" href="<?= $e($stateUrl) ?>"><i data-lucide="refresh-cw"></i>Reload</a>
+            <button type="button" class="fmgr-act" data-fm-select="all"<?= $selectable ? '' : ' disabled' ?>><i data-lucide="check"></i>Select All</button>
+            <button type="button" class="fmgr-act" data-fm-select="none"<?= $selectable ? '' : ' disabled' ?>><i data-lucide="x"></i>Unselect All</button>
+            <a class="fmgr-act<?= $isTrash ? ' is-current' : '' ?>" href="/files?view=trash"><i data-lucide="archive-restore"></i>View Trash</a>
+            <form method="post" action="/files/trash/empty?view=trash" class="fmgr-inlineform"
+                  data-confirm="Empty the Trash? All items in Trash will be permanently deleted. This cannot be undone."
+                  data-confirm-title="Empty Trash" data-confirm-ok="Empty Trash" data-confirm-danger="1">
+              <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+              <button type="submit" class="fmgr-act"<?= $trashCount === 0 ? ' disabled' : '' ?>><i data-lucide="trash"></i>Empty Trash</button>
+            </form>
+          </div>
+
+          <?php if ($isSearch): ?>
+            <div class="fmgr-info">
+              <?php if ($searchQ === ''): ?>
+                Type a name in the Search box above to search All Your Files or the Current Folder.
+              <?php else: ?>
+                Search results for <b>"<?= $e($searchQ) ?>"</b> in <b><?= $searchScope === 'current' ? 'Current Folder' : 'All Your Files' ?></b>
+                — <?= count((array)($searchRes['items'] ?? [])) ?> match(es)<?= !empty($searchRes['truncated']) ? ' (showing the first results, refine your search)' : '' ?>.
+                <a href="/files<?= $searchBase !== '' ? '?path=' . $q($searchBase) : '' ?>">Back to folder</a>
+              <?php endif; ?>
+            </div>
+          <?php elseif ($isTrash): ?>
+            <div class="fmgr-info">
+              Trash — items moved from File Manager stay here until you restore them or empty the Trash.
+              <a href="/files">Back to Files</a>
+            </div>
+          <?php endif; ?>
+
+          <div class="fmgr-tablewrap">
+          <?php if ($isSearch && !empty($searchRes['error'])): ?>
+            <p class="fp-fm-alert is-error fmgr-alert" style="margin:12px"><?= $e((string)$searchRes['error']) ?></p>
+          <?php elseif (!$okOk): ?>
+            <p class="fp-fm-alert is-error fmgr-alert" style="margin:12px"><?= $e((string)($list['error'] ?? 'Unable to open this folder.')) ?></p>
+            <p style="padding:0 12px 14px"><a href="/files" class="btn-primary">Back to Home</a></p>
+          <?php else: ?>
+
+          <?php
+          // Selected/trash/search checkboxes live inside the table, so hidden checkboxes
+          // are the selection store (no checkbox column, matching cPanel).
+          $drawRow = static function (array $item) use ($e, $q, $cur, $mode, $isTrash, $fmtSize, $fmtDate, $typeOf, $iconFor, $isEditable, $isHtmlFile): void {
+              $name    = (string)$item['name'];
+              $isDir   = !empty($item['is_dir']);
+              $isLink  = !empty($item['is_link']);
+              $hidden  = !empty($item['hidden']) || str_starts_with($name, '.');
+              $size    = (int)($item['size'] ?? 0);
+              $mtime   = (int)($item['mtime'] ?? 0);
+              $modeStr = (string)($item['mode'] ?? '----');
+              $editable = (!$isDir && !$isLink) ? $isEditable($name, $isDir) : false;
+              $htmlEdit = (!$isDir && !$isLink) ? $isHtmlFile($name, $isDir) : false;
+              $isZip   = !$isDir && strtolower((string)pathinfo($name, PATHINFO_EXTENSION)) === 'zip';
+              $searchMode = $mode === 'search';
+              $trashMode  = $mode === 'trash';
+              [$ico, $icoClass] = $iconFor($name, $isDir, $searchMode);
+              $type = $typeOf($name, $isDir, $searchMode);
+
+              $origin = '';
+              $href   = '';
+              if ($trashMode) {
+                  $origin = (string)($item['path'] ?? '');
+                  $deleted = (int)($item['deleted_at'] ?? 0);
+                  $mtime = $deleted > 0 ? $deleted : $mtime;
+              } elseif ($searchMode) {
+                  $origin = (string)($item['path'] ?? '');
+                  $rel    = (string)($item['rel'] ?? $name);
+                  if ($isDir) {
+                      $href = '/files?path=' . $q($rel);
+                  } elseif ($editable) {
+                      $href = '/files?path=' . $q($origin) . '&edit=' . $q($name);
+                  } else {
+                      $href = '/files/download?path=' . $q($origin) . '&name=' . $q($name);
+                  }
+              } else {
+                  if ($isDir) {
+                      $rel  = $cur === '' ? $name : $cur . '/' . $name;
+                      $href = '/files?path=' . $q($rel);
+                  } elseif ($editable) {
+                      $href = '/files?path=' . $q($cur) . '&edit=' . $q($name);
+                  } else {
+                      $href = '/files/download?path=' . $q($cur) . '&name=' . $q($name);
+                  }
+              }
+
+              $checkboxName  = $trashMode ? 'ids[]' : 'names[]';
+              $checkboxValue = $trashMode ? (string)($item['id'] ?? '') : $name;
+              $dateTitle = $trashMode ? 'Deleted ' . $fmtDate($mtime) : '';
+              ?>
+              <tr class="fmgr-row<?= $trashMode ? ' fmgr-row-trash' : '' ?><?= $hidden ? ' is-hidden-file' : '' ?>"
+                  data-name="<?= $e($name) ?>" data-dir="<?= $isDir ? '1' : '0' ?>" data-editable="<?= $editable ? '1' : '0' ?>"
+                  data-html="<?= $htmlEdit ? '1' : '0' ?>" data-zip="<?= $isZip ? '1' : '0' ?>" data-mode="<?= $e($modeStr) ?>"
+                  data-hidden="<?= $hidden ? '1' : '0' ?>"<?= $hidden ? ' hidden' : '' ?>>
+                <td class="col-name">
+                  <?php if (!$searchMode): ?>
+                    <input type="checkbox" class="fm-row" name="<?= $e($checkboxName) ?>" value="<?= $e($checkboxValue) ?>" tabindex="-1" aria-hidden="true" hidden>
+                  <?php endif; ?>
+                  <div class="fmgr-namewrap">
+                    <i data-lucide="<?= $e($ico) ?>" class="fmgr-ico <?= $e($icoClass) ?>"></i>
+                    <div class="fmgr-namemain">
+                      <?php if ($trashMode): ?>
+                        <span class="fmgr-name"><?= $e($name) ?></span>
+                      <?php else: ?>
+                        <a class="fmgr-name" href="<?= $e($href) ?>" title="<?= $e($name) ?>"><?= $e($name) ?></a>
+                      <?php endif; ?>
+                      <?php if (($trashMode || $searchMode) && $origin !== ''): ?>
+                        <span class="fmgr-origin" title="<?= $e($origin) ?>"><?= $trashMode ? 'from' : 'in' ?> /<?= $e($origin) ?></span>
+                      <?php endif; ?>
+                    </div>
+                  </div>
+                </td>
+                <td class="col-size"><?= $e($fmtSize($size)) ?></td>
+                <td class="col-date"<?= $dateTitle !== '' ? ' title="' . $e($dateTitle) . '"' : '' ?>><?= $e($fmtDate($mtime)) ?></td>
+                <td class="col-type" title="<?= $e($type) ?>"><?= $e($type) ?></td>
+                <td class="col-perm"><?= $e($modeStr) ?></td>
+              </tr>
+              <?php
+          };
+          ?>
+
+          <?php if ($isTrash): ?>
+            <table class="fmgr-table">
+              <thead><tr><th class="col-name">Name</th><th class="col-size">Size</th><th class="col-date">Last Modified</th><th class="col-type">Type</th><th class="col-perm">Permissions</th></tr></thead>
+              <tbody data-fm-rows>
+                <?php if ($trashItems === []): ?>
+                  <tr><td colspan="5" class="fmgr-empty">Trash is empty.</td></tr>
+                <?php else: ?>
+                  <?php foreach ($trashItems as $it) { $drawRow($it); } ?>
+                <?php endif; ?>
+              </tbody>
+            </table>
+          <?php elseif ($isSearch): ?>
+            <table class="fmgr-table">
+              <thead><tr><th class="col-name">Name</th><th class="col-size">Size</th><th class="col-date">Last Modified</th><th class="col-type">Type</th><th class="col-perm">Permissions</th></tr></thead>
+              <tbody data-fm-rows>
+                <?php $items = (array)($searchRes['items'] ?? []); ?>
+                <?php if ($searchQ === '' || $items === []): ?>
+                  <tr><td colspan="5" class="fmgr-empty"><?= $searchQ === '' ? 'Enter a search term above.' : 'No files or folders matched your search.' ?></td></tr>
+                <?php else: ?>
+                  <?php foreach ($items as $it) { $drawRow($it); } ?>
+                <?php endif; ?>
+              </tbody>
+            </table>
+          <?php else: ?>
+            <table class="fmgr-table">
+              <thead><tr><th class="col-name">Name</th><th class="col-size">Size</th><th class="col-date">Last Modified</th><th class="col-type">Type</th><th class="col-perm">Permissions</th></tr></thead>
+              <tbody data-fm-rows>
+                <?php if ($dirs === [] && $files === []): ?>
+                  <tr><td colspan="5" class="fmgr-empty">This folder is empty.</td></tr>
+                <?php else: ?>
+                  <?php foreach ($dirs as $d) { $drawRow($d); } ?>
+                  <?php foreach ($files as $f) { $drawRow($f); } ?>
+                <?php endif; ?>
+              </tbody>
+            </table>
+          <?php endif; ?>
+          <?php endif; ?>
+          </div>
+        </section>
+      </div>
     </div>
 
+    <!-- ============================ editor (when ?edit=) ============================ -->
     <?php if (is_array($edit)): ?>
       <section class="fp-fm-editor">
         <div class="fp-fm-editor-head">
           <i data-lucide="file-code" class="h-4 w-4"></i>
           <span><?= $e((string)$edit['name']) ?></span>
-          <a href="/files?path=<?= $q($pathVal) ?>" class="ml-auto" title="Close"><i data-lucide="x" class="h-4 w-4"></i></a>
+          <a href="/files<?= $cur !== '' ? '?path=' . $q($cur) : '' ?>" class="ml-auto" title="Close"><i data-lucide="x" class="h-4 w-4"></i></a>
         </div>
         <form method="post" action="/files/save">
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
+          <input type="hidden" name="path" value="<?= $e($cur) ?>">
           <input type="hidden" name="name" value="<?= $e((string)$edit['name']) ?>">
           <textarea name="body" rows="20" spellcheck="false"><?= $e((string)$edit['body']) ?></textarea>
           <div class="fp-fm-editor-foot">
-            <button class="btn-primary h-8 px-3 text-xs"><i data-lucide="save" class="h-3.5 w-3.5"></i>Save</button>
-            <span class="text-xs text-slate-500"><?= $e($sz(strlen((string)$edit['body']))) ?></span>
+            <button type="submit" class="btn-primary h-8 px-3 text-xs"><i data-lucide="save" class="h-3.5 w-3.5"></i>Save</button>
+            <a href="/files<?= $cur !== '' ? '?path=' . $q($cur) : '' ?>" class="fp-btn-plain text-xs no-underline">Close</a>
+            <span class="text-xs text-slate-500"><?= $e($fmtSize(strlen((string)$edit['body']))) ?></span>
           </div>
         </form>
       </section>
     <?php endif; ?>
 
-    <?php endif; ?>
-
-    <!-- modal -->
+    <!-- ============================ action modal ============================ -->
     <div id="fm-modal" hidden>
       <div class="fp-modal-box" role="dialog" aria-modal="true" aria-labelledby="fm-modal-title">
         <div class="fp-modal-head">
@@ -308,71 +520,314 @@ $isText = static function (string $n) use ($TEXT): bool {
       </div>
     </div>
 
+    <!-- ============================ settings modal ============================ -->
+    <div id="fm-settings" class="fmgr-overlay" hidden>
+      <div class="fp-modal-box" role="dialog" aria-modal="true" aria-labelledby="fm-settings-title">
+        <div class="fp-modal-head">
+          <h2 id="fm-settings-title">File Manager Settings</h2>
+          <button type="button" class="fp-modal-x" data-settings-cancel aria-label="Close">×</button>
+        </div>
+        <div class="fp-modal-body">
+          <label class="fmgr-check">
+            <input type="checkbox" data-setting="showHidden">
+            <span><b>Show hidden files</b><small>Show dotfiles such as .htaccess, .cache and .well-known in the list.</small></span>
+          </label>
+          <label class="fmgr-check">
+            <input type="checkbox" data-setting="confirmDelete">
+            <span><b>Confirm before delete</b><small>Ask for confirmation before moving the selected items to Trash.</small></span>
+          </label>
+        </div>
+        <div class="fp-modal-foot">
+          <button type="button" class="btn-primary" data-settings-cancel>Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================ hidden forms ============================ -->
     <form method="post" action="/files/upload" enctype="multipart/form-data" id="fm-upload" hidden>
       <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-      <input type="hidden" name="path" value="<?= $e($pathVal) ?>">
+      <input type="hidden" name="path" value="<?= $e($isSearch ? $searchBase : ($isTrash ? '' : $cur)) ?>">
       <input type="file" name="files[]" multiple id="fm-upload-input">
+    </form>
+
+    <form id="fm-direct" method="post" hidden>
+      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+      <input type="hidden" name="path" value="<?= $e($isSearch ? $searchBase : ($isTrash ? '' : $cur)) ?>">
+      <div id="fm-direct-fields"></div>
     </form>
   </div>
 </main>
 
 <script>
 (function () {
-  var rows    = [].slice.call(document.querySelectorAll('.fm-row'));
-  var all     = document.getElementById('fm-all');
-  var count   = document.getElementById('fm-count');
-  var modal   = document.getElementById('fm-modal');
-  var form    = document.getElementById('fm-form');
-  var fields  = document.getElementById('fm-fields');
-  var title   = document.getElementById('fm-modal-title');
-  var submit  = document.getElementById('fm-submit');
-  var upload  = document.getElementById('fm-upload-input');
+  var root     = document.getElementById('fmgr');
+  if (!root) { return; }
+  var mode      = root.getAttribute('data-mode') || 'browse';
+  var isTrash   = mode === 'trash';
+  var isSearch  = mode === 'search';
+  var selectable= root.getAttribute('data-selectable') === '1';
+  var curPath   = root.getAttribute('data-path') || '';
+  var stateUrl  = root.getAttribute('data-state-url') || '/files';
+  var csrf      = <?= json_encode((string)$csrf) ?>;
 
-  function picked() { return rows.filter(function (r) { return r.checked; }).map(function (r) { return r.value; }); }
-  function refresh() { if (count) { count.textContent = picked().length; } }
-  rows.forEach(function (r) { r.addEventListener('change', refresh); });
-  if (all) { all.addEventListener('change', function () { rows.forEach(function (r) { r.checked = all.checked; }); refresh(); }); }
+  // Canonical URL after POST actions so Reload/Back/Forward work.
+  try {
+    if (location.pathname + location.search !== stateUrl && /^\/files(\/|$)/.test(location.pathname)) {
+      history.replaceState(null, '', stateUrl);
+    }
+  } catch (err) {}
 
-  // row menus
-  document.addEventListener('click', function (ev) {
-    var dots = ev.target.closest && ev.target.closest('[data-menu]');
-    document.querySelectorAll('.fp-fm-menu').forEach(function (m) {
-      if (!dots || m !== dots.parentElement.querySelector('.fp-fm-menu')) { m.hidden = true; }
-    });
-    if (dots) { var menu = dots.parentElement.querySelector('.fp-fm-menu'); menu.hidden = !menu.hidden; }
-  });
+  var rows = [].slice.call(document.querySelectorAll('tr.fmgr-row'));
+  var boxes = rows.map(function (tr) { return tr.querySelector('.fm-row'); });
 
-  function field(f) {
-    var html = '<label class="fp-modal-field"><span>' + f.label + '</span>';
-    html += f.type === 'select'
-      ? '<select name="' + f.name + '" class="input">' + f.options.map(function (o) {
-          return '<option value="' + o + '">' + o + '</option>'; }).join('') + '</select>'
-      : '<input name="' + f.name + '" class="input font-mono" value="' + String(f.value || '').replace(/"/g, '&quot;') +
-        '" placeholder="' + (f.placeholder || '') + '">';
-    html += '</label>';
-    return html;
+  // ---------------------------------------------------------- settings
+  var SETTINGS_KEY = 'fpanel.fm.settings';
+  var settings = { showHidden: false, confirmDelete: true };
+  try {
+    var saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    if (saved && typeof saved === 'object') {
+      if (typeof saved.showHidden === 'boolean') { settings.showHidden = saved.showHidden; }
+      if (typeof saved.confirmDelete === 'boolean') { settings.confirmDelete = saved.confirmDelete; }
+    }
+  } catch (err) {}
+  function saveSettings() {
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (err) {}
   }
-  function open(o) {
-    title.textContent = o.title;
+  function applyHidden() {
+    rows.forEach(function (tr) {
+      if (tr.getAttribute('data-hidden') !== '1') { return; }
+      tr.hidden = !settings.showHidden;
+      if (tr.hidden) {
+        var cb = tr.querySelector('.fm-row');
+        if (cb) { cb.checked = false; }
+        tr.classList.remove('is-selected');
+      }
+    });
+  }
+  var settingsModal = document.getElementById('fm-settings');
+  function openSettings() {
+    if (!settingsModal) { return; }
+    settingsModal.querySelectorAll('[data-setting]').forEach(function (inp) {
+      var k = inp.getAttribute('data-setting');
+      inp.checked = !!settings[k];
+    });
+    settingsModal.hidden = false;
+  }
+  function closeSettings() { if (settingsModal) { settingsModal.hidden = true; } }
+  if (settingsModal) {
+    settingsModal.addEventListener('click', function (ev) {
+      if (ev.target === settingsModal) { closeSettings(); }
+      if (ev.target.closest && ev.target.closest('[data-settings-cancel]')) { closeSettings(); }
+    });
+    settingsModal.querySelectorAll('[data-setting]').forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        settings[inp.getAttribute('data-setting')] = inp.checked;
+        saveSettings();
+        applyHidden();
+        update();
+      });
+    });
+  }
+  var settingsBtn = document.querySelector('[data-fm-settings]');
+  if (settingsBtn) { settingsBtn.addEventListener('click', openSettings); }
+
+  // ---------------------------------------------------------- selection
+  function selectedRows() {
+    return rows.filter(function (tr, i) {
+      return boxes[i] && boxes[i].checked && !tr.hidden;
+    });
+  }
+  function rowValue(tr) {
+    var cb = tr.querySelector('.fm-row');
+    return cb ? cb.value : '';
+  }
+  function rowLabel(tr) {
+    return tr.getAttribute('data-name') || rowValue(tr);
+  }
+  function syncRow(tr) {
+    var cb = tr.querySelector('.fm-row');
+    tr.classList.toggle('is-selected', !!(cb && cb.checked));
+  }
+  function toolBtn(kind) {
+    return root.querySelector('.fmgr-tool[data-fm="' + kind + '"]');
+  }
+  function setTool(kind, enabled) {
+    var b = toolBtn(kind);
+    if (b) { b.disabled = !enabled; }
+  }
+  function update() {
+    var sel = selectedRows();
+    var n = sel.length;
+    var one = n === 1 ? sel[0] : null;
+    var isDir = one ? one.getAttribute('data-dir') === '1' : false;
+    var editable = one ? one.getAttribute('data-editable') === '1' : false;
+    var htmlEdit = one ? one.getAttribute('data-html') === '1' : false;
+    var zip = one ? one.getAttribute('data-zip') === '1' : false;
+    var browse = !isTrash && !isSearch;
+
+    setTool('newfile', browse);
+    setTool('mkdir', browse);
+    setTool('upload', browse);
+    setTool('copy', browse && n === 1);
+    setTool('move', browse && n === 1);
+    setTool('download', browse && n === 1 && !isDir);
+    setTool('delete', !isSearch && n >= 1);
+    setTool('restore', isTrash && n >= 1);
+    setTool('rename', browse && n === 1);
+    setTool('edit', browse && n === 1 && editable);
+    setTool('html', browse && n === 1 && htmlEdit);
+    setTool('chmod', browse && n === 1);
+    setTool('view', browse && n === 1 && !isDir);
+    setTool('extract', browse && n === 1 && zip);
+    setTool('compress', browse && n === 1);
+  }
+
+  if (selectable) {
+    rows.forEach(function (tr) {
+      var cb = tr.querySelector('.fm-row');
+      if (cb) {
+        cb.addEventListener('change', function () { syncRow(tr); update(); });
+      }
+    });
+
+    var tbody = root.querySelector('[data-fm-rows]');
+    if (tbody) {
+      tbody.addEventListener('click', function (ev) {
+        var tr = ev.target.closest('tr.fmgr-row');
+        if (!tr) { return; }
+        var a = ev.target.closest('a');
+        if (a && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) { return; }
+        if (a && ev.detail === 0) { return; } // keyboard Enter opens the link
+        if (a) { ev.preventDefault(); }
+        if (ev.detail > 1) { return; } // double click is handled below
+        var cb = tr.querySelector('.fm-row');
+        if (!cb) { return; }
+        cb.checked = !cb.checked;
+        syncRow(tr);
+        update();
+      });
+      tbody.addEventListener('dblclick', function (ev) {
+        var tr = ev.target.closest('tr.fmgr-row');
+        if (!tr) { return; }
+        var a = tr.querySelector('a.fmgr-name');
+        if (a && a.href) { window.location.href = a.href; }
+      });
+    }
+
+    root.querySelectorAll('[data-fm-select]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (btn.disabled) { return; }
+        var want = btn.getAttribute('data-fm-select') === 'all';
+        rows.forEach(function (tr, i) {
+          if (!boxes[i] || tr.hidden) { return; }
+          boxes[i].checked = want;
+          syncRow(tr);
+        });
+        update();
+      });
+    });
+  }
+
+  // ---------------------------------------------------------- tree
+  root.querySelectorAll('[data-tree-toggle]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var node = btn.closest('.fmgr-tnode');
+      if (!node) { return; }
+      var kids = null;
+      for (var i = 0; i < node.children.length; i++) {
+        if (node.children[i].classList.contains('fmgr-tkids')) { kids = node.children[i]; break; }
+      }
+      if (!kids) { return; }
+      var collapse = !kids.hidden;
+      kids.hidden = collapse;
+      node.classList.toggle('is-open', !collapse);
+      btn.textContent = collapse ? '+' : '−';
+      btn.setAttribute('aria-expanded', collapse ? 'false' : 'true');
+    });
+  });
+  var collapseAll = root.querySelector('[data-fm-collapse]');
+  if (collapseAll) {
+    collapseAll.addEventListener('click', function () {
+      root.querySelectorAll('.fmgr-tnode').forEach(function (node) {
+        var kids = null;
+        for (var i = 0; i < node.children.length; i++) {
+          if (node.children[i].classList.contains('fmgr-tkids')) { kids = node.children[i]; break; }
+        }
+        if (kids) { kids.hidden = true; }
+        node.classList.remove('is-open');
+        var b = node.querySelector(':scope > .fmgr-trow > .fmgr-ttoggle');
+        if (b && !b.classList.contains('is-empty')) {
+          b.textContent = '+';
+          b.setAttribute('aria-expanded', 'false');
+        }
+      });
+    });
+  }
+
+  // ---------------------------------------------------------- modal
+  var modal  = document.getElementById('fm-modal');
+  var form   = document.getElementById('fm-form');
+  var fields = document.getElementById('fm-fields');
+  var title  = document.getElementById('fm-modal-title');
+  var submit = document.getElementById('fm-submit');
+  var upload = document.getElementById('fm-upload-input');
+  var direct = document.getElementById('fm-direct');
+  var directFields = document.getElementById('fm-direct-fields');
+
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function field(f) {
+    var html = '<label class="fp-modal-field"><span>' + esc(f.label) + '</span>';
+    if (f.type === 'select') {
+      html += '<select name="' + esc(f.name) + '" class="input">' + (f.options || []).map(function (o) {
+        return '<option value="' + esc(o) + '">' + esc(o) + '</option>';
+      }).join('') + '</select>';
+    } else {
+      html += '<input name="' + esc(f.name) + '" class="input font-mono" value="' + esc(f.value || '') + '" placeholder="' + esc(f.placeholder || '') + '">';
+    }
+    return html + '</label>';
+  }
+  function openModal(o) {
+    if (!modal) { return; }
+    title.textContent = o.title || 'Action';
     submit.textContent = o.submit || 'OK';
-    form.setAttribute('action', o.action);
+    submit.hidden = !!o.noSubmit;
+    form.setAttribute('action', o.action || '/files');
     var html = o.note ? '<p class="fp-modal-note">' + o.note + '</p>' : '';
     (o.fields || []).forEach(function (f) { html += field(f); });
     if (o.html) { html += o.html; }
-    (o.hidden || []).forEach(function (h) { html += '<input type="hidden" name="' + h[0] + '" value="' + String(h[1]).replace(/"/g, '&quot;') + '">'; });
+    (o.hidden || []).forEach(function (h) {
+      html += '<input type="hidden" name="' + esc(h[0]) + '" value="' + esc(h[1]) + '">';
+    });
     fields.innerHTML = html;
     modal.hidden = false;
-    var first = fields.querySelector('input,select');
-    if (first) { first.focus(); }
+    var first = fields.querySelector('input:not([type=hidden]):not([readonly]),select');
+    if (first) { try { first.focus(); } catch (err) {} }
   }
-  function close() { modal.hidden = true; fields.innerHTML = ''; }
-  document.querySelectorAll('[data-cancel]').forEach(function (b) { b.addEventListener('click', close); });
-  modal.addEventListener('click', function (e) { if (e.target === modal) { close(); } });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { close(); } });
+  function closeModal() {
+    if (!modal) { return; }
+    modal.hidden = true;
+    fields.innerHTML = '';
+  }
+  if (modal) {
+    modal.querySelectorAll('[data-cancel]').forEach(function (b) { b.addEventListener('click', closeModal); });
+    modal.addEventListener('click', function (ev) { if (ev.target === modal) { closeModal(); } });
+  }
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') {
+      closeModal();
+      closeSettings();
+    }
+  });
 
-  function permGrid(mode) {
-    var m = String(mode || '0644').replace(/^0+/, '');
+  function permGrid(modeStr) {
+    var m = String(modeStr || '0644').replace(/[^0-7]/g, '').replace(/^0+/, '');
+    if (m === '') { m = '644'; }
     while (m.length < 3) { m = '0' + m; }
+    m = m.slice(-3);
     var bits = [4, 2, 1], names = ['Read', 'Write', 'Execute'], cols = ['User', 'Group', 'World'];
     var h = '<table class="fp-perm-grid"><thead><tr><th></th>';
     cols.forEach(function (c) { h += '<th>' + c + '</th>'; });
@@ -387,8 +842,7 @@ $isText = static function (string $n) use ($TEXT): bool {
       h += '</tr>';
     });
     h += '</tbody></table>';
-    h += '<label class="fp-modal-field"><span>Numeric value</span>' +
-         '<input name="mode" class="input font-mono" value="0' + m + '" readonly></label>';
+    h += '<label class="fp-modal-field"><span>Numeric value</span><input name="mode" class="input font-mono" value="0' + m + '" readonly></label>';
     return h;
   }
   function wirePermGrid() {
@@ -396,117 +850,238 @@ $isText = static function (string $n) use ($TEXT): bool {
     if (!grid) { return; }
     var input = fields.querySelector('input[name=mode]');
     function calc() {
-      var cells = grid.querySelectorAll('tbody tr');
+      var trs = grid.querySelectorAll('tbody tr');
       var out = '0';
       for (var c = 0; c < 3; c++) {
         var v = 0;
-        cells.forEach(function (tr) {
+        trs.forEach(function (tr) {
           var box = tr.querySelectorAll('input[data-perm]')[c];
           if (box && box.checked) { v += parseInt(box.getAttribute('data-bit'), 10); }
         });
         out += v;
       }
-      input.value = out;
+      if (input) { input.value = out; }
     }
     grid.querySelectorAll('input[data-perm]').forEach(function (b) { b.addEventListener('change', calc); });
   }
 
-  function one(name) {
-    if (name) { return name; }
-    var sel = picked();
-    if (sel.length !== 1) {
-      open({ title: 'Select one item', note: 'Tick exactly one file or folder first.', action: '#', fields: [] });
-      return null;
-    }
-    return sel[0];
+  function submitDirect(action, fieldName, values) {
+    if (!direct) { return; }
+    direct.setAttribute('action', action);
+    directFields.innerHTML = '';
+    (values || []).forEach(function (v) {
+      var inp = document.createElement('input');
+      inp.type = 'hidden';
+      inp.name = fieldName;
+      inp.value = v;
+      directFields.appendChild(inp);
+    });
+    direct.submit();
   }
 
-  document.querySelectorAll('[data-fm]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var kind = btn.getAttribute('data-fm');
-      var row  = btn.getAttribute('data-row') || '';
-      if (kind === 'upload') { upload.click(); return; }
+  function one() {
+    var sel = selectedRows();
+    return sel.length === 1 ? sel[0] : null;
+  }
 
-      if (kind === 'view' || kind === 'edit' || kind === 'download') {
-        var target = one(row);
-        if (!target) { return; }
-        var base = '/files';
-        if (kind === 'view') {
-          window.open(base + '/view?path=' + encodeURIComponent(document.querySelector('#fm-form input[name=path]').value) +
-                      '&name=' + encodeURIComponent(target), '_blank');
-        } else if (kind === 'edit') {
-          window.location = base + '?path=' + encodeURIComponent(document.querySelector('#fm-form input[name=path]').value) +
-                            '&edit=' + encodeURIComponent(target);
-        } else {
-          window.location = base + '/download?path=' + encodeURIComponent(document.querySelector('#fm-form input[name=path]').value) +
-                            '&name=' + encodeURIComponent(target);
+  // ---------------------------------------------------------- toolbar actions
+  root.querySelectorAll('.fmgr-tool[data-fm]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (btn.disabled) { return; }
+      var kind = btn.getAttribute('data-fm');
+      if (kind === 'upload') {
+        if (upload) { upload.value = ''; upload.click(); }
+        return;
+      }
+      if (kind === 'newfile') {
+        openModal({ title: 'New File', action: '/files/newfile', submit: 'Create File',
+          fields: [{ name: 'name', label: 'File name', placeholder: 'index.html' }] });
+        return;
+      }
+      if (kind === 'mkdir') {
+        openModal({ title: 'New Folder', action: '/files/mkdir', submit: 'Create Folder',
+          fields: [{ name: 'name', label: 'Folder name', placeholder: 'assets' }] });
+        return;
+      }
+
+      var sel = selectedRows();
+      if (isTrash) {
+        if (sel.length === 0) { return; }
+        if (kind === 'restore') {
+          var ids = sel.map(rowValue);
+          var labels = sel.map(rowLabel);
+          openModal({ title: 'Restore', action: '/files/trash/restore?view=trash', submit: 'Restore',
+            note: 'Restore these item(s) to their original folder?<br><b>' + labels.map(esc).join('<br>') + '</b>',
+            hidden: ids.map(function (id) { return ['ids[]', id]; }) });
+          return;
+        }
+        if (kind === 'delete') {
+          var ids2 = sel.map(rowValue);
+          var labels2 = sel.map(rowLabel);
+          if (!settings.confirmDelete) {
+            submitDirect('/files/trash/delete?view=trash', 'ids[]', ids2);
+            return;
+          }
+          openModal({ title: 'Delete Permanently', action: '/files/trash/delete?view=trash', submit: 'Delete Permanently',
+            note: 'Permanently delete these Trash item(s)? This cannot be undone.<br><b>' + labels2.map(esc).join('<br>') + '</b>',
+            hidden: ids2.map(function (id) { return ['ids[]', id]; }) });
+          return;
         }
         return;
       }
-
-      if (kind === 'mkdir') { open({ title: 'New Folder', action: '/files/mkdir', submit: 'Create Folder',
-        fields: [{ name: 'name', label: 'Folder name', placeholder: 'assets' }] }); return; }
-      if (kind === 'newfile') { open({ title: 'New File', action: '/files/newfile', submit: 'Create File',
-        fields: [{ name: 'name', label: 'File name', placeholder: 'index.html' }] }); return; }
+      if (isSearch) { return; }
 
       if (kind === 'delete') {
-        var list = row ? [row] : picked();
-        if (!list.length) { open({ title: 'Delete', note: 'Tick at least one item.', action: '#', fields: [] }); return; }
-        open({ title: 'Delete', action: '/files/delete', submit: 'Delete',
-          note: 'These items will be removed:<br><b>' + list.join('<br>') + '</b>',
-          hidden: list.map(function (n) { return ['names[]', n]; }) });
+        if (sel.length === 0) { return; }
+        var names = sel.map(rowValue);
+        var labels3 = sel.map(rowLabel);
+        if (!settings.confirmDelete) {
+          submitDirect('/files/delete', 'names[]', names);
+          return;
+        }
+        openModal({ title: 'Delete', action: '/files/delete', submit: 'Move to Trash',
+          note: 'Move these item(s) to Trash? You can restore them from View Trash.<br><b>' + labels3.map(esc).join('<br>') + '</b>',
+          hidden: names.map(function (n) { return ['names[]', n]; }) });
         return;
       }
 
-      var name = one(row);
-      if (!name) { return; }
+      var tr = one();
+      if (!tr) { return; }
+      var name = rowValue(tr);
+      var isDir = tr.getAttribute('data-dir') === '1';
+      var qp = '?path=' + encodeURIComponent(isSearch ? (root.getAttribute('data-path') || '') : curPath) + '&name=' + encodeURIComponent(name);
 
+      if (kind === 'download') {
+        window.location.href = '/files/download' + qp;
+        return;
+      }
+      if (kind === 'view') {
+        window.open('/files/view' + qp, '_blank');
+        return;
+      }
+      if (kind === 'edit' || kind === 'html') {
+        window.location.href = '/files?path=' + encodeURIComponent(curPath) + '&edit=' + encodeURIComponent(name);
+        return;
+      }
       if (kind === 'copy' || kind === 'move') {
-        open({ title: kind === 'copy' ? 'Copy' : 'Move', action: '/files/' + kind, submit: 'Go',
-          note: '<b>' + name + '</b>',
+        openModal({
+          title: kind === 'copy' ? 'Copy' : 'Move',
+          action: '/files/' + kind,
+          submit: kind === 'copy' ? 'Copy' : 'Move',
+          note: '<b>' + esc(name) + '</b>',
           hidden: [['name', name]],
-          fields: [{ name: 'to', label: 'Destination folder', value: '', placeholder: 'leave empty for here' },
-                   { name: 'newname', label: 'New name (optional)', value: '' }] });
+          fields: [
+            { name: 'to', label: 'Destination folder', value: '', placeholder: 'leave empty for this folder' },
+            { name: 'newname', label: 'New name (optional)', value: '' }
+          ]
+        });
         return;
       }
-      if (kind === 'rename') { open({ title: 'Rename', action: '/files/rename', submit: 'Rename',
-        hidden: [['from', name]], fields: [{ name: 'to', label: 'New name', value: name }] }); return; }
+      if (kind === 'rename') {
+        openModal({ title: 'Rename', action: '/files/rename', submit: 'Rename',
+          note: '<b>' + esc(name) + '</b>', hidden: [['from', name]],
+          fields: [{ name: 'to', label: 'New name', value: name }] });
+        return;
+      }
       if (kind === 'chmod') {
-        open({ title: 'Change Permissions', action: '/files/chmod', submit: 'Change Permissions',
-          note: '<b>' + name + '</b>', hidden: [['name', name]], fields: [],
-          html: permGrid('0644') });
+        var initialMode = tr.getAttribute('data-mode') || '0644';
+        openModal({ title: 'Change Permissions', action: '/files/chmod', submit: 'Change Permissions',
+          note: '<b>' + esc(name) + '</b>', hidden: [['name', name]], fields: [],
+          html: permGrid(initialMode) });
         wirePermGrid();
         return;
       }
-      if (kind === 'compress') { open({ title: 'Compress', action: '/files/zip', submit: 'Compress',
-        note: '<b>' + name + '</b>', hidden: [['name', name]], fields: [] }); return; }
-      if (kind === 'extract') { open({ title: 'Extract', action: '/files/unzip', submit: 'Extract',
-        note: '<b>' + name + '</b>', hidden: [['name', name]],
-        fields: [{ name: 'to', label: 'Extract into folder', value: '', placeholder: 'leave empty for here' }] }); return; }
+      if (kind === 'compress') {
+        openModal({ title: 'Compress', action: '/files/zip', submit: 'Compress',
+          note: 'Create <b>' + esc(name) + '.zip</b> in this folder. The original is kept.',
+          hidden: [['name', name]], fields: [] });
+        return;
+      }
+      if (kind === 'extract') {
+        openModal({ title: 'Extract', action: '/files/unzip', submit: 'Extract',
+          note: '<b>' + esc(name) + '</b>', hidden: [['name', name]],
+          fields: [{ name: 'to', label: 'Extract into new folder (optional)', value: '', placeholder: 'leave empty to extract here' }] });
+        return;
+      }
     });
   });
 
-  upload.addEventListener('change', function () { if (this.files.length) { document.getElementById('fm-upload').submit(); } });
-
-  var search = document.getElementById('fm-search');
-  if (search) {
-    search.addEventListener('input', function () {
-      var t = this.value.trim().toLowerCase();
-      document.querySelectorAll('.fm-item').forEach(function (tr) {
-        var a = tr.querySelector('.c-name a');
-        tr.hidden = !!t && a && a.textContent.toLowerCase().indexOf(t) === -1;
-      });
+  if (upload) {
+    upload.addEventListener('change', function () {
+      if (this.files && this.files.length && this.form) { this.form.submit(); }
     });
   }
 
-  document.querySelectorAll('[data-tree-toggle]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var kids = b.closest('li').querySelector('.fp-tree-kids');
-      if (!kids) { return; }
-      kids.hidden = !kids.hidden;
-      b.textContent = kids.hidden ? '▸' : '▾';
-    });
-  });
+  // ---------------------------------------------------------- Back / Forward trail
+  // Browser history is unreliable here because POST actions render their result
+  // at the POST URL; a sessionStorage trail keyed by canonical state URLs gives
+  // the in-page Back / Forward buttons deterministic behaviour.
+  var TRAIL_KEY = 'fpanel.fm.trail';
+  var IDX_KEY   = 'fpanel.fm.idx';
+  var trail = [];
+  var idx = 0;
+  try {
+    var storedTrail = JSON.parse(sessionStorage.getItem(TRAIL_KEY) || '[]');
+    var storedIdx   = parseInt(sessionStorage.getItem(IDX_KEY) || '-1', 10);
+    if (Array.isArray(storedTrail)) {
+      trail = storedTrail.filter(function (u) {
+        return typeof u === 'string' && u.indexOf('/files') === 0;
+      });
+      idx = isNaN(storedIdx) ? trail.length - 1 : storedIdx;
+    }
+  } catch (err) { trail = []; idx = 0; }
+  if (trail.length === 0 || idx < 0 || idx >= trail.length) {
+    trail = [stateUrl];
+    idx = 0;
+  }
+  var pending = '';
+  try {
+    pending = sessionStorage.getItem('fpanel.fm.pending') || '';
+    sessionStorage.removeItem('fpanel.fm.pending');
+  } catch (err) {}
+  if ((pending === 'back' || pending === 'forward') && trail[idx] === stateUrl) {
+    // The Back/Forward button already moved idx to the target entry.
+  } else if (trail[idx] === stateUrl) {
+    // Reload, or a POST action whose URL was canonicalised: stay on this entry.
+  } else if (pending === 'back' || pending === 'forward') {
+    var found = trail.indexOf(stateUrl);
+    if (found === -1) { trail = [stateUrl]; idx = 0; } else { idx = found; }
+  } else {
+    // A normal navigation (folder link, Home, search, ...) drops forward
+    // entries and appends the new page.
+    trail = trail.slice(0, idx + 1);
+    if (trail[trail.length - 1] !== stateUrl) { trail.push(stateUrl); }
+    idx = trail.length - 1;
+  }
+  if (trail.length > 80) {
+    var drop = trail.length - 80;
+    trail = trail.slice(drop);
+    idx = Math.max(0, idx - drop);
+  }
+  try {
+    sessionStorage.setItem(TRAIL_KEY, JSON.stringify(trail));
+    sessionStorage.setItem(IDX_KEY, String(idx));
+  } catch (err) {}
+  var backBtn = root.querySelector('[data-fm-nav="back"]');
+  var fwdBtn  = root.querySelector('[data-fm-nav="forward"]');
+  if (backBtn) { backBtn.disabled = idx <= 0; }
+  if (fwdBtn)  { fwdBtn.disabled = idx >= trail.length - 1; }
+  function goTo(nextIdx) {
+    if (nextIdx < 0 || nextIdx >= trail.length) { return; }
+    try {
+      sessionStorage.setItem(IDX_KEY, String(nextIdx));
+      sessionStorage.setItem('fpanel.fm.pending', nextIdx < idx ? 'back' : 'forward');
+    } catch (err) {}
+    window.location.href = trail[nextIdx];
+  }
+  if (backBtn) { backBtn.addEventListener('click', function () { if (!backBtn.disabled) { goTo(idx - 1); } }); }
+  if (fwdBtn)  { fwdBtn.addEventListener('click', function () { if (!fwdBtn.disabled) { goTo(idx + 1); } }); }
+
+  // init
+  applyHidden();
+  rows.forEach(syncRow);
+  update();
 })();
 </script>
 </body>
+</html>

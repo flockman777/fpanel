@@ -1999,31 +1999,88 @@ $fileView = function (Request $req, ?string $err = null, ?string $ok = null) use
     if ($me === null) {
         return Response::redirect('/login');
     }
-    $u     = (string)$me['username'];
-    $rel   = (string)$req->query('path', '');
-    $list  = FileManager::listing($u, $rel);
-    $edit  = null;
-    $eFile = (string)$req->query('edit', '');
-    if ($eFile !== '' && !empty($list['ok'])) {
-        $edit = FileManager::readText($u, $rel, $eFile);
-        if (!$edit['ok']) {
-            $err = $edit['error'];
-            $edit = null;
+    $u   = (string)$me['username'];
+    $rel = $req->query('path');
+    if ($rel === null) {
+        // POST actions render the folder that was being viewed (path is a form field).
+        $rel = (string)$req->post_('path', '');
+    }
+    $rel = (string)$rel;
+    $mode = (string)$req->query('view', '') === 'trash' ? 'trash' : 'browse';
+    $trashItems = [];
+    $trashCount = FileManager::trashCount($u);
+    $edit = null;
+
+    if ($mode === 'trash') {
+        $trashItems = FileManager::trashList($u);
+        $trashCount = count($trashItems);
+        $list = ['ok' => true, 'path' => '.', 'dirs' => [], 'files' => [], 'crumbs' => [], 'parent' => null];
+        $rel = '';
+    } else {
+        $list  = FileManager::listing($u, $rel);
+        $eFile = (string)$req->query('edit', '');
+        if ($eFile !== '' && !empty($list['ok'])) {
+            $edit = FileManager::readText($u, $rel, $eFile);
+            if (!$edit['ok']) {
+                $err = $edit['error'];
+                $edit = null;
+            }
         }
     }
+
     return $page('files', [
-        'active' => '/files',
-        'title'  => 'File Manager',
-        'list'   => $list,
-        'edit'   => $edit,
-        'used'   => FileManager::humanSize(FileManager::usedBytes($u)),
-        'tree'   => FileManager::tree($u),
-        'error'  => $err,
-        'ok'     => $ok,
+        'active'      => '/files',
+        'title'       => 'File Manager',
+        'mode'        => $mode,
+        'list'        => $list,
+        'edit'        => $edit,
+        'tree'        => FileManager::tree($u),
+        'trashItems'  => $trashItems,
+        'trashCount'  => $trashCount,
+        'search'      => null,
+        'query'       => '',
+        'scope'       => 'all',
+        'searchPath'  => $rel,
+        'error'       => $err,
+        'ok'          => $ok,
     ]);
 };
 
 $router->get('/files', fn (Request $req) => $fileView($req));
+
+$router->get('/files/search', function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    $u     = (string)$me['username'];
+    $q     = trim((string)$req->query('q', ''));
+    $scope = (string)$req->query('scope', 'all') === 'current' ? 'current' : 'all';
+    $rel   = (string)$req->query('path', '');
+    $list  = FileManager::listing($u, $rel);
+    if (empty($list['ok']) && $rel !== '') {
+        // The path may have been deleted; fall back to home for the tree context.
+        $rel  = '';
+        $list = FileManager::listing($u, '');
+    }
+    $res = FileManager::search($u, $q, $scope, $rel);
+    return $page('files', [
+        'active'     => '/files',
+        'title'      => 'File Manager' . ($q !== '' ? ' Search' : ''),
+        'mode'       => 'search',
+        'list'       => $list,
+        'edit'       => null,
+        'tree'       => FileManager::tree($u),
+        'trashItems' => [],
+        'trashCount' => FileManager::trashCount($u),
+        'search'     => $res,
+        'query'      => $q,
+        'scope'      => $scope,
+        'searchPath' => $rel,
+        'error'      => $res['ok'] ? null : $res['error'],
+        'ok'         => null,
+    ]);
+});
 
 // Disk Usage (cPanel: Files > Disk Usage)
 // Directory Privacy (cPanel: Files > Directory Privacy)
@@ -3167,10 +3224,37 @@ $fileAction('/files/save', function (array $me, Request $req): array {
 $fileAction('/files/delete', function (array $me, Request $req): array {
     $names = $req->post_('names');
     $names = is_array($names) ? array_map('strval', $names) : [(string)$req->post_('name', '')];
-    $r = FileManager::delete((string)$me['username'], (string)$req->post_('path', ''), $names);
+    $r = FileManager::trashDelete((string)$me['username'], (string)$req->post_('path', ''), $names);
     Audit::log('files.delete', (int)$me['id'], (string)$me['username'], 'file', null, $req->ip(),
-        $r['ok'] ? 'ok' : 'error', ['count' => count($names)]);
-    return ['ok' => $r['ok'], 'error' => $r['error'], 'msg' => ($r['deleted'] ?? 0) . ' items deleted.'];
+        $r['ok'] ? 'ok' : 'error', ['count' => count($names), 'trash' => true]);
+    return ['ok' => $r['ok'], 'error' => $r['error'], 'msg' => ($r['deleted'] ?? 0) . ' item(s) moved to Trash.'];
+});
+
+$fileAction('/files/trash/restore', function (array $me, Request $req): array {
+    $ids = $req->post_('ids');
+    $ids = is_array($ids) ? array_map('strval', $ids) : [(string)$req->post_('id', '')];
+    $ids = array_values(array_filter($ids, static fn (string $v): bool => $v !== ''));
+    $r = FileManager::trashRestore((string)$me['username'], $ids);
+    Audit::log('files.restore', (int)$me['id'], (string)$me['username'], 'file', null, $req->ip(),
+        $r['ok'] ? 'ok' : 'error', ['count' => count($ids)]);
+    return ['ok' => $r['ok'], 'error' => $r['error'], 'msg' => ($r['restored'] ?? 0) . ' item(s) restored.'];
+});
+
+$fileAction('/files/trash/delete', function (array $me, Request $req): array {
+    $ids = $req->post_('ids');
+    $ids = is_array($ids) ? array_map('strval', $ids) : [(string)$req->post_('id', '')];
+    $ids = array_values(array_filter($ids, static fn (string $v): bool => $v !== ''));
+    $r = FileManager::trashPurge((string)$me['username'], $ids);
+    Audit::log('files.trash.delete', (int)$me['id'], (string)$me['username'], 'file', null, $req->ip(),
+        $r['ok'] ? 'ok' : 'error', ['count' => count($ids)]);
+    return ['ok' => $r['ok'], 'error' => $r['error'], 'msg' => ($r['purged'] ?? 0) . ' item(s) permanently deleted.'];
+});
+
+$fileAction('/files/trash/empty', function (array $me, Request $req): array {
+    $r = FileManager::emptyTrash((string)$me['username']);
+    Audit::log('files.trash.empty', (int)$me['id'], (string)$me['username'], 'file', null, $req->ip(),
+        $r['ok'] ? 'ok' : 'error', ['count' => $r['purged'] ?? 0]);
+    return ['ok' => $r['ok'], 'error' => $r['error'], 'msg' => ($r['purged'] ?? 0) . ' item(s) permanently deleted from Trash.'];
 });
 
 $fileAction('/files/upload', function (array $me, Request $req): array {

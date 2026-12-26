@@ -1193,3 +1193,325 @@ html.dark { color-scheme: dark; }
 .dark .fp-dm-panelintro { color: #8fa3b8; }
 .dark .fp-dm-panelintro code { background: #1b2940; color: #c3d2e0; }
 .dark .fp-dm-paneltext { color: #a9bacb; }
+
+/* ==========================================================================
+   File Manager (cPanel Jupiter-style layout)
+   Scoped under .fmgr so the legacy .fp-fm-* classes used by other pages
+   (Apache Handlers, API Tokens, ...) stay untouched.
+   ========================================================================== */
+.fmgr {
+  background: #fff;
+  border: 1px solid #c9ced4;
+  border-radius: 2px;
+  color: #2f3b46;
+  font-family: "Open Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow: hidden;
+}
+.fmgr a.fmgr-brand,
+.fmgr a.fmgr-tlink,
+.fmgr a.fmgr-name,
+.fmgr a.fmgr-act,
+.fmgr a.fmgr-homebtn {
+  text-decoration: none !important;
+}
+
+/* header */
+.fmgr-head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+  min-height: 52px; padding: 6px 14px;
+  background: #2c3a47;
+  color: #fff;
+}
+.fmgr a.fmgr-brand {
+  display: inline-flex; align-items: center; gap: 9px;
+  color: #fff !important; font-size: 18px; line-height: 1.2;
+  letter-spacing: .005em; white-space: nowrap;
+}
+.fmgr-mark { display: block; flex-shrink: 0; }
+.fmgr-brand-name { font-weight: 400; }
+.fmgr-brand-name b { font-weight: 700; }
+.fmgr-searchform {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  margin: 0 0 0 auto;
+}
+.fmgr-searchlabel { color: #e8eef3; font-size: 12px; }
+.fmgr-select {
+  height: 28px; min-width: 128px; max-width: 180px; padding: 0 22px 0 8px;
+  border: 1px solid #b9c4cd; border-radius: 2px;
+  background: #fff; color: #2c3a47; font-size: 12px; font-family: inherit;
+  cursor: pointer;
+}
+.fmgr-searchfor { color: #e8eef3; font-size: 12px; }
+.fmgr-searchinput {
+  height: 28px; width: 190px; max-width: 32vw; padding: 0 8px;
+  border: 1px solid #b9c4cd; border-radius: 2px;
+  background: #fff; color: #2c3a47; font-size: 12px; font-family: inherit;
+  outline: 0;
+}
+.fmgr-searchinput:focus { border-color: #7db1e8; box-shadow: 0 0 0 2px rgba(88, 148, 215, .35); }
+.fmgr-searchgo {
+  height: 28px; padding: 0 13px; border: 1px solid #3f7ec2; border-radius: 2px;
+  background: #5589c5; color: #fff; font-size: 12px; font-weight: 600; font-family: inherit;
+  cursor: pointer;
+}
+.fmgr-searchgo:hover { background: #4479b6; }
+.fmgr-settingsbtn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 28px; padding: 0 11px; border: 1px solid #c2cad1; border-radius: 2px;
+  background: #fff; color: #2c3a47; font-size: 12px; font-weight: 600; font-family: inherit;
+  cursor: pointer; white-space: nowrap;
+}
+.fmgr-settingsbtn:hover { background: #f0f3f6; }
+.fmgr-settingsbtn svg { width: 14px; height: 14px; }
+
+/* toolbar */
+.fmgr-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 1px 0;
+  padding: 4px 6px;
+  background: #eaeaea;
+  border-bottom: 1px solid #c9ced4;
+}
+.fmgr-tool {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 27px; padding: 0 6px; border: 0; border-radius: 2px;
+  background: transparent; color: #26333f;
+  font-size: 11.8px; font-weight: 500; font-family: inherit;
+  white-space: nowrap; cursor: pointer;
+}
+.fmgr-tool svg { width: 14px; height: 14px; flex-shrink: 0; color: #3a4854; }
+.fmgr-tool:hover:not(:disabled) { background: #dcdcdc; }
+.fmgr-tool:disabled { color: #a9afb5; cursor: default; }
+.fmgr-tool:disabled svg { color: #b4bac0; }
+
+.fmgr-alert { margin: 8px 10px 0; }
+.fmgr-info {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+  padding: 7px 12px; background: #f6f9fc; border-bottom: 1px solid #dfe4e8;
+  font-size: 12px; color: #4b5c6b;
+}
+.fmgr-info a { margin-left: auto; color: #2c74b8 !important; font-weight: 600; }
+
+/* body: tree + main */
+.fmgr-body {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  align-items: stretch;
+  background: #fff;
+}
+.fmgr-side {
+  min-width: 0;
+  padding: 8px 10px 14px;
+  background: #fdfdfd;
+  border-right: 1px solid #d4d8dc;
+}
+.fmgr-address { display: flex; align-items: stretch; gap: 4px; margin: 0 0 8px; }
+.fmgr a.fmgr-homebtn {
+  display: inline-grid; place-items: center;
+  width: 30px; height: 28px; flex-shrink: 0;
+  border: 1px solid #c8ced4; border-radius: 2px;
+  background: #f5f7f8; color: #4d5b68 !important;
+}
+.fmgr a.fmgr-homebtn:hover { background: #e9edf0; color: #26333f !important; }
+.fmgr a.fmgr-homebtn svg { width: 15px; height: 15px; }
+.fmgr-address input {
+  flex: 1 1 auto; min-width: 0; height: 28px; padding: 0 7px;
+  border: 1px solid #c8ced4; border-radius: 2px;
+  background: #fff; color: #2f3b46; font-size: 11.5px; font-family: inherit;
+  outline: 0;
+}
+.fmgr-address input:focus { border-color: #6ea7dd; box-shadow: 0 0 0 2px rgba(80, 140, 205, .16); }
+.fmgr-addrgo {
+  height: 28px; padding: 0 9px; flex-shrink: 0;
+  border: 1px solid #c8ced4; border-radius: 2px;
+  background: #f5f7f8; color: #34424f; font-size: 11.5px; font-weight: 600; font-family: inherit;
+  cursor: pointer;
+}
+.fmgr-addrgo:hover { background: #e9edf0; }
+.fmgr-collapse {
+  display: block; width: 100%; height: 28px; margin: 0 0 8px;
+  border: 1px solid #c8ced4; border-radius: 2px;
+  background: #fff; color: #2f3b46; font-size: 11.8px; font-weight: 600; font-family: inherit;
+  cursor: pointer;
+}
+.fmgr-collapse:hover { background: #f1f4f6; }
+
+.fmgr-tree {
+  max-height: calc(100vh - 255px); min-height: 420px;
+  overflow: auto; padding: 2px 0 6px;
+  font-size: 11.8px; color: #2f3b46;
+}
+.fmgr-tlist { list-style: none; margin: 0; padding: 0; }
+.fmgr-tlist .fmgr-tlist { padding-left: 15px; }
+.fmgr-tnode { margin: 0; padding: 0; }
+.fmgr-trow { display: flex; align-items: center; gap: 4px; min-height: 21px; }
+.fmgr-ttoggle {
+  display: inline-grid; place-items: center; flex-shrink: 0;
+  width: 12px; height: 12px; padding: 0;
+  border: 1px solid #9aa5ae; border-radius: 1px;
+  background: #fff; color: #3a434b;
+  font-size: 10px; line-height: 1; font-family: ui-monospace, Menlo, monospace;
+  cursor: pointer;
+}
+.fmgr-ttoggle:hover { background: #eef2f5; }
+.fmgr-ttoggle.is-empty { border-color: transparent; background: transparent; cursor: default; }
+.fmgr-tico { width: 14px; height: 14px; flex-shrink: 0; color: #e0a52b; fill: #f6d27a; }
+.fmgr-tico-root { width: 13px; height: 13px; color: #6b7884; fill: #e9edf0; }
+.fmgr-tkids[hidden] { display: none; }
+.fmgr a.fmgr-tlink {
+  display: inline-block; min-width: 0; padding: 1px 4px; border-radius: 2px;
+  color: #2f3b46 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.fmgr a.fmgr-tlink:hover { background: #eef2f5; }
+.fmgr a.fmgr-tlink.is-active { background: #e3effa; color: #1b5f9c !important; font-weight: 600; }
+
+/* main pane */
+.fmgr-main { min-width: 0; background: #fff; }
+.fmgr-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 1px;
+  min-height: 38px; padding: 4px 8px;
+  border-bottom: 1px solid #d4d8dc;
+  background: #fff;
+}
+.fmgr-act {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 27px; padding: 0 7px; border: 0; border-radius: 2px;
+  background: transparent; color: #2c74b8 !important;
+  font-size: 11.8px; font-weight: 500; font-family: inherit;
+  white-space: nowrap; cursor: pointer;
+}
+.fmgr-act svg { width: 14px; height: 14px; flex-shrink: 0; }
+.fmgr-act:hover:not(:disabled) { background: #eef4fa; }
+.fmgr-act:disabled { color: #aeb4ba !important; cursor: default; }
+.fmgr-act.is-current { background: #eef4fa; font-weight: 600; }
+.fmgr-inlineform { display: inline-flex; margin: 0; }
+
+/* table */
+.fmgr-tablewrap { overflow-x: auto; }
+.fmgr-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.fmgr-table thead th {
+  height: 34px; padding: 0 10px; text-align: left;
+  background: #f2f2f2; color: #2a78bc;
+  font-size: 12.2px; font-weight: 700; letter-spacing: 0;
+  text-transform: none; border-bottom: 1px solid #c9ced4;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.fmgr-table th.col-size { width: 92px; }
+.fmgr-table th.col-date { width: 164px; }
+.fmgr-table th.col-type { width: 152px; }
+.fmgr-table th.col-perm { width: 98px; }
+.fmgr-table td {
+  height: 32px; padding: 4px 10px;
+  border-bottom: 1px solid #e6e8ea;
+  color: #2f3b46; font-size: 12.2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.fmgr-table tr[hidden] { display: none !important; }
+.fmgr-row { cursor: default; }
+.fmgr-row:hover > td { background: #f6f8fa; }
+.fmgr-row.is-selected > td { background: #2f7cc4 !important; color: #fff !important; }
+.fmgr-row.is-selected .fmgr-name,
+.fmgr-row.is-selected .fmgr-origin { color: #fff !important; }
+.fmgr-row.is-selected .fmgr-ico { color: #fff !important; fill: none !important; }
+.fmgr-namewrap { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.fmgr-ico { width: 16px; height: 16px; flex-shrink: 0; color: #4d8fd1; }
+.fmgr-ico.is-folder { color: #e0a52b; fill: #f6d27a; }
+.fmgr-ico.is-globe, .fmgr-ico.is-mail { color: #2c74b8; }
+.fmgr-ico.is-ftp { color: #2f9a65; }
+.fmgr-ico.is-code { color: #4b7fbf; }
+.fmgr-ico.is-archive { color: #b1811b; }
+.fmgr-ico.is-file { color: #5b8fc7; }
+.fmgr-namemain { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.fmgr a.fmgr-name, .fmgr .fmgr-name {
+  display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #2f3b46 !important; font-size: 12.2px; font-weight: 400;
+}
+.fmgr a.fmgr-name:hover { color: #1b5f9c !important; text-decoration: underline !important; }
+.fmgr-origin {
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #8a97a3; font-size: 10.2px;
+}
+.fmgr-row .col-date, .fmgr-row .col-type, .fmgr-row .col-perm, .fmgr-row .col-size { font-size: 12px; }
+.fmgr-empty { padding: 34px 12px !important; text-align: center; color: #7b8894 !important; height: auto !important; }
+
+/* settings + modal overlays */
+.fmgr-overlay {
+  position: fixed; inset: 0; z-index: 70;
+  display: grid; place-items: center; padding: 16px;
+  background: rgba(15, 25, 35, .45);
+}
+.fmgr-overlay[hidden] { display: none; }
+.fmgr-check {
+  display: flex; align-items: flex-start; gap: 9px;
+  padding: 9px 10px; border: 1px solid #dbe3ea; border-radius: 3px;
+  background: #f8fafc; cursor: pointer;
+}
+.fmgr-check input[type="checkbox"] {
+  width: 15px; height: 15px; margin-top: 1px; flex-shrink: 0;
+  accent-color: var(--fp-teal);
+}
+.fmgr-check b { display: block; font-size: 12.5px; font-weight: 700; color: #2f3f4d; }
+.fmgr-check small { display: block; margin-top: 1px; font-size: 11px; line-height: 1.4; color: #6b7d8d; }
+
+/* responsive */
+@media (max-width: 1080px) {
+  .fmgr-body { grid-template-columns: 200px minmax(0, 1fr); }
+  .fmgr-table th.col-type { width: 120px; }
+  .fmgr-table th.col-date { width: 140px; }
+}
+@media (max-width: 860px) {
+  .fmgr-head { padding: 8px 10px; }
+  .fmgr-searchform { margin-left: 0; width: 100%; }
+  .fmgr-searchinput { flex: 1 1 120px; max-width: none; }
+  .fmgr-body { grid-template-columns: 1fr; }
+  .fmgr-side { border-right: 0; border-bottom: 1px solid #d4d8dc; }
+  .fmgr-tree { max-height: 240px; min-height: 0; }
+  /* Without a min-width the four fixed columns (450px) exceed a phone screen
+     and collapse the Name column to zero, so keep the table scrollable. */
+  .fmgr-table { min-width: 640px; }
+  .fmgr-table th.col-size { width: 84px; }
+  .fmgr-table th.col-date { width: 132px; }
+  .fmgr-table th.col-type { width: 120px; }
+  .fmgr-table th.col-perm { width: 86px; }
+}
+
+/* File Manager — dark mode */
+.dark .fmgr { background: #111b2e; border-color: #22304a; color: #cbd5e1; }
+.dark .fmgr-head { background: #0f1a2c; }
+.dark .fmgr-toolbar { background: #16233a; border-bottom-color: #22304a; }
+.dark .fmgr-tool { color: #c7d4e2; }
+.dark .fmgr-tool svg { color: #9fb3c8; }
+.dark .fmgr-tool:hover:not(:disabled) { background: #1f3050; }
+.dark .fmgr-tool:disabled, .dark .fmgr-tool:disabled svg { color: #55677d; }
+.dark .fmgr-body, .dark .fmgr-main { background: #111b2e; }
+.dark .fmgr-side { background: #0f1a2c; border-right-color: #22304a; }
+.dark .fmgr-address input { background: #0f1a2c; border-color: #2a3a55; color: #dbe5ef; }
+.dark .fmgr a.fmgr-homebtn, .dark .fmgr-addrgo, .dark .fmgr-collapse {
+  background: #16243b; border-color: #2f4260; color: #cfe0ef !important;
+}
+.dark .fmgr a.fmgr-homebtn:hover, .dark .fmgr-addrgo:hover, .dark .fmgr-collapse:hover { background: #1d2f4b; }
+.dark .fmgr-tree { color: #cbd5e1; }
+.dark .fmgr-ttoggle { background: #16243b; border-color: #3a4d69; color: #cbd5e1; }
+.dark .fmgr a.fmgr-tlink { color: #cbd5e1 !important; }
+.dark .fmgr a.fmgr-tlink:hover { background: #1a2740; }
+.dark .fmgr a.fmgr-tlink.is-active { background: rgba(44, 116, 184, .24); color: #9fd0ff !important; }
+.dark .fmgr-actions { background: #111b2e; border-bottom-color: #22304a; }
+.dark .fmgr-act { color: #79c0f7 !important; }
+.dark .fmgr-act:hover:not(:disabled) { background: #1a2740; }
+.dark .fmgr-act:disabled { color: #55677d !important; }
+.dark .fmgr-act.is-current { background: #1a2740; }
+.dark .fmgr-info { background: #0f1a2c; border-bottom-color: #22304a; color: #9fb3c8; }
+.dark .fmgr-table thead th { background: #16223a; color: #8fc3f0; border-bottom-color: #22304a; }
+.dark .fmgr-table td { border-bottom-color: #1b2940; color: #cbd5e1; }
+.dark .fmgr-row:hover > td { background: #16233a; }
+.dark .fmgr-row.is-selected > td { background: #1f5d99 !important; color: #fff !important; }
+.dark .fmgr a.fmgr-name, .dark .fmgr .fmgr-name { color: #dbe5ef !important; }
+.dark .fmgr a.fmgr-name:hover { color: #79c0f7 !important; }
+.dark .fmgr-row.is-selected .fmgr-name { color: #fff !important; }
+.dark .fmgr-origin { color: #8fa3b8; }
+.dark .fmgr-searchinput, .dark .fmgr-select { background: #0f1a2c; border-color: #2f4260; color: #dbe5ef; }
+.dark .fmgr-check { background: #0f1a2c; border-color: #22304a; }
+.dark .fmgr-check b { color: #e6eef6; }
+.dark .fmgr-check small { color: #8fa3b8; }

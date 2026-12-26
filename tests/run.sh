@@ -366,13 +366,10 @@ fx(){ fme 'echo (int)'"$1"';'; }
 ex(){ fme 'var_export('"$1"');'; }
 H=/var/www/admin
 CLEARP='foreach (["t_src","t_src.zip","t_dst","t_mv","t_out","t_evil","evil.zip","notzip.zip","testdown.txt","moved.txt","s.txt"] as $x) FM::delete("admin","",[$x]); @unlink("/tmp/evil.txt"); clearstatcache();'
-# The allowlist comes from the domains table, not written by hand. If it were pinned
-# to specific domain names, every new production domain (e.g. a Node.js demo) would
-# make this suite FAIL even though there is no leftover test file at all.
-# .well-known is ignored too: it is the ACME challenge directory owned by Let's Encrypt,
-# created in the home root and NOT test residue. Counting it as residue would
-# always fail this assertion on servers that already have certificates.
-RESID='$a = [".", "..", ".well-known"]; foreach (Fpanel\Database\Connection::all("SELECT name FROM domains") as $d) { $a[] = $d["name"]; } echo count(array_diff(scandir(FM::home("admin")), $a));'
+# Check only the names section 10 itself can leave behind. The admin home may
+# legitimately hold other things on a live server (.cache, .cargo from App
+# Runtime, fp-webdav-dir, ...), so "anything not a domain" was too broad.
+RESID='$a = ["t_src","t_src.zip","t_dst","t_mv","t_out","t_out2","t_evil","evil.zip","notzip.zip","testdown.txt","moved.txt","s.txt","trashme.txt","trashme2.txt","zz_fm_ui","zz_fm_test"]; $n = 0; foreach ($a as $x) { if (file_exists(FM::home("admin")."/".$x)) { $n++; } } echo $n;'
 # RESID is a complete statement (not an expression), so it is called without "echo".
 
 fme "$CLEARP FM::mkdir(\"admin\",\"\",\"t_src\"); FM::mkdir(\"admin\",\"\",\"t_dst\"); FM::mkdir(\"admin\",\"\",\"t_mv\"); FM::mkdir(\"admin\",\"t_src\",\"sub\"); file_put_contents(FM::home(\"admin\").\"/t_src/a.txt\",\"AAA\"); file_put_contents(FM::home(\"admin\").\"/t_src/sub/b.txt\",\"BBB\");"
@@ -468,6 +465,44 @@ CF=$(csrf "$JF")
 eq "HTTP unzip -> 200" "$(post "$JF" -o /dev/null -w '%{http_code}' --data-urlencode "_csrf=$CF" --data-urlencode "path=" --data-urlencode "name=t_src.zip" --data-urlencode "to=t_out2" "$BASE/files/unzip")" 200
 eq "unzip result is in the target folder" "$(fme "echo (int)is_file(\"$H/t_out2/a.txt\");")" 1
 
+# -- delete -> Trash, restore, hapus permanen, empty trash --------------------
+TB=$(fme 'echo FM::trashCount("admin");')
+CF=$(csrf "$JF")
+post "$JF" -o /dev/null --data-urlencode "_csrf=$CF" --data-urlencode "path=" --data-urlencode "name=trashme.txt" "$BASE/files/newfile"
+CF=$(csrf "$JF")
+eq "HTTP delete -> 200" "$(post "$JF" -o /dev/null -w '%{http_code}' --data-urlencode "_csrf=$CF" --data-urlencode "path=" --data-urlencode "names[]=trashme.txt" "$BASE/files/delete")" 200
+eq "delete memindahkan ke Trash (file hilang dari home)" "$(fme 'echo (int)!file_exists(FM::home("admin")."/trashme.txt");')" 1
+eq "delete menambah 1 entri Trash" "$(fme 'echo FM::trashCount("admin");')" "$((TB+1))"
+eq "HTTP delete tanpa CSRF -> 419" "$(post "$JF" -o /dev/null -w '%{http_code}' --data-urlencode "path=" --data-urlencode "names[]=x" "$BASE/files/delete")" 419
+TID=$(fme 'foreach (FM::trashList("admin") as $t) { if (($t["name"] ?? "") === "trashme.txt") { echo $t["id"]; break; } }')
+eq "trashList menyimpan nama asli + id" "$(fme 'foreach (FM::trashList("admin") as $t) { if (($t["name"] ?? "") === "trashme.txt") { echo $t["path"] === "" ? "home" : $t["path"]; break; } }')" "home"
+CF=$(csrf "$JF")
+has "HTTP restore -> 200 + pesan" "$(post "$JF" --data-urlencode "_csrf=$CF" --data-urlencode "ids[]=$TID" "$BASE/files/trash/restore")" "1 item(s) restored."
+eq "restore mengembalikan file ke folder asal" "$(fme 'echo (int)(is_file(FM::home("admin")."/trashme.txt") && FM::trashCount("admin") === '"$TB"');')" 1
+CF=$(csrf "$JF")
+post "$JF" -o /dev/null --data-urlencode "_csrf=$CF" --data-urlencode "path=" --data-urlencode "names[]=trashme.txt" "$BASE/files/delete"
+TID=$(fme 'foreach (FM::trashList("admin") as $t) { if (($t["name"] ?? "") === "trashme.txt") { echo $t["id"]; break; } }')
+CF=$(csrf "$JF")
+has "HTTP hapus permanen -> 200 + pesan" "$(post "$JF" --data-urlencode "_csrf=$CF" --data-urlencode "ids[]=$TID" "$BASE/files/trash/delete")" "1 item(s) permanently deleted."
+eq "hapus permanen membuang file + entri Trash" "$(fme 'echo (int)(!file_exists(FM::home("admin")."/trashme.txt") && FM::trashCount("admin") === '"$TB"');')" 1
+CF=$(csrf "$JF")
+post "$JF" -o /dev/null --data-urlencode "_csrf=$CF" --data-urlencode "path=" --data-urlencode "name=trashme2.txt" "$BASE/files/newfile"
+CF=$(csrf "$JF")
+post "$JF" -o /dev/null --data-urlencode "_csrf=$CF" --data-urlencode "path=" --data-urlencode "names[]=trashme2.txt" "$BASE/files/delete"
+CF=$(csrf "$JF")
+has "HTTP empty trash -> 200 + pesan" "$(post "$JF" --data-urlencode "_csrf=$CF" "$BASE/files/trash/empty")" "$((TB+1)) item(s) permanently deleted from Trash."
+eq "empty trash mengosongkan Trash" "$(fme 'echo (int)(!file_exists(FM::home("admin")."/trashme2.txt") && FM::trashCount("admin") === 0);')" 1
+CF=$(csrf "$JF")
+eq "restore id aneh (traversal) tidak merestore apa pun" "$(post "$JF" --data-urlencode "_csrf=$CF" --data-urlencode "ids[]=../../etc" "$BASE/files/trash/restore" | grep -c '0 item(s) restored.')" 1
+
+# -- search -------------------------------------------------------------------
+eq "HTTP search -> 200" "$(getc "$JF" "$BASE/files/search?scope=all&q=moved.txt")" 200
+has "search scope=all menemukan file di subfolder" "$(body "$JF" "$BASE/files/search?scope=all&q=moved.txt")" "in /t_dst"
+has "search scope=current hanya folder aktif" "$(body "$JF" "$BASE/files/search?scope=current&path=t_dst&q=moved.txt")" "in /t_dst"
+has "search tanpa hasil menampilkan pesan kosong" "$(body "$JF" "$BASE/files/search?scope=all&q=zzzznomatch")" "No files or folders matched"
+eq "search tanpa login -> 302" "$(getc nods "$BASE/files/search?scope=all&q=x")" 302
+
+fme 'foreach (FM::trashList("admin") as $t) { if (in_array($t["name"] ?? "", ["trashme.txt","trashme2.txt"], true)) { FM::trashPurge("admin", [$t["id"]]); } }'
 fme "$CLEARP FM::delete(\"admin\",\"\",[\"t_out2\"]);"
 eq "cleanup: no leftover test files" "$(fme "$RESID")" "0"
 
