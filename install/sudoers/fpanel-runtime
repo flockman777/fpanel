@@ -1,0 +1,11 @@
+# FPanel: Runtime Manager via the root helper.
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-runtime ping, \
+    /usr/local/sbin/fpanel-runtime version, \
+    /usr/local/sbin/fpanel-runtime list, \
+    /usr/local/sbin/fpanel-runtime versions, \
+    /usr/local/sbin/fpanel-runtime versions *, \
+    /usr/local/sbin/fpanel-runtime versions-all, \
+    /usr/local/sbin/fpanel-runtime install *, \
+    /usr/local/sbin/fpanel-runtime remove *, \
+    /usr/local/sbin/fpanel-runtime uninstall-all, \
+    /usr/local/sbin/fpanel-runtime verify

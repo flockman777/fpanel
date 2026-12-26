@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" fill="none">
+  <path d="M18 5l11 6.4v12.8L18 30.6 7 24.2V11.4z" stroke="#1787b8" stroke-width="2.2" stroke-linejoin="round" fill="#e8f5fb"/>
+  <text x="18" y="21" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700" fill="#1787b8">JS</text>
+  <circle cx="29" cy="29" r="6" stroke="#1787b8" stroke-width="2.2" fill="#fff"/>
+  <path d="M29 24.5v2M29 31.5v2M24.5 29h2M31.5 29h2" stroke="#1787b8" stroke-width="2" stroke-linecap="round"/>
+</svg>

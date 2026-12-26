@@ -1,0 +1,283 @@
+# AGENTS.md — FPanel (VPS Leaseweb)
+
+Panduan lanjut-kerja untuk agen berikutnya. Terakhir diperbarui: 2026-12-19.
+
+## 1. Ringkas
+
+FPanel = control panel hosting PHP tanpa framework, data di SQLite, aksi root lewat
+helper `/usr/local/sbin/fpanel-*` + sudoers. Tampilan & alur meniru **cPanel Jupiter**
+(branding teal `#0D9488`). Semua aset open source (Lucide, Open Sans, nginx, MariaDB,
+PHP, pure-ftpd, NSD, GoAccess, ClamAV, Adminer, ttyd).
+
+- VPS: 62.212.79.179 — 4 core, 5.9 GB RAM, Ubuntu 24.04
+- Repo: https://github.com/flockman777/fpanel (branch `main`, semua sudah di-push)
+- Panel: http://62.212.79.179:8090 — admin/admin (lemah, ganti sebelum produksi)
+- Domain uji: wp.fpanel.my.id (WordPress 7.2, HTTPS, page cache ON)
+- DNS: NSD otoritatif untuk zone fpanel.my.id (NS1 62.212.79.179, NS2 185.205.222.170 = VPS lama mati)
+
+## 2. Lokasi penting
+
+| Hal | Lokasi |
+|---|---|
+| Kode live | `/srv/fpanel` |
+| Mirror di VPS | `/opt/fpanel-src` (rsync dari /srv/fpanel, tanpa var/.git) |
+| SQLite kata | `/srv/fpanel/var/db/fpanel.sqlite` |
+| Log nginx panel | `/srv/fpanel/var/log/nginx-*.log` |
+| Kunci enkripsi | `/etc/fpanel/app-key` (jangan dihapus) |
+| htpasswd Directory Privacy | `/etc/fpanel/htpasswd` (www-data) |
+| Job WordPress | `/var/lib/fpanel/wp/*.json` (www-data) |
+| Vhost domain | `/etc/nginx/sites-available/fpanel-domains/*.conf` |
+| Include vhost | `/etc/nginx/conf.d/fpanel-domains.conf` |
+| Cache FastCGI | `/etc/nginx/conf.d/fpanel-cache.conf`, `/var/cache/nginx/fpanel` |
+| Zone DNS | `/etc/nsd/zones/*.zone` (db: dns_zones/dns_records) |
+| Helper root | `/usr/local/sbin/fpanel-{app,backup,cron,dbadmin,offsite,php,ftp,dns,pg,cache,terminal,clamd,runtime}` |
+| Runtime Manager | engine `mise` (`/usr/local/bin/mise`, MIT), data `/var/lib/fpanel/runtimes`, cache `/srv/fpanel/var/cache/runtime-manager-versions.json` |
+| Repo helper & sudoers | `/Users/felix/fpanel/install/{helpers,sudoers}` (di repo GitHub) |
+
+## 3. Alur kerja
+
+1. Edit di repo lokal (`/Users/felix/fpanel`) atau clone GitHub.
+2. Deploy: `rsync -az <file> root@62.212.79.179:/srv/fpanel/<path>` lalu
+   `chown -R root:www-data /srv/fpanel/app /srv/fpanel/config /srv/fpanel/bin`
+3. Mirror: `rsync -a --exclude var --exclude .git /srv/fpanel/ /opt/fpanel-src/`
+4. Skema baru: tambah di `config/schema.sql` + case `db:migrate-*` di `bin/fpanel`,
+   lalu `sudo -u www-data php /srv/fpanel/bin/fpanel db:migrate[-xxx]`.
+5. Uji lewat HTTP (bukan cuma php -l), commit, push ke `main`.
+
+Jangan pernah `rsync --delete` ke `/srv/fpanel/var` (data pengguna).
+Jangan `git push --force`. Naikkan `app/public/assets/VERSION` tiap ubah CSS/JS.
+Setelah menambah nama ikon Lucide baru: `node tools/build-icons.mjs` (butuh `npm install` sekali).
+
+## 4. Karakteristik teknis yang sering bikin bug
+
+- **CSRF token berputar tiap request** → ambil `_csrf` ulang dari halaman sebelum tiap POST.
+- **Session panel bisa habis** → login ulang (`admin/admin`) kalau redirect ke /login.
+- **Helper root**: PHP (www-data) memanggil `sudo -n /usr/local/sbin/fpanel-xxx`.
+  Semua argumen harus divalidasi di helper; jangan percaya input dari PHP.
+- **SSH MCP kadang flaky** (timeout/reset). `ssh -o ControlMaster=auto -o ControlPath=/tmp/fp-ssh.sock -fN root@62.212.79.179`
+  lalu pakai `-S /tmp/fp-ssh.sock` untuk banyak perintah. Kalau rsync gagal, ulangi.
+- **Vhost di-rebuild dari DB** oleh `Vhost::render()` + `DomainManager::rebuildFor()`.
+  Perubahan fitur vhost: tambah di `Vhost.php`, lalu rebuild semua domain (contoh script
+  pernah dipakai di /tmp/rb.php: loop `DomainManager::rebuildFor($username, $row)`).
+- **Jangan menaruh `fastcgi_cache_path` di dalam server{}** — hanya di http{} (file conf.d).
+- `Wp::own()` harus join `domains` (docroot, domain_name, domain_type).
+- `Wp` job banner hanya tampil untuk `done` bila instalasi masih ada; `running`/`error` selalu tampil.
+
+## 5. Fitur yang SUDAH jalan & teruji (2026-12-18)
+
+- Shell: header putih, sidebar biru 8 item (Home, Services, Apps, Domains, File Manager,
+  Database, Email, WP Manager — DomaiNesia Tools dihapus atas permintaan pemilik),
+  Home 10 grup tile cPanel-style (ikon Lucide subset 134, Open Sans).
+- Domains: create/delete, subdomain, alias, redirect, SSL Let's Encrypt, Domain Features
+  (Force HTTPS, CSP, Hotlink, Block XML-RPC, Directory Indexes, Page Cache/FastCGI cache).
+- Databases: MySQL create/delete DB+user, phpMyAdmin token, Remote MySQL (bind 0.0.0.0 + grant),
+  PostgreSQL (optional start/stop, create/delete DB+role), Adminer di `/adminer/`.
+- Files: File Manager lengkap (tree folder, toolbar, modal in-page, View/Edit/Download,
+  permission grid 3x3, compress/extract, upload, search), Disk Usage, Directory Privacy
+  (nginx auth_basic 401/200), FTP Accounts (pure-ftpd virtual user chroot).
+- WordPress Manager: install background + progress bar polling `/wordpress/job`
+  (persen 2→12→32→58→74→88→100), remove = hapus file+DB, login = auto-login one-time
+  token (mu-plugin `app/wp-autologin.php`, cookie WordPress) buka tab baru.
+  Quota: admin / tanpa package = unlimited.
+- API Tokens + Dynamic DNS (`/api/dyndns?token=&host=&ip=` → update A record NSD).
+- Metrics: Visitors/Errors/Raw Access (`/metrics`), Awstats=GoAccess (`/awstats`),
+  Site Quality (`/site-quality`), Resource Usage (`/usage`).
+- Security: 2FA, IP blocker (halaman security), Security Scanner ClamAV on-demand
+  (`/security-scanner`), SSL manage di halaman Manage domain.
+- Advanced: Cron, Track DNS (`/track-dns`), MIME Types (`/mime-types`), Error Pages
+  (`/error-pages` → /404.html etc), Apache Handlers (info `/apache-handlers`),
+  Terminal ttyd on-demand (`/terminal`, token di path `/terminal/<32hex>/`).
+- Exclusive: Let's Encrypt (di domain), Git Deploy (`/git-deploy`), Panel Cleaner
+  (`/panel-cleaner`), Cache Services Redis/Valkey/Memcached (`/cache`),
+  Speed Booster/Nginx Cache/WP Accelerator (toggle Page Cache di Manage domain).
+- Preferences (`/preferences`): Change Language (en/id), Contact Information.
+- Backup + Backup Wizard (`/backup-wizard`, pakai Backup::create), Offsite (S3) — belum dicek ulang.
+- Runtime Manager (`/runtime-manager`), FPanel Apps (`/fpanel-apps`).
+- Status pages jujur (belum diimplementasikan, hanya penjelasan): `/modsecurity`
+  (perlu nginx custom/Coraza), `/mongodb` (FerretDB belum diinstal), `/webdisk` (WebDAV belum).
+- Update WordPress manual di `/wordpress/{id}/manage` (core/plugin/theme) — ada test lama.
+
+## 6. Yang BELUM selesai / ide lanjutan
+
+Sudah diselesaikan 2026-12-18:
+- **FTPS**: pure-ftpd TLS aktif (ufw 21/tcp + 35000:35100/tcp dibuka; diuji dari luar: LIST/PUT/GET OK)
+- **FTPS**: pure-ftpd TLS aktif (`/etc/pure-ftpd/conf/TLS` = 2, explicit TLS port 21, sertifikat
+  self-signed baru SAN IP/hostname), `PassivePortRange` dipindah ke 35000–35100 agar tidak
+  bertabrakan dengan port app 30000–30999. Diuji FTP_TLS login/list dari halaman FTP Accounts.
+- **Setup App lain**: helper `fpanel-app` + `AppRuntime` + form `/apps` mendukung
+  node/python/bun/deno/ruby/go/rust (runtime dicek terpasang; Ruby sudah diuji end-to-end).
+  Bun/Deno/Go/Rust belum diinstal di server — tinggal pasang binernya.
+- **Runtime Manager**: tombol Setup App per runtime terpasang; Catalog tidak ada link `#` lagi.
+- **Panel apps**: katalog 14 entri (WordPress, Adminer, phpMyAdmin, static, Node/Python/Ruby/
+  Bun/Deno/Go/Rust, Git Deploy, SSL, PostgreSQL+Adminer).
+- **Tema**: security, usage, cron, backups, wordpress-manage, apps, section sudah pakai
+  `fp-fm-top`/`fp-fm-crumbs`/`fp-fm-pane`; nama ikon Lucide yang dihapus sudah dibetulkan.
+- **Test suite**: `SKIP_SECTIONS="16" bash tests/run.sh` → 626 PASS / 0 FAIL (seksi 16 backup
+  dilewati karena menulis arsip besar). Test disesuaikan agar tidak bergantung data produksi.
+- **Keamanan**: password admin sudah kuat (tersimpan di `/root/.fpanel-admin-pw`), fail2ban
+  aktif dengan jail sshd (maxretry 5, bantime 1h); `PasswordAuthentication yes` tetap.
+- **Bug nginx**: `map $http_upgrade $fp_connection_upgrade` ditambahkan di
+  `/etc/nginx/conf.d/fpanel-domains.conf` (installer juga); tanpa ini vhost app gagal `nginx -t`.
+  `fastcgi_cache_key` ditambahkan di fpanel-cache.conf. `python3-gunicorn` dan `qrencode`
+  dipasang di server.
+- **WordPress**: `/wordpress/forget` kini hanya hapus dari daftar (Wp::forget); tombol Remove
+  di UI memakai `/wordpress/uninstall` (hapus file+DB). Form domain punya pilihan PHP/Static.
+
+Masih tersisa (per 2026-12-19, setelah batch lanjutan):
+- **Email** (ditunda pemilik): akun/forwarder — butuh port 25 + rDNS.
+- **Bun/Deno/Go/Rust** sudah terpasang (bun 1.5.0, deno 2.9.9, go 1.22.2, rustc 1.75);
+  Setup App untuk keempatnya belum diuji end-to-end (baru Ruby yang diuji).
+- **FerretDB v1.24** (SQLite backend) jalan di 127.0.0.1:27017 sebagai
+  `fpanel-ferretdb.service`; belum ada pembuatan database per user (tanpa auth).
+- **ModSecurity** aktif per domain (libnginx-mod-http-modsecurity + OWASP CRS,
+  SecRuleEngine On di /etc/modsecurity/fpanel-modsec.conf). Toggle di Domain Features.
+- **Web Disk (WebDAV)** port 2078, on-demand lewat `/webdisk`; password per akun
+  di /etc/fpanel/webdisk.htpasswd. Ingat: ufw 2078 dibuka saat enable.
+- **Upload WordPress / plugin besar**: batas 1MB untuk Wp::readText dipakai untuk view.
+- **Test seksi 16 (backup)**: dijalankan terpisah saat disk aman.
+- **Tema**: beberapa halaman (email, account, software) mungkin masih gaya lama.
+- **Belum ada rewrite Rust** — diskusi sebelumnya: lakukan setelah fitur selesai.
+
+## 7. Perintah berguna
+
+```bash
+# login cookies untuk tes curl
+curl -s -c /tmp/j http://127.0.0.1:8090/login | grep -o 'name="_csrf" value="[^"]*"'
+curl -s -b /tmp/j -c /tmp/j --data-urlencode '_csrf=...' --data-urlencode 'username=admin' \
+     --data-urlencode 'password=admin' http://127.0.0.1:8090/login
+
+# rebuild semua vhost domain
+sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php";
+use Fpanel\Database\Connection; use Fpanel\Service\DomainManager;
+foreach (Connection::all("SELECT d.*, u.username FROM domains d JOIN users u ON u.id=d.user_id") as $d)
+  DomainManager::rebuildFor((string)$d["username"], $d);'
+
+# status layanan
+systemctl is-active nginx mariadb redis-server nsd pure-ftpd fail2ban 2>&1
+```
+
+## 8. Aturan untuk agen
+
+1. Jangan hapus data pengguna (`/var/www`, `/srv/fpanel/var`, database).
+2. Tiap perubahan: php -l, tes HTTP nyata di VPS, lalu commit + push.
+3. Menyentuh nginx: selalu `nginx -t` sebelum reload; rollback bila gagal.
+4. Jangan menambah dependensi proprietary; kalau terpaksa, catat di sini.
+5. Perbarui file ini setelah menambah fitur besar.
+
+## 9. Update 2026-12-20
+
+- **App Runtime (`/apps`)**: pemilih runtime seperti cPanel (Node.js, Python, Bun, Deno, Ruby, Go, Rust). Klik satu runtime → form setup terisi otomatis. Checkbox "Create starter app if missing" memanggil `AppRuntime::scaffold()` yang menulis starter minimal untuk tiap runtime (Node http, Python WSGI/gunicorn, Bun.serve, Deno.serve, Ruby WEBrick, Go net/http, Rust TcpListener+Cargo.toml), start systemd, dan vhost nginx diarahkan ke port app. `POST /apps/create` menerima `scaffold=1`; `AppRuntime::create(..., bool $scaffold=false)`.
+- **Domain uji live** (semua aktif, HTTP 200): `nodejs.`, `python.`, `bun.`, `deno.`, `ruby.`, `go.`, `rust.`, `wp.` di `fpanel.my.id`; masing-masing app systemd `fpanel-app-<name>` port 30000–30006; WordPress 7.2 di `wp.fpanel.my.id` (title "FPanel Demo").
+- **Terminal**: ttyd di-iframe di `/terminal` (1 halaman, tanpa tab baru). Tombol Reconnect (`POST /terminal/reload`) dan Stop. WebSocket `wss://panel.fpanel.my.id/terminal/<token>/ws` terbukti echo (`0echo ...`).
+- **HTTPS panel**: `panel.fpanel.my.id` → sertifikat Let's Encrypt (`/etc/letsencrypt/live/panel.fpanel.my.id`), vhost `/etc/nginx/sites-available/fpanel-panel.conf` (80 redirect + 443 ssl http2, isi mirror vhost 8090), `config/local.php` berisi `app.base_url=https://panel.fpanel.my.id` dan `letsencrypt.email=admin@fpanel.my.id`. Port 8090 tetap jalan.
+- **Dark mode**: `cpanel.css` sekarang punya override gelap lengkap; class util `fp-tb`, `fp-dim`, `fp-code-block`, `fp-frame`, `fp-bad`.
+- **Account email**: `/account` punya kartu Account Email (`POST /account/email`, validasi + cek unik). Email admin sekarang `admin@fpanel.my.id`.
+
+## 10. Update 2026-12-26 — Domains (List Domains)
+
+- **Halaman `/domains` dirombak** menjadi gaya cPanel "Domains / List Domains" (`app/views/domains.php`, `.fp-dom-*` di `app/public/assets/css/cpanel.css`):
+  - Breadcrumb Home › Domains, heading `Domains` + subtitle `List Domains`, intro + link `/documentation`.
+  - Pencarian server-side `?q=` (cocok nama domain, docroot, path & target redirect) + pagination `?page=` 20 baris/halaman.
+  - Toolbar: checkbox select-all, dropdown `Enable/Disable Force HTTPS Redirect`, tombol `Go`, teks `Displaying X through Y out of Z items`.
+  - Tabel 6 kolom: checkbox, Domain, Document Root, Redirects To (dari `domain_redirects`), Force HTTPS Redirect (pill On/Off; On+no cert = pill warning `is-warn`), Actions (Manage + Visit).
+  - Tombol `Create A New Domain` membuka modal in-page `#create-domain-modal` (fallback no-JS `GET /domains?create=1`); error create membuka ulang modal dgn nilai lama.
+- **Route baru `POST /domains/bulk`** (`app/public/index.php`):
+  - CSRF + cek kepemilikan domain; action `force_https_on` / `force_https_off`; pakai `DomainManager::features()` + `saveFeatures()` (flag lain dipertahankan, vhost diredeploy per domain); audit `domain.force_https`.
+  - Redirect balik mempertahankan `q`/`page`; pesan `ok`/`err`. Jika force HTTPS di-On-kan tapi `LetsEncrypt::hasCert()` false, pesan memperingatkan agar issue SSL dari Manage (Vhost hanya redirect jika cert ada).
+- `$domainView` sekarang select `COALESCE(f.force_https,1)` + join `domain_features`, kirim `total`, `from`, `to`, `pageNo`, `pages`, `q`, `createOpen`, `oldName`, `oldType`.
+- Teruji live HTTPS: search (`?q=node` → 1 item), no-match, bulk off/on untuk `coba.ai.id` (DB `force_https` 1→0→1, flag lain tetap, `nginx -t` OK), create invalid → modal reopen + error, nilai `PHP (default)`/`Static (HTML/CSS only)`/`Node.js / Python App` tetap ada.
+- Catatan: `domains-20261226-033117.tar` backup 4 file lama ada di `/root/fpanel-backups/`; file di `/opt/fpanel-src` sudah disinkronkan.
+
+## 11. Update 2026-12-26 — Manage Domain
+
+- **Halaman `/domains/manage?id=...` dirombak** mengikuti cPanel "Manage the Domain" (`app/views/domain-manage.php`, `.fp-dm-*` di `app/public/assets/css/cpanel.css`):
+  - Header: `Domains`, breadcrumb `List Domains / Manage the Domain`, intro + link `/documentation`, judul `Manage the “<domain>” Domain`.
+  - Grid 2 kolom: kiri kartu **UPDATE THE DOMAIN** (New Document Root input dengan prefix home `/`, Full path preview, Domain Name + tombol **Rename** modal in-page, tombol Update, link Return To Domains) dan kartu **REMOVE THE DOMAIN** (warning + tombol merah Remove Domain ke `POST /domains/delete`; hapus vhost + docroot + file).
+  - Kanan: **DOMAIN INFORMATION** (Domain, Redirects To = `https://` jika cert aktif & force_https on selain itu `http://` + catatan jika force_https on tanpa cert, Document Root link ke `/files?path=<rel>`, toggle Show/Hide Additional Details via JS berisi Type/PHP, Status, SSL, Subdomain Of, jumlah Aliases/Redirects, Created) dan kartu **Additional Resources** (anchor `#ssl`, `#redirects`, `#aliases`, link `/subdomains`, `/apps`, `/multiphp`).
+  - Panel SSL / HTTPS, Aliases, Redirects, Domain Features tetap ada di bawah (anchor `#ssl`, `#aliases`, `#redirects`, `#features`) dengan aksi/form yang sama.
+- **Route baru `POST /domains/docroot`**: CSRF + cek kepemilikan; input relatif terhadap home `/var/www/<user>` (atau absolut di dalam home); validasi charset/segmen, tolak symlink dan file, mkdir 0755, pastikan realpath di dalam home; update `domains.docroot`, rebuild vhost (`DomainManager::rebuildFor`), rollback DB + vhost bila rebuild gagal; audit `domain.docroot`. File di folder lama tidak dihapus.
+- **Route baru `POST /domains/rename`**: CSRF + validasi format & duplikat (`domains.name`, `domain_aliases.name`), tolak bila ada `runtime_apps` terpasang; bila docroot masih default `/var/www/<user>/<old>/public` folder di-rename dan docroot di-update; update `parent_domain` subdomain; hapus vhost lama (`Vhost::remove`), revoke cert lama bila ada (`LetsEncrypt::revoke`), reset `ssl_status`; deploy vhost baru; rollback best-effort bila gagal; audit `domain.rename`.
+- Teruji live HTTPS pada domain sementara `mgrtest1.test`/`mgrtest3.test` (lalu dihapus, DB/vhost/docroot bersih): update docroot ke `mgrtest1.test/web` (`nginx -t` OK, vhost root berubah), tolak `../../etc`, rename custom docroot `mgrtest1.test → mgrtest2.test`, rename default docroot `mgrtest3.test → mgrtest4.test` (folder pindah, vhost baru, HTTP 200), validasi invalid/taken, warning force_https tanpa cert di `coba.ai.id`, delete domain sementara OK.
+- Backup 4 file lama: `/root/fpanel-backups/domain-manage-*.tar`. `/opt/fpanel-src` disinkronkan.
+
+## 12. Update 2026-12-26 — File Manager (cPanel Jupiter style)
+
+- **Halaman `/files` dirombak total** mengikuti cPanel File Manager (`app/views/files.php`, namespace CSS baru `.fmgr-*` di `app/public/assets/css/cpanel.css`; CSS lama `.fp-fm-*` tidak disentuh untuk halaman lain).
+  - Header gelap: logo FPanel + `FPanel File Manager`; kanan: form GET `/files/search` (`Search` + select `All Your Files`/`Current Folder` + `for` + input + `Go` + `Settings`).
+  - Toolbar datar: `File`, `Folder`, `Copy`, `Move`, `Upload`, `Download`, `Delete`, `Restore`, `Rename`, `Edit`, `HTML Editor`, `Permissions`, `View`, `Extract`, `Compress` (ikon Lucide, disabled sesuai konteks; di Trash `Delete` = `Delete Permanently`).
+  - Kiri: tombol Home, input path + `Go`, `Collapse All`, tree folder (expand/collapse, level 3, auto-buka path aktif). Kanan: action bar `Home`, `Up One Level`, `Back`, `Forward`, `Reload`, `Select All`, `Unselect All`, `View Trash`, `Empty Trash`.
+  - Tabel `Name`, `Size`, `Last Modified`, `Type`, `Permissions` (header biru, ikon folder/file/mail/public_ftp/public_html, ukuran real recursive `N bytes`/`4 KB`, format tanggal `Today, g:i A` / `M j, Y, g:i A`, izin 4 digit `0755`). Baris dipilih dengan klik (tanpa kolom checkbox/titik); double-click buka folder/file; `/files/view` + `/files/download` tetap jalan.
+  - Modal in-page `#fm-modal` untuk semua aksi (tanpa confirm/alert browser); Settings modal (`localStorage fpanel.fm.settings`: showHidden, confirmDelete).
+  - Back/Forward memakai trail URL kanonik di sessionStorage (`fpanel.fm.trail`, `fpanel.fm.idx`, `fpanel.fm.pending`) dan `history.replaceState`.
+- **`app/src/Service/FileManager.php`**:
+  - `listing()` kini menyertakan `hidden` (dotfile) + ukuran folder recursive (`dirSize()`, cap 30.000 node, tanpa ikut symlink).
+  - `search($user,$q,$scope,$rel)`: scope `all` rekursif (lewati symlink, hidden folder & node_modules, depth 10, cap 20.000 node/200 hasil), scope `current` hanya anak langsung; dipakai `GET /files/search`.
+  - Trash nyata di `/srv/fpanel/var/trash/<user>/<id>/` (`item` + `meta.json`, di luar home): `trashDelete`, `trashList`, `trashCount`, `trashRestore` (kembali ke folder asal; jika bentrok jadi `nama (restored).ext`), `trashPurge`, `emptyTrash`. `FM::delete()` tetap hapus permanen (dipakai test/cleanup).
+  - `zip()` mendukung file tunggal (arsip `namafile.zip` berisi file itu saja); `unzip()` menolak nama tujuan tidak valid (tidak lagi bisa jadi `null`), strip prefix folder tunggal hanya jika arsip punya nested path.
+- **Route (`app/public/index.php`)**: `GET /files?view=trash`, `GET /files/search`; `POST /files/delete` → `trashDelete` (pesan "item(s) moved to Trash"), `POST /files/trash/restore`, `POST /files/trash/delete`, `POST /files/trash/empty` (semua via `$fileAction`: CSRF 419 + `Audit::log`). `$fileView` membaca `path` dari query atau POST dan mengirim `mode`, `trashItems`, `trashCount`, `search`, `query`, `scope`, `searchPath`. `VERSION` aset dinaikkan.
+- **Test**: section 10 `tests/run.sh` ditambah uji HTTP Trash (delete→Trash, restore, hapus permanen, empty, CSRF, id traversal) + search (all/current/kosong/redirect); RESID dipersempit ke nama sisa test section 10 (home produksi bisa berisi `.cache`, `.cargo`, `fp-webdav-dir`). Hasil section 10: 79/79 PASS. Uji browser headless (CDP) 78/78 PASS (selection, toolbar state, modal, create/edit/html/copy/move/rename/chmod/compress/extract/delete/restore/purge/empty, settings hidden, search, trail Back/Forward, tree, upload).
+- **Verifikasi visual**: desktop light/dark + mobile 390px dicek; tabel di layar sempit kini `min-width: 640px` + scroll horizontal agar kolom Name tidak kolaps.
+- Backup file lama di `/root/fpanel-backups/20261226-*`; `/opt/fpanel-src` sudah disinkronkan.
+
+## 13. Update 2026-12-26 — File Manager: checkbox selection, context menu, PHP edit
+
+- **Seleksi baris**: klik biasa kini memilih satu baris saja (melepas pilihan lain). Ctrl/Cmd+klik toggle baris, Shift+klik memilih range dari baris jangkar. Sebelumnya handler toggle-additive sehingga klik beberapa baris menumpuk pilihan (terlihat seperti "select all").
+- **Kolom checkbox cPanel**: setiap baris punya `<input type="checkbox" class="fm-row fmgr-check" name="names[]|ids[]">` di `td.col-check`; header punya checkbox `data-fm-check-all` dengan state indeterminate saat sebagian terpilih. Klik checkbox hanya mengubah baris itu (pilihan lain dipertahankan); `Select All` / `Unselect All` menyinkronkan header. Tombol toolbar tetap membaca selection yang sama.
+- **Menu klik kanan in-page** (`#fm-ctx`, `.fmgr-ctx`): klik kanan baris membuka menu konteks — `Open`/`Open Folder`, `Download`, `View`, `Edit`, `HTML Editor` (hanya file HTML), `Copy`, `Move`, `Rename`, `Permissions`, `Compress`, `Extract` (hanya `.zip`), `Delete`; di Trash: `Restore` + `Delete Permanently`. Baris yang belum terpilih otomatis di-select dulu; menu ditutup dengan Esc, klik di luar, scroll, atau resize; aksi memakai modal & handler toolbar yang sama (`doAction`).
+- **Edit PHP diaktifkan lagi**: `BLOCKED_EXT`/`blockedExt` dihapus dari `FileManager`; `readText`, `writeText`, `newFile`, upload, `?edit=`, `/files/view`, tombol `Edit` dan `HTML Editor` (HTML/CSS/JS) menerima `.php`/`.phtml`/`.phps`. `writeText` mempertahankan mode file yang sudah ada; batas baca edit tetap 1 MB. `.htaccess`/`.user.ini`/`.ssh` tetap reserved.
+- **Test**: section 10 `tests/run.sh` **84 PASS** (tambah uji save `.php`, `/files/view` source `.php`, markup `fmgr-checkall`, `fmgr-check`, `#fm-ctx`). CDP `cdp-fm-flow.mjs` **78 PASS**; CDP baru `cdp-fm-select.mjs` **36 PASS** (single/ctrl/shift select, checkbox per baris + header indeterminate, Select All, context menu + posisi viewport + Esc/klik luar, Edit/Rename/Edit PHP, trash Restore via context menu).
+- **Deploy**: file di-backup ke `/root/fpanel-backups/<TS>`; `/srv/fpanel` dan `/opt/fpanel-src` sinkron; `VERSION` dinaikkan; test residue dibersihkan (home admin tanpa `zz_*`, Trash kosong).
+
+## 14. Update 2026-12-26 — Editor File Manager jadi overlay (Edit / HTML Editor langsung kelihatan)
+
+- **Penyebab "gabisa diedit"**: tombol `Edit` / `HTML Editor` sebenarnya membuka editor, tetapi `<section class="fp-fm-editor">` dirender di bawah card File Manager (di luar viewport; di layar 1280×720 posisi top ±713px) sehingga tidak terlihat dan dikira tidak terjadi apa-apa. `.php`/`.html` sudah `data-editable="1"` dan tombol aktif.
+- **Perbaikan**: editor kini dibungkus `.fp-fm-editor-overlay` (`position: fixed; inset: 0; z-index: 80`) dengan box `max-width: 1040px; max-height: calc(100vh - 36px)`, textarea `height: calc(100vh - 194px); min-height: 180px`, header menampilkan path file (`/folder/namafile`), tombol `Save`, `Close`, ukuran file, hint `Ctrl/⌘ + S to save`. Klik `Edit` (PHP) maupun `HTML Editor` (HTML/CSS/JS) sekarang langsung menampilkan overlay di tengah layar; `Ctrl/⌘+S` menyimpan; `autofocus` di textarea.
+- Dark mode overlay: `.dark .fp-fm-editor-overlay`, border, tombol close, hint, path.
+- **Test**: section 10 `tests/run.sh` **85 PASS** (+1: markup `fp-fm-editor-overlay` pada `?edit=testedit.php`). CDP `cdp-fm-flow.mjs` **78 PASS** (Edit di `hello.txt`, HTML Editor di `index.html`, save), cek live 1280×720: overlay `index.html` berada di rect top 51.5–bottom 668.5 (di dalam viewport 720), Edit PHP `index.php` overlay terbuka (`hasEditor: true`, nama `index.php`). Screenshot `/tmp/fm-debug-html.png`.
+- Deploy ulang `app/views/files.php`, `app/public/assets/css/cpanel.css`, `app/public/assets/VERSION` (backup `/root/fpanel-backups/<TS>`) dan `tests/run.sh`; `/srv/fpanel` + `/opt/fpanel-src` sinkron; test residue dibersihkan.
+
+## 15. Update 2026-12-26 — File Manager: editor code ala cPanel (CodeMirror 5, full-page)
+
+- **Halaman `?edit=` kini editor full-page ala cPanel Jupiter** (menggantikan modal overlay): `#fm-editor.fp-fm-editor-overlay` fixed `inset:0`, `z-index:200`, `width:100vw; height:100dvh`, `body.fp-fm-editing { overflow:hidden }`; menutupi shell panel seperti cPanel editit.html.
+  - **Top bar gelap** `#2f353c` (54px): `Editing:` + input path readonly (`/folder/file.php`), `Encoding:` select (utf-8 / iso-8859-1 / windows-1252, dikirim sebagai hidden `encoding`), tombol `Re-open` (reload dari disk; `fpConfirm` bila ada perubahan belum disimpan), kanan: `Use legacy editor` (toggle CodeMirror ↔ textarea polos, label jadi `Use syntax editor`, `aria-pressed`), `Save Changes` biru `#2f8bd0`, `Close` (link kembali ke `/files?path=...`).
+  - **Toolbar putih** (46px): kiri `Keyboard shortcuts` (dialog in-page 7 shortcut); kanan: Search (bar find dengan counter `1/2`, prev/next, Enter/Shift+Enter, Esc), Go to line (`fpConfirm` input angka), Undo, Redo (inline SVG), Word wrap toggle (default ON, tombol `.is-on`), font-size select 11–20px (default 13px), syntax mode select: PHP / HTML / CSS / JavaScript / SQL / XML / Plain Text (auto dari ekstensi file).
+- **CodeMirror 5.65.16 (MIT)** di-vendor lokal di `app/public/assets/vendor/codemirror/` (core JS+CSS, mode xml/javascript/css/htmlmixed/clike/php/sql, addon matchbrackets/closebrackets, LICENSE) — tanpa CDN. CSS dimuat via `$editorAssets` di `layout/head.php`; script hanya saat `?edit=`; logika editor di `app/public/assets/js/file-editor.js` (cache-bust `?v=VERSION`).
+- Fitur editor: line numbers, syntax highlighting (PHP/HTML/CSS/JS/SQL/XML), auto-close bracket, match bracket, Tab = 4 spasi, `Ctrl/⌘+S` simpan, `Ctrl/⌘+F` find, `Ctrl/⌘+G` go to line, Esc tutup find/shortcuts; fallback otomatis ke textarea polos bila CodeMirror gagal load. Mode legacy menyinkronkan isi textarea↔CodeMirror; listener submit CodeMirror diatasi dengan capture listener `externalValue` sehingga submit dari legacy (atau yang menulis `textarea.value` langsung) tetap mengirim isi yang benar.
+- **`FileManager::writeText()`**: menormalkan line ending kiriman browser (textarea POST = CRLF) agar file LF tetap LF dan file CRLF tetap CRLF; file baru default LF; mode file lama dipertahankan; owner www-data.
+- **Test**: section 10 `tests/run.sh` **91 PASS** (+5 uji editor/aset: script CodeMirror dimuat, top bar actions, legacy+shortcuts, `/assets/vendor/codemirror/codemirror.min.js` 200, `/assets/js/file-editor.js` 200; +1 uji normalisasi CRLF->LF). CDP `cdp-fm-flow.mjs` **78 PASS**. CDP editor: load CodeMirror + line numbers + syntax spans + find 1/2→2/2 + wrap toggle + mode switch + legacy tampil + shortcuts dialog + go-to-line baris 3 + font 16px + 0 console error; save via tombol `Save Changes`, `Ctrl+S`, HTML save, dan save dari legacy textarea semuanya menulis isi file yang benar. Highlight HTML diverifikasi di DOM (`cm-tag`, `cm-attribute`, `cm-string`).
+- **Visual**: `/tmp/fm-cpanel-editor-php.png` (top bar gelap, toolbar putih, gutter nomor baris, highlight PHP) dibandingkan dengan screenshot referensi cPanel. File contoh `bun.fpanel.my.id/public/index.php`/`index.html` milik user tidak diubah.
+- **Deploy**: backup `/root/fpanel-backups/<TS>` (files.php, head.php, cpanel.css, VERSION); `/srv/fpanel` + `/opt/fpanel-src` sinkron termasuk `vendor/codemirror` + `file-editor.js`; `VERSION` dinaikkan; test residue dibersihkan (home admin bersih, Trash 0).
+
+## 16. Update 2026-12-26 — File Manager: Edit / View / HTML Editor buka tab baru (seperti cPanel)
+
+- **Edit, HTML Editor, dan View sekarang membuka tab browser baru**; tab File Manager asli tetap di daftar file (tidak berpindah halaman).
+  - Toolbar: `kind === 'edit' || kind === 'html'` → `window.open('/files?path=...&edit=...', '_blank')`; `View` sudah `window.open('/files/view?...', '_blank')`.
+  - Context menu klik kanan: `Edit`, `HTML Editor`, `View` → tab baru; `Open` pada file editable → tab baru (`a.target === '_blank'` → `window.open`); `Open Folder` tetap navigasi tab yang sama.
+  - Double-click: file editable/HTML → tab baru editor; folder → navigasi tab yang sama; file non-editable → download.
+  - Anchor nama file untuk file editable/HTML (`a.fmgr-name`) diberi `target="_blank" rel="noopener"` sehingga Enter/Ctrl+klik juga membuka tab baru; anchor folder tetap tanpa target.
+- Ditambahkan 1 uji HTTP section 10: markup `target="_blank" rel="noopener"` pada link file editable.
+- **Verifikasi**: section 10 `tests/run.sh` **92 PASS**. CDP baru `/tmp/cdp-newtab-test.mjs` (klik mouse nyata via `Input.dispatchMouseEvent` agar user-activation/popup-blocker realistis): **16 PASS** — toolbar Edit, toolbar View, toolbar HTML Editor (htmlmixed), context menu Edit, context menu Open file editable, double-click file editable semuanya membuka target page baru berisi editor/viewer yang benar; tab asli tetap `/files`; double-click folder tetap same-tab; link folder tanpa target. Editor save via CodeMirror/`Ctrl+S`/legacy tetap OK (diuji terpisah).
+- Deploy `app/views/files.php`, `VERSION`, `tests/run.sh`; backup `/root/fpanel-backups/<TS>`; `/srv/fpanel` + `/opt/fpanel-src` sinkron; residue test (`zz_nt_*`) dibersihkan.
+
+## 17. Update 2026-12-26 — File Manager standalone di tab baru (ala cPanel)
+
+- **`/files` kini halaman standalone penuh** (tidak lagi dibungkus sidebar/topbar FPanel): `files.php` hanya `require layout/head.php` + `<main class="fmgr-standalone">`; `$bodyClass='fp-files-page'`; CSS: `.fmgr` full width `border:0; border-radius:0; min-height:100vh; display:flex; flex-direction:column`, `.fmgr-body` flex, `.fmgr-tree max-height: calc(100vh - 240px)`. Logo FPanel di header gelap menuju `/dashboard` (kembali ke panel).
+- **Semua pintu masuk File Manager dari panel membuka tab baru** (`target="_blank" rel="noopener"`): link sidebar `nav.php`, tile File Manager di dashboard, tombol/breadcrumb File Manager di Directory Privacy, FTP Accounts, Disk Usage (+ link folder per baris), link docroot di Domain Manage, link di Apps, breadcrumb Backup Wizard & Web Disk, kartu Documentation. Di dalam tab File Manager sendiri, navigasi folder/Home/Trash/Search tetap tab yang sama; Edit / HTML Editor / View / double-click file tetap membuka tab baru terpisah (section 16).
+- **Test**: section 10 `tests/run.sh` **95 PASS** (+3: halaman `/files` punya `main.fmgr-standalone`, tidak ada `#fp-nav`, tile File Manager dashboard `target="_blank"`). CDP `/tmp/cdp-standalone-fm.mjs` **11 PASS**: link sidebar & tile dashboard membuka tab baru, tab baru `/files` standalone tanpa sidebar/topbar, `headRect.left=0` dan lebar = viewport, 0 console error, mobile 390px tanpa overflow halaman, tab asli tetap di `/dashboard`, halaman panel lain tetap punya sidebar, tombol File Manager di Directory Privacy `target="_blank" rel="noopener"`.
+- **Visual**: `/tmp/fm-standalone-desktop.png` (header gelap + toolbar + tree + tabel full width, tanpa chrome FPanel) dan `/tmp/fm-standalone-mobile.png` (390px; toolbar membungkus, tabel scroll di dalam wrapper).
+- **Deploy**: backup `/root/fpanel-backups/<TS>`; 14 file (views + cpanel.css + VERSION + tests/run.sh) tersinkron ke `/srv/fpanel` dan `/opt/fpanel-src`; `VERSION` dinaikkan; `php -l` semua view OK; residue test bersih (home admin bersih, Trash 0).
+
+## 18. Update 2026-12-26 — Runtime Manager sungguhan (mise) + Programming Language
+
+- **Runtime Manager kini benar-benar install/remove runtime** (bukan UI dummy):
+  - Engine **mise 2026.12.18** (MIT, satu binary) di `/usr/local/bin/mise`. Runtime yang dikelola tinggal di `/var/lib/fpanel/runtimes/` (`data`, `cache`, `state`, `config/config.toml`, `home`), terpisah dari runtime distro. Tidak ada dependensi proprietary.
+  - Helper root `/usr/local/sbin/fpanel-runtime` + `/etc/sudoers.d/fpanel-runtime` (subcommand: `ping|version|list|versions|versions-all|install|remove|uninstall-all|verify`). Argumen runtime/version divalidasi ketat di helper (`node python go ruby rust bun deno`, versi `^[0-9]+(\.[0-9]+){1,2}$`); env mise dipatok ke direktori terkelola. `install` = `mise use -g rt@ver` + `reshim` + `chmod -R a+rX`; `remove` = `unuse -g` atau `uninstall` + aktifkan versi tersisa tertinggi; `uninstall-all` menghapus isi direktori runtimes saja (file proyek tidak disentuh); `verify` menjalankan shim `data/shims/*` untuk tiap runtime. Helper & sudoers juga disimpan di `install/helpers/` dan `install/sudoers/` (dibaca loop install.sh); `install.sh` mengunduh mise ke `/usr/local/bin/mise` bila belum ada dan membuat `/var/lib/fpanel/runtimes`.
+  - Service baru **`app/src/Service/RuntimeManager.php`**: metadata 7 runtime (judul, deskripsi, fitur, label versi, ikon), daftar versi stabil upstream via `mise ls-remote` di-cache 6 jam di `/srv/fpanel/var/cache/runtime-manager-versions.json` (semua versi disimpan, UI menampilkan 20 terbaru per runtime; `?refresh=1` memuat ulang; bila upstream gagal pakai cache lama + peringatan), deteksi managed via `mise ls --json`, deteksi sistem via `Runtimes::detect()`, `install/remove/updateToLatest/uninstallAll/verify`, snippet shell & Quick Start per runtime.
+  - Route (`app/public/index.php`, wajib admin untuk semua POST, CSRF 419, audit `runtime.*`): `GET /runtime-manager` (overview), `GET /runtime-manager/{nodejs|bun|deno|python|ruby|go|rust}` (detail; slug tak dikenal → redirect error), `POST /runtime-manager/install` (`runtime`, `version`, `back`), `POST /runtime-manager/remove`, `POST /runtime-manager/update`, `POST /runtime-manager/uninstall`; `GET /runtime-manager?verify=1` untuk verifikasi shim. Non-admin bisa melihat halaman read-only (tombol disabled + banner info).
+  - View baru `app/views/runtime-manager.php` + `app/views/runtime-detail.php` (namespace CSS `.rtm-*` di `cpanel.css`, dark mode + responsive; JS `app/public/assets/js/runtime-manager.js` untuk tab Bash/Zsh/Verify, Quick Start, copy-to-clipboard, sinkron `?tab=`/`?verify=1`).
+  - Overview: hero, status bar hijau “Runtime Manager is active” + badge `mise v…` + jumlah managed + Refresh; tabel **Install Runtime / Tool** (RUNTIME / VERSION / ACTION, select 20 versi stabil terbaru dengan label `(latest release)` / `(Latest Recommended)` dst., tombol hijau `+ Install`); **Installed Tools** (Tool, badge `installed`, versi + chip `active`, tombol merah Remove dengan konfirmasi modal); **Manage Individual Runtimes** 7 kartu; **Shell Setup** tab Bash / Zsh / Verify (snippet `export PATH="/var/lib/fpanel/runtimes/data/shims:$PATH"` … `source ~/.bashrc`); **Danger Zone** merah + tombol Uninstall Runtime Manager.
+  - Halaman detail per runtime: hero sesuai referensi + kartu Install (fitur bercentang, select versi, tombol hijau; Rust label **Channel** dengan opsi `Stable Recommended`). Bila managed: bar hijau `<Runtime> Installed · managed vX · Run <cmd> in SSH to check version`, tombol **Update to Latest** (disabled bila sudah terbaru) + **Uninstall**, daftar versi managed, `details` “Install another … version”; bila belum managed tapi ada runtime sistem: info biru bahwa versi OS tidak dihitung managed. **Quick Start** 3 tab per runtime (Setup / app contoh / package manager) dengan tombol Copy. Sistem runtime (node/python/go/ruby/rust/bun/deno) tidak disentuh.
+  - **Dashboard Programming Language** (`Catalog.php` + `views/dashboard.php`): ke-15 tile kini memakai ikon brand SVG di `app/public/assets/img/langs/*.svg` (field `img` opsional; dashboard render `<img class="fp-tool-img">` bila ada) dan tile runtime diarahkan ke `/runtime-manager/<slug>`; tile Setup Node/Ruby/Python ke `/apps?kind=…`; MultiPHP `/multiphp`; PHP PEAR → `/runtime-manager`; Select PHP Version → `/php-extensions`.
+  - **Nginx panel** (`/etc/nginx/sites-available/fpanel` & `fpanel-panel.conf`, juga template `install/nginx/fpanel-site.conf` + `fpanel-panel.conf.example`): `fastcgi_read_timeout 300s;` di `location ~ \.php$` agar install runtime besar (python/ruby/rust) tidak kena timeout 60s.
+  - Teruji live (admin): cache 886 node / 264 python / 297 go / 143 ruby / 157 rust / 212 bun / 312 deno; `bun 1.5.0` install 2.5s, `bun 1.4.5` lalu Update to Latest → 1.5.0 aktif kembali, remove non-active & active, python 3.15.3 install 3.5s + verify `python3 --version` → 3.15.3, uninstall-all; CSRF 419, runtime/version invalid ditolak; 7 halaman detail + dashboard 200; test section 24 `tests/run.sh` **91 PASS**.
+  - Backup: `/root/fpanel-backups/rtm-*` (kode + nginx).

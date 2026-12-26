@@ -54,7 +54,11 @@ $tiles = static function (string $k): string {
            <?= $t['href'] === '/files' ? 'target="_blank" rel="noopener"' : '' ?>
            class="group relative flex flex-col items-center gap-2 rounded-lg px-2 py-4 text-center transition hover:bg-brand-50 dark:hover:bg-slate-800<?= $soon ? ' opacity-55' : '' ?>"
           <span class="grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition group-hover:border-brand-300 group-hover:text-brand-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:text-brand-300">
+            <?php if (!empty($t['img'])): ?>
+            <img src="<?= htmlspecialchars($t['img']) ?>" alt="" class="fp-tool-img" width="26" height="26" loading="lazy">
+            <?php else: ?>
             <i data-lucide="<?= htmlspecialchars($t['icon']) ?>" class="h-5 w-5"></i>
+            <?php endif; ?>
           </span>
           <span class="text-xs font-medium leading-tight text-slate-700 group-hover:text-brand-700 dark:text-slate-300 dark:group-hover:text-brand-300">
             <?= htmlspecialchars($tiles($t['tile'])) ?><?= $soon ? ' · segera' : '' ?>

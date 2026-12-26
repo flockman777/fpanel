@@ -22,6 +22,7 @@ use Fpanel\Service\CacheService;
 use Fpanel\Service\GoAccess;
 use Fpanel\Service\PanelCleaner;
 use Fpanel\Service\Postgres;
+use Fpanel\Service\RuntimeManager;
 use Fpanel\Service\RemoteDb;
 use Fpanel\Service\Scanner;
 use Fpanel\Service\ApiToken;
@@ -2443,11 +2444,120 @@ $router->get('/modsecurity', function (Request $req) use ($page, $auth): Respons
     ]);
 });
 
-// Runtime Manager (which language runtimes/version managers are installed)
-$router->get('/runtime-manager', function (Request $req) use ($page, $auth): Response {
-    $me = $auth->user();
-    if ($me === null) { return Response::redirect('/login'); }
-    return $page('runtime-manager', ['active' => '/apps', 'title' => 'Runtime Manager', 'runtimes' => Runtimes::detect(), 'appKinds' => Runtimes::forApp()]);
+// ---------- Runtime Manager: real install/remove via mise helper ----------
+$runtimeView = static function (Request $req, array $extra = []) use ($page): Response {
+    $refresh  = (string)$req->query('refresh', '') === '1';
+    $versions = RuntimeManager::versions($refresh);
+    $managed  = RuntimeManager::managed();
+    $detected = Runtimes::detect();
+    $system   = [];
+    foreach (RuntimeManager::RUNTIMES as $k => $_meta) {
+        $d = $detected[$k] ?? ['installed' => false, 'version' => '', 'path' => ''];
+        $system[$k] = [
+            'installed' => (bool)$d['installed'],
+            'version'   => (string)$d['version'],
+            'path'      => (string)$d['path'],
+        ];
+    }
+    $verify = (string)$req->query('verify', '') === '1' ? RuntimeManager::verify() : null;
+    $detail = !empty($extra['rtmDetail']);
+    unset($extra['rtmDetail']);
+    return $page($detail ? 'runtime-detail' : 'runtime-manager', $extra + [
+        'active'      => '/apps',
+        'title'       => 'Runtime Manager',
+        'versions'    => $versions,
+        'managed'     => $managed,
+        'system'      => $system,
+        'miseVersion' => RuntimeManager::miseVersion(),
+        'verify'      => $verify,
+        'ok'          => (string)$req->query('ok', ''),
+        'err'         => (string)$req->query('err', ''),
+    ]);
+};
+
+$router->get('/runtime-manager', function (Request $req) use ($auth, $runtimeView): Response {
+    if ($auth->user() === null) {
+        return Response::redirect('/login');
+    }
+    return $runtimeView($req);
+});
+
+$router->get('/runtime-manager/{slug}', function (Request $req, array $params) use ($auth, $runtimeView): Response {
+    if ($auth->user() === null) {
+        return Response::redirect('/login');
+    }
+    $slug = (string)($params['slug'] ?? '');
+    $key  = RuntimeManager::keyForSlug($slug);
+    if ($key === null) {
+        return Response::redirect('/runtime-manager?err=' . rawurlencode('Unknown runtime.'));
+    }
+    $meta = RuntimeManager::RUNTIMES[$key];
+    return $runtimeView($req, [
+        'rtmDetail' => true,
+        'rtmKey'    => $key,
+        'slug'      => $slug,
+        'title'     => $meta['title'],
+        'active'    => '/apps',
+    ]);
+});
+
+$runtimeAction = static function (string $route, callable $fn) use ($auth, $router): void {
+    $router->post($route, function (Request $req) use ($auth, $fn): Response {
+        $me = $auth->user();
+        if ($me === null) {
+            return Response::redirect('/login');
+        }
+        if (($me['role'] ?? '') !== 'admin') {
+            return Response::text('403 admins only', 403);
+        }
+        if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
+            return Response::text('419 invalid CSRF', 419);
+        }
+        $r    = $fn($me, $req);
+        $back = RuntimeManager::backUrl((string)($r['back'] ?? ''));
+        if (!empty($r['ok'])) {
+            return Response::redirect($back . '?ok=' . rawurlencode((string)($r['message'] ?? 'Done.')));
+        }
+        return Response::redirect($back . '?err=' . rawurlencode((string)($r['error'] ?? 'The operation failed.')));
+    });
+};
+
+$runtimeAction('/runtime-manager/install', function (array $me, Request $req): array {
+    $rt   = trim((string)$req->post_('runtime', ''));
+    $ver  = trim((string)$req->post_('version', ''));
+    $back = (string)$req->post_('back', '');
+    $r    = RuntimeManager::install($rt, $ver);
+    Audit::log('runtime.install', (int)$me['id'], (string)$me['username'], 'runtime',
+        $rt . '@' . $ver, $req->ip(), $r['ok'] ? 'ok' : 'error',
+        ['runtime' => $rt, 'version' => $ver]);
+    return $r + ['back' => $back];
+});
+
+$runtimeAction('/runtime-manager/remove', function (array $me, Request $req): array {
+    $rt   = trim((string)$req->post_('runtime', ''));
+    $ver  = trim((string)$req->post_('version', ''));
+    $back = (string)$req->post_('back', '');
+    $r    = RuntimeManager::remove($rt, $ver);
+    Audit::log('runtime.remove', (int)$me['id'], (string)$me['username'], 'runtime',
+        $rt . '@' . $ver, $req->ip(), $r['ok'] ? 'ok' : 'error',
+        ['runtime' => $rt, 'version' => $ver]);
+    return $r + ['back' => $back];
+});
+
+$runtimeAction('/runtime-manager/update', function (array $me, Request $req): array {
+    $rt   = trim((string)$req->post_('runtime', ''));
+    $back = (string)$req->post_('back', '');
+    $r    = RuntimeManager::updateToLatest($rt);
+    Audit::log('runtime.update', (int)$me['id'], (string)$me['username'], 'runtime',
+        $rt, $req->ip(), $r['ok'] ? 'ok' : 'error', ['runtime' => $rt]);
+    return $r + ['back' => $back];
+});
+
+$runtimeAction('/runtime-manager/uninstall', function (array $me, Request $req): array {
+    $r = RuntimeManager::uninstallAll();
+    Audit::log('runtime.uninstall_all', (int)$me['id'], (string)$me['username'], 'runtime',
+        'all', $req->ip(), $r['ok'] ? 'ok' : 'error', []);
+    return $r + ['back' => ''];
 });
 
 // Terminal (ttyd, on demand, admin only)

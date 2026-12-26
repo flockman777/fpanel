@@ -1,0 +1,198 @@
+#!/bin/bash
+# FPanel helper: Runtime Manager — install/manage language runtimes via mise.
+#
+# Called by www-data through sudo (see /etc/sudoers.d/fpanel-runtime).
+# All runtimes live in one managed directory (/var/lib/fpanel/runtimes), never
+# in the distro's own paths. Runtime and version arguments are validated
+# strictly here; mise is always called with a fixed environment so a user
+# cannot smuggle in another config file or download directory.
+set -euo pipefail
+umask 022
+
+BASE=/var/lib/fpanel/runtimes
+DATA="$BASE/data"
+MISE=/usr/local/bin/mise
+RUNTIMES="node python go ruby rust bun deno"
+PAT_VER='^[0-9]+(\.[0-9]+){1,2}$'
+CONFIG="$BASE/config/config.toml"
+
+export MISE_DATA_DIR="$DATA"
+export MISE_CACHE_DIR="$BASE/cache"
+export MISE_STATE_DIR="$BASE/state"
+export MISE_CONFIG_DIR="$BASE/config"
+export MISE_GLOBAL_CONFIG_FILE="$CONFIG"
+export MISE_YES=1
+export MISE_QUIET=1
+export HOME="$BASE/home"
+export NO_COLOR=1
+
+die() { echo "ERR: $*" >&2; exit 2; }
+
+need_runtime() {
+  case " $RUNTIMES " in
+    *" ${1:-} "*) ;;
+    *) die "invalid runtime: ${1:-}" ;;
+  esac
+}
+
+need_version() {
+  [[ "${1:-}" =~ $PAT_VER ]] || die "invalid version: ${1:-}"
+}
+
+need_mise() {
+  [ -x "$MISE" ] || die "mise is not installed"
+}
+
+ensure_dirs() {
+  mkdir -p "$DATA" "$BASE/cache" "$BASE/state" "$BASE/config" "$BASE/home"
+  chmod 0755 "$BASE" "$DATA" 2>/dev/null || true
+}
+
+strip_ansi() {
+  sed -r 's/\x1B\[[0-9;]*[A-Za-z]//g'
+}
+
+list_cmd() {
+  ensure_dirs
+  need_mise
+  "$MISE" ls --json 2>/dev/null || echo '{}'
+}
+
+versions_one() {
+  local rt="$1"
+  ensure_dirs
+  need_mise
+  "$MISE" ls-remote "$rt" 2>/dev/null | grep -E "$PAT_VER" || true
+}
+
+versions_all() {
+  local rt
+  ensure_dirs
+  need_mise
+  for rt in $RUNTIMES; do
+    "$MISE" ls-remote "$rt" 2>/dev/null | grep -E "$PAT_VER" | while IFS= read -r v; do
+      printf '%s\t%s\n' "$rt" "$v"
+    done || true
+  done
+}
+
+install_cmd() {
+  local rt="$1" ver="$2" out
+  ensure_dirs
+  need_mise
+  if out="$("$MISE" use --global --yes "${rt}@${ver}" 2>&1)"; then
+    "$MISE" reshim >/dev/null 2>&1 || true
+    chmod -R a+rX "$DATA" 2>/dev/null || true
+    printf '%s\n' "$out" | strip_ansi | tail -n 4
+    echo "OK installed $rt $ver"
+  else
+    printf '%s\n' "$out" | strip_ansi | tail -n 15 >&2
+    exit 1
+  fi
+}
+
+active_version() {
+  local rt="$1"
+  [ -f "$CONFIG" ] || return 0
+  sed -n "s|^[[:space:]]*${rt}[[:space:]]*=[[:space:]]*\"\([^\"]*\)\".*|\1|p" "$CONFIG" | head -n 1
+}
+
+remove_cmd() {
+  local rt="$1" ver="$2" cur out="" remaining newest
+  ensure_dirs
+  need_mise
+  cur="$(active_version "$rt")"
+
+  if [ "$cur" = "$ver" ]; then
+    # Edits the global config and prunes the installation in one step.
+    if ! out="$("$MISE" unuse --global --yes "${rt}@${ver}" 2>&1)"; then
+      printf '%s\n' "$out" | strip_ansi | tail -n 15 >&2
+      exit 1
+    fi
+  else
+    # Not the active version: remove that exact installation only.
+    if [ -d "$DATA/installs/$rt/$ver" ] || [ -L "$DATA/installs/$rt/$ver" ]; then
+      if ! out="$("$MISE" uninstall "${rt}@${ver}" 2>&1)"; then
+        printf '%s\n' "$out" | strip_ansi | tail -n 15 >&2
+        exit 1
+      fi
+    else
+      out="$("$MISE" unuse --global --yes "${rt}@${ver}" 2>&1 || true)"
+    fi
+  fi
+
+  # Pick the next highest remaining version as the active shim target.
+  remaining="$(find "$DATA/installs/$rt" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -printf '%f\n' 2>/dev/null | sort -V || true)"
+  if [ -n "$remaining" ]; then
+    newest="$(printf '%s\n' "$remaining" | tail -n 1)"
+    if [ "$cur" = "$ver" ] || [ -z "$cur" ]; then
+      "$MISE" use --global --yes "${rt}@${newest}" >/dev/null 2>&1 || true
+    fi
+  elif [ "$cur" = "$ver" ]; then
+    "$MISE" unuse --global --yes "$rt" >/dev/null 2>&1 || true
+  fi
+
+  "$MISE" reshim >/dev/null 2>&1 || true
+  echo "OK removed $rt $ver"
+}
+
+uninstall_all() {
+  ensure_dirs
+  rm -rf "$DATA" "$BASE/cache" "$BASE/state" "$BASE/config" "$BASE/home"
+  mkdir -p "$DATA" "$BASE/cache" "$BASE/state" "$BASE/config" "$BASE/home"
+  chmod 0755 "$BASE" "$DATA" 2>/dev/null || true
+  echo "OK uninstalled all managed runtimes"
+}
+
+verify_cmd() {
+  ensure_dirs
+  need_mise
+  export PATH="$DATA/shims:$PATH"
+  local found=0 out rt bin args cmd
+
+  emit() {
+    rt="$1"; bin="$2"; shift 2
+    cmd="$(command -v "$bin" 2>/dev/null || true)"
+    case "$cmd" in
+      "$DATA/shims/"*) ;;
+      *) return 0 ;;
+    esac
+    if out="$("$bin" "$@" 2>/dev/null | head -n 1 | strip_ansi)"; then
+      [ -n "$out" ] || return 0
+      printf '%s\t%s %s\t%s\n' "$rt" "$bin" "$*" "$out"
+      found=1
+    fi
+  }
+
+  emit node node -v
+  emit python python3 --version
+  emit go go version
+  emit ruby ruby -v
+  emit rust rustc --version
+  emit bun bun --version
+  emit deno deno --version
+  [ "$found" = "1" ] || echo "EMPTY"
+}
+
+version_cmd() {
+  need_mise
+  "$MISE" --version 2>/dev/null | head -n 1
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  ping)          echo OK ;;
+  version)       version_cmd ;;
+  list)          list_cmd ;;
+  versions)      need_runtime "${1:-}"; versions_one "$1" ;;
+  versions-all)  versions_all ;;
+  install)       need_runtime "${1:-}"; need_version "${2:-}"; install_cmd "$1" "$2" ;;
+  remove)        need_runtime "${1:-}"; need_version "${2:-}"; remove_cmd "$1" "$2" ;;
+  uninstall-all) uninstall_all ;;
+  verify)        verify_cmd ;;
+  *)
+    echo "ERR: unknown subcommand: '$cmd'" >&2
+    echo "ERR: valid ones: ping|list|versions|versions-all|install|remove|uninstall-all|verify" >&2
+    exit 2
+    ;;
+esac

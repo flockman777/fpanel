@@ -42,21 +42,23 @@ final class Catalog
         ]],
 
         // ---- 3. Programming Language ------------------------------------
+        // Every runtime tile links to its own Runtime Manager page with a
+        // cPanel-style brand icon (img) instead of a generic Lucide glyph.
         ['key' => 'cat.lang', 'icon' => 'code', 'tiles' => [
-            ['tile' => 'tile.runtimeManager', 'icon' => 'container',    'href' => '/runtime-manager', 'requires' => null],
-            ['tile' => 'tile.nodejs',         'icon' => 'hexagon',      'href' => '/apps',      'requires' => null],
-            ['tile' => 'tile.bun',            'icon' => 'box',      'href' => '/apps', 'requires' => null],
-            ['tile' => 'tile.deno',           'icon' => 'box',      'href' => '/apps',          'requires' => null],
-            ['tile' => 'tile.python',         'icon' => 'hexagon',      'href' => '/apps',      'requires' => null],
-            ['tile' => 'tile.ruby',           'icon' => 'gem',      'href' => '/apps',          'requires' => null],
-            ['tile' => 'tile.go',             'icon' => 'binary',      'href' => '/apps',          'requires' => null],
-            ['tile' => 'tile.rust',           'icon' => 'cog',      'href' => '/apps',          'requires' => null],
-            ['tile' => 'tile.multiphp',       'icon' => 'layers',       'href' => '/multiphp',  'requires' => 'php'],
-            ['tile' => 'tile.pear',           'icon' => 'package-open', 'href' => '/runtime-manager',          'requires' => 'php'],
-            ['tile' => 'tile.phpSelector',    'icon' => 'file-code',    'href' => '/php-extensions', 'requires' => 'php'],
-            ['tile' => 'tile.nodeSetup',      'icon' => 'box',          'href' => '/apps',      'requires' => null],
-            ['tile' => 'tile.rubySetup',      'icon' => 'gem',          'href' => '/apps',          'requires' => null],
-            ['tile' => 'tile.pythonSetup',    'icon' => 'terminal',          'href' => '/apps',      'requires' => null],
+            ['tile' => 'tile.runtimeManager', 'icon' => 'container',    'img' => '/assets/img/langs/runtime-manager.svg', 'href' => '/runtime-manager',        'requires' => null],
+            ['tile' => 'tile.nodejs',         'icon' => 'hexagon',      'img' => '/assets/img/langs/nodejs.svg',          'href' => '/runtime-manager/nodejs', 'requires' => null],
+            ['tile' => 'tile.bun',            'icon' => 'box',          'img' => '/assets/img/langs/bun.svg',             'href' => '/runtime-manager/bun',    'requires' => null],
+            ['tile' => 'tile.deno',           'icon' => 'box',          'img' => '/assets/img/langs/deno.svg',            'href' => '/runtime-manager/deno',   'requires' => null],
+            ['tile' => 'tile.python',         'icon' => 'hexagon',      'img' => '/assets/img/langs/python.svg',          'href' => '/runtime-manager/python', 'requires' => null],
+            ['tile' => 'tile.ruby',           'icon' => 'gem',          'img' => '/assets/img/langs/ruby.svg',            'href' => '/runtime-manager/ruby',   'requires' => null],
+            ['tile' => 'tile.go',             'icon' => 'binary',       'img' => '/assets/img/langs/go.svg',              'href' => '/runtime-manager/go',     'requires' => null],
+            ['tile' => 'tile.rust',           'icon' => 'cog',          'img' => '/assets/img/langs/rust.svg',            'href' => '/runtime-manager/rust',   'requires' => null],
+            ['tile' => 'tile.multiphp',       'icon' => 'layers',       'img' => '/assets/img/langs/multiphp.svg',        'href' => '/multiphp',               'requires' => 'php'],
+            ['tile' => 'tile.pear',           'icon' => 'package-open', 'img' => '/assets/img/langs/pear.svg',            'href' => '/runtime-manager',        'requires' => 'php'],
+            ['tile' => 'tile.phpSelector',    'icon' => 'file-code',    'img' => '/assets/img/langs/php-selector.svg',    'href' => '/php-extensions',         'requires' => 'php'],
+            ['tile' => 'tile.nodeSetup',      'icon' => 'box',          'img' => '/assets/img/langs/setup-nodejs.svg',    'href' => '/apps?kind=node',         'requires' => null],
+            ['tile' => 'tile.rubySetup',      'icon' => 'gem',          'img' => '/assets/img/langs/setup-ruby.svg',      'href' => '/apps?kind=ruby',         'requires' => null],
+            ['tile' => 'tile.pythonSetup',    'icon' => 'terminal',     'img' => '/assets/img/langs/setup-python.svg',    'href' => '/apps?kind=python',       'requires' => null],
         ]],
 
         // ---- 4. Domains -------------------------------------------------

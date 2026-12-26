@@ -2215,6 +2215,109 @@ eq "wp manager: IDOR - cannot manage another user's install" \
 eq "wp manager: CLI wp:update registered" \
   "$(php /srv/fpanel/bin/fpanel 2>&1 | grep -c 'wp:update')" 1
 
+
+echo "== 24. Runtime Manager (mise, install/remove nyata) =="
+URTM="ut24rtm"
+curl -s -b "$(jar "$URTM")" -c "$(jar "$URTM")" -o /dev/null "$BASE/login"
+curl -s -b "$(jar "$URTM")" -c "$(jar "$URTM")" -o /dev/null -d "username=admin" \
+  --data-urlencode "password=$ADMIN_PW" -d "_csrf=$(csrf "$URTM")" "$BASE/login"
+eq "rtm: admin session ready" "$(getc "$URTM" "$BASE/dashboard")" 200
+RTM_MAIN=$(body "$URTM" "$BASE/runtime-manager")
+has "rtm: hero title" "$RTM_MAIN" 'Install and manage multiple runtime versions from a single tool.'
+has "rtm: active status" "$RTM_MAIN" 'Runtime Manager is active'
+has "rtm: title Install Runtime / Tool" "$RTM_MAIN" 'Install Runtime / Tool'
+has "rtm: Installed Tools table" "$RTM_MAIN" 'Installed Tools'
+has "rtm: Manage Individual Runtimes" "$RTM_MAIN" 'Manage Individual Runtimes'
+has "rtm: Shell Setup" "$RTM_MAIN" 'Shell Setup'
+has "rtm: Danger Zone text" "$RTM_MAIN" 'Your project files will not be affected.'
+has "rtm: Uninstall Runtime Manager button" "$RTM_MAIN" 'Uninstall Runtime Manager'
+has "rtm: bashrc reload hint" "$RTM_MAIN" 'source ~/.bashrc'
+has "rtm: version options footer" "$RTM_MAIN" 'Version options are loaded automatically from stable upstream releases.'
+eq "rtm: 7 runtime selects" "$(printf '%s' "$RTM_MAIN" | grep -c 'class="rtm-select" aria-label=')" 7
+has "rtm: latest release label" "$RTM_MAIN" '(latest release)'
+has "rtm: engine badge" "$RTM_MAIN" 'mise v'
+eq "rtm: helper ping OK" "$(sudo -n /usr/local/sbin/fpanel-runtime ping)" "OK"
+eq "rtm: helper version present" "$(sudo -n /usr/local/sbin/fpanel-runtime version | grep -cE '^[0-9]{4}\.[0-9]+\.[0-9]+')" 1
+
+for spec in "nodejs:Node.js Runtime" "bun:Bun Runtime" "deno:Deno Runtime" "python:Python Runtime" "ruby:Ruby Runtime" "go:Go Runtime" "rust:Rust Programming Language"; do
+  slug="${spec%%:*}"; title="${spec#*:}"
+  dbody=$(body "$URTM" "$BASE/runtime-manager/$slug")
+  has "rtm detail: /$slug -> $title" "$dbody" "<h1>$title</h1>"
+  has "rtm detail: /$slug has Quick Start" "$dbody" 'Quick Start'
+  has "rtm detail: /$slug has brand icon" "$dbody" "/assets/img/langs/$slug.svg"
+done
+has "rtm detail: deno hero text" "$(body "$URTM" "$BASE/runtime-manager/deno")" 'TypeScript native'
+has "rtm detail: python hero text" "$(body "$URTM" "$BASE/runtime-manager/python")" 'pip and virtualenv support'
+has "rtm detail: ruby hero text" "$(body "$URTM" "$BASE/runtime-manager/ruby")" 'full gem and bundler support'
+has "rtm detail: go hero text" "$(body "$URTM" "$BASE/runtime-manager/go")" 'statically typed language'
+has "rtm detail: rust Channel label" "$(body "$URTM" "$BASE/runtime-manager/rust")" 'Stable Recommended'
+has "rtm detail: bun hero text" "$(body "$URTM" "$BASE/runtime-manager/bun")" 'drop-in Node.js alternative'
+eq "rtm: unknown slug redirects with error" \
+  "$(body "$URTM" -o /dev/null -w '%{redirect_url}' "$BASE/runtime-manager/php" | grep -c 'err=')" 1
+eq "rtm: JS asset 200" "$(curl -s -o /dev/null -w '%{http_code}' $BASE/assets/js/runtime-manager.js)" 200
+
+# Dashboard: Programming Language group tiles wired to runtime pages + brand icons.
+DASH_LANG=$(body "$URTM" "$BASE/dashboard")
+has "rtm dashboard: group label" "$DASH_LANG" 'Programming Language'
+for slug in nodejs bun deno python ruby go rust; do
+  has "rtm dashboard: tile /runtime-manager/$slug" "$DASH_LANG" "href=\"/runtime-manager/$slug\""
+  eq "rtm dashboard: icon $slug.svg 200" \
+    "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/assets/img/langs/$slug.svg")" 200
+done
+for slug in runtime-manager multiphp pear php-selector setup-nodejs setup-ruby setup-python; do
+  eq "rtm dashboard: icon $slug.svg 200" \
+    "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/assets/img/langs/$slug.svg")" 200
+done
+
+# CSRF + input validation.
+eq "rtm: install without CSRF -> 419" \
+  "$(post "$URTM" -o /dev/null -w '%{http_code}' -d "runtime=bun&version=9.9.9" $BASE/runtime-manager/install)" 419
+eq "rtm: remove without CSRF -> 419" \
+  "$(post "$URTM" -o /dev/null -w '%{http_code}' -d "runtime=bun&version=9.9.9" $BASE/runtime-manager/remove)" 419
+eq "rtm: update without CSRF -> 419" \
+  "$(post "$URTM" -o /dev/null -w '%{http_code}' -d "runtime=bun" $BASE/runtime-manager/update)" 419
+eq "rtm: uninstall without CSRF -> 419" \
+  "$(post "$URTM" -o /dev/null -w '%{http_code}' -d "x=1" $BASE/runtime-manager/uninstall)" 419
+eq "rtm: invalid runtime rejected" \
+  "$(post "$URTM" -o /dev/null -w '%{redirect_url}' -d "_csrf=$(csrf "$URTM")&runtime=evil&version=1.0.0" $BASE/runtime-manager/install | grep -c 'err=Unknown')" 1
+eq "rtm: invalid version rejected" \
+  "$(post "$URTM" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$URTM")" --data-urlencode 'runtime=bun' --data-urlencode 'version=1.0.0;rm -rf /' $BASE/runtime-manager/install | grep -c 'err=Choose')" 1
+eq "rtm: non-listed version rejected" \
+  "$(post "$URTM" -o /dev/null -w '%{redirect_url}' -d "_csrf=$(csrf "$URTM")&runtime=bun&version=9.9.9" $BASE/runtime-manager/install | grep -c 'err=')" 1
+
+# Real install -> listed as installed -> verify -> remove.
+BUN_VER=$(body "$URTM" "$BASE/runtime-manager/bun" | grep -o '<option value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+eq "rtm: bun latest version discovered" "$(printf '%s' "$BUN_VER" | grep -cE '^[0-9]+\.[0-9]+\.[0-9]+$')" 1
+INST_URL=$(post "$URTM" -o /dev/null -w '%{redirect_url}' -d "_csrf=$(csrf "$URTM")&runtime=bun&version=$BUN_VER&back=bun" $BASE/runtime-manager/install)
+has "rtm: install bun redirects with ok" "$INST_URL" 'ok='
+has "rtm: helper list shows bun installed+active" \
+  "$(sudo -n /usr/local/sbin/fpanel-runtime list)" '"installed": true'
+RUN_BODY=$(body "$URTM" "$BASE/runtime-manager/bun")
+has "rtm: detail shows installed bar" "$RUN_BODY" 'Bun Installed'
+has "rtm: detail shows managed version" "$RUN_BODY" "managed <code>v$BUN_VER"
+has "rtm: detail shows Update to Latest" "$RUN_BODY" 'Update to Latest'
+has "rtm: detail shows Uninstall" "$RUN_BODY" '>Uninstall<'
+has "rtm: detail shows Install another version" "$RUN_BODY" 'Install another Bun version'
+MAIN_INST=$(body "$URTM" "$BASE/runtime-manager")
+has "rtm: overview Installed Tools badge" "$MAIN_INST" 'rtm-badge-installed'
+has "rtm: overview lists version" "$MAIN_INST" "rtm-version\">$BUN_VER"
+has "rtm: overview counter 1 managed runtime" "$MAIN_INST" '1 managed runtime'
+VERIFY_BODY=$(body "$URTM" "$BASE/runtime-manager?verify=1")
+has "rtm: verify lists bun shim output" "$VERIFY_BODY" 'bun --version'
+has "rtm: verify shows installed bun version" "$VERIFY_BODY" "$BUN_VER"
+REM_URL=$(post "$URTM" -o /dev/null -w '%{redirect_url}' -d "_csrf=$(csrf "$URTM")&runtime=bun&version=$BUN_VER&back=bun" $BASE/runtime-manager/remove)
+has "rtm: remove bun redirects with ok" "$REM_URL" 'ok='
+hasnt "rtm: helper list empty after remove" \
+  "$(sudo -n /usr/local/sbin/fpanel-runtime list)" '"installed": true'
+CLEAN_BODY=$(body "$URTM" "$BASE/runtime-manager/bun")
+has "rtm: detail back to Install Bun card" "$CLEAN_BODY" 'Install Bun'
+hasnt "rtm: detail no longer installed" "$CLEAN_BODY" 'Bun Installed'
+
+# Make sure a failed run never leaves the test runtime behind.
+if sudo -n /usr/local/sbin/fpanel-runtime list | grep -q '"installed": true'; then
+  sudo -n /usr/local/sbin/fpanel-runtime remove bun "$BUN_VER" >/dev/null 2>&1 || true
+fi
+
 $FP user:delete "$U3" >/dev/null 2>&1
 
 restore_quota

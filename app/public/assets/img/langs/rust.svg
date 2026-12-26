@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" fill="none">
+  <circle cx="20" cy="20" r="10.5" stroke="#1787b8" stroke-width="2.2" fill="#e8f5fb"/>
+  <path d="M20 4.5v5M20 30.5v5M4.5 20h5M30.5 20h5M9 9l3.5 3.5M27.5 27.5L31 31M31 9l-3.5 3.5M12.5 27.5L9 31" stroke="#1787b8" stroke-width="2.4" stroke-linecap="round"/>
+  <text x="20" y="25" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700" fill="#1787b8">R</text>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" fill="none">
+  <text x="4" y="18" font-family="Arial,Helvetica,sans-serif" font-size="12" font-style="italic" font-weight="700" fill="#1787b8">php</text>
+  <path d="M27 15c0 2.5-1.5 4-3 6-1.5 2-2.5 5-2 8.5.5 3.5 3 5.5 6.5 5.5 3.8 0 6-2.5 6-6 0-3.5-2-5.5-3.5-7.5-1.5-2-2.5-3.5-2.5-6.5" stroke="#1787b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="#e8f5fb"/>
+  <path d="M26 12c1.5-2 4-2.5 5.5-1.5" stroke="#1787b8" stroke-width="2.2" stroke-linecap="round"/>
+</svg>
