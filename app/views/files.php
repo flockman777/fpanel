@@ -217,6 +217,7 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
     }
     echo '</ul>';
 };
+$editorAssets = is_array($edit);
 ?>
 <?php require __DIR__ . '/layout/head.php'; ?>
 <?php require __DIR__ . '/layout/topbar.php'; ?>
@@ -480,45 +481,124 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
       </div>
     </div>
 
-    <!-- ============================ editor (when ?edit=) ============================ -->
-    <!-- Opens as an overlay so clicking Edit / HTML Editor immediately shows the editor. -->
-    <?php if (is_array($edit)): ?>
-      <div class="fp-fm-editor-overlay">
-        <section class="fp-fm-editor" role="dialog" aria-modal="true" aria-labelledby="fp-fm-editor-title">
-          <div class="fp-fm-editor-head">
-            <i data-lucide="file-code" class="h-4 w-4"></i>
-            <span id="fp-fm-editor-title"><?= $e((string)$edit['name']) ?></span>
-            <span class="fp-fm-editor-path">/<?= $e($cur !== '' ? $cur . '/' : '') ?><?= $e((string)$edit['name']) ?></span>
-            <a href="/files<?= $cur !== '' ? '?path=' . $q($cur) : '' ?>" class="ml-auto fp-fm-editor-close" title="Close"><i data-lucide="x" class="h-4 w-4"></i></a>
-          </div>
-          <form method="post" action="/files/save">
+    <!-- ============================ full-page code editor (when ?edit=) ============================ -->
+    <?php if (is_array($edit)):
+        $editName = (string)$edit['name'];
+        $editBody = (string)$edit['body'];
+        $editExt  = strtolower((string)pathinfo($editName, PATHINFO_EXTENSION));
+        $editModeKeys = [
+            'php' => 'php', 'phtml' => 'php', 'php3' => 'php', 'php4' => 'php', 'php5' => 'php',
+            'php7' => 'php', 'php8' => 'php', 'phps' => 'php',
+            'html' => 'html', 'htm' => 'html', 'xhtml' => 'html',
+            'css' => 'css',
+            'js' => 'javascript', 'mjs' => 'javascript', 'jsx' => 'javascript',
+            'ts' => 'javascript', 'tsx' => 'javascript', 'json' => 'javascript',
+            'sql' => 'sql',
+            'xml' => 'xml', 'svg' => 'xml', 'xsd' => 'xml', 'rss' => 'xml',
+        ];
+        $editMode  = $editModeKeys[$editExt] ?? 'plain';
+        $editPath  = '/' . ($cur !== '' ? $cur . '/' : '') . $editName;
+        $editClose = '/files' . ($cur !== '' ? '?path=' . $q($cur) : '');
+        $assetV    = (string)($__v ?? '1');
+    ?>
+      <div class="fp-fm-editor-overlay" id="fm-editor" data-mode="<?= $e($editMode) ?>">
+        <section class="fp-fm-editor" role="dialog" aria-modal="true" aria-label="Editing <?= $e($editName) ?>">
+          <form method="post" action="/files/save" id="fm-editor-form">
             <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
             <input type="hidden" name="path" value="<?= $e($cur) ?>">
-            <input type="hidden" name="name" value="<?= $e((string)$edit['name']) ?>">
-            <textarea name="body" rows="24" spellcheck="false" autofocus><?= $e((string)$edit['body']) ?></textarea>
-            <div class="fp-fm-editor-foot">
-              <button type="submit" class="btn-primary h-8 px-3 text-xs"><i data-lucide="save" class="h-3.5 w-3.5"></i>Save</button>
-              <a href="/files<?= $cur !== '' ? '?path=' . $q($cur) : '' ?>" class="fp-btn-plain text-xs no-underline">Close</a>
-              <span class="text-xs text-slate-500"><?= $e($fmtSize(strlen((string)$edit['body']))) ?></span>
-              <span class="fp-fm-editor-hint">Ctrl/⌘ + S to save</span>
+            <input type="hidden" name="name" value="<?= $e($editName) ?>">
+            <input type="hidden" name="encoding" id="fm-editor-encoding-input" value="utf-8">
+
+            <!-- cPanel-style dark top bar -->
+            <div class="fp-fm-editor-head fp-fm-ed-top">
+              <span class="fp-fm-editor-name" hidden><?= $e($editName) ?></span>
+              <label class="fp-fm-ed-editing" for="fp-fm-ed-path">Editing:</label>
+              <input id="fp-fm-ed-path" class="fp-fm-ed-path" type="text" value="<?= $e($editPath) ?>" readonly title="<?= $e($editPath) ?>">
+              <label class="fp-fm-ed-lbl" for="fm-ed-encoding">Encoding:</label>
+              <select id="fm-ed-encoding" class="fp-fm-ed-select fp-fm-ed-encoding" aria-label="Encoding">
+                <option value="utf-8">utf-8</option>
+                <option value="iso-8859-1">iso-8859-1</option>
+                <option value="windows-1252">windows-1252</option>
+              </select>
+              <button type="button" class="fp-fm-ed-btn" id="fm-ed-reopen">Re-open</button>
+              <span class="fp-fm-ed-spacer"></span>
+              <button type="button" class="fp-fm-ed-btn" id="fm-ed-legacy" aria-pressed="false">Use legacy editor</button>
+              <button type="submit" class="fp-fm-ed-btn is-primary" id="fm-ed-save">Save Changes</button>
+              <a class="fp-fm-ed-btn" href="<?= $e($editClose) ?>">Close</a>
+            </div>
+
+            <!-- white toolbar row -->
+            <div class="fp-fm-ed-toolbar">
+              <button type="button" class="fp-fm-ed-shortcutlink" id="fm-ed-shortcuts-btn"><i data-lucide="external-link"></i><span>Keyboard shortcuts</span></button>
+              <span class="fp-fm-ed-spacer"></span>
+              <div class="fp-fm-ed-tools" role="toolbar" aria-label="Editor tools">
+                <button type="button" class="fp-fm-ed-tool" id="fm-ed-find-btn" title="Search (Ctrl/Cmd+F)" aria-label="Search"><i data-lucide="search"></i></button>
+                <button type="button" class="fp-fm-ed-tool" id="fm-ed-goto-btn" title="Go to line (Ctrl/Cmd+G)" aria-label="Go to line"><i data-lucide="terminal"></i></button>
+                <span class="fp-fm-ed-vsep"></span>
+                <button type="button" class="fp-fm-ed-tool" id="fm-ed-undo-btn" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button>
+                <button type="button" class="fp-fm-ed-tool" id="fm-ed-redo-btn" title="Redo (Ctrl/Cmd+Y)" aria-label="Redo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg></button>
+                <button type="button" class="fp-fm-ed-tool is-on" id="fm-ed-wrap-btn" title="Toggle word wrap" aria-label="Toggle word wrap" aria-pressed="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" x2="21" y1="6" y2="6"/><path d="M3 12h15a3 3 0 1 1 0 6h-4"/><polyline points="16 16 14 18 16 20"/><line x1="3" x2="10" y1="18" y2="18"/></svg></button>
+                <select id="fm-ed-fontsize" class="fp-fm-ed-smallselect" title="Font size" aria-label="Font size">
+                  <option>11px</option><option>12px</option><option selected>13px</option><option>14px</option><option>16px</option><option>18px</option><option>20px</option>
+                </select>
+                <select id="fm-ed-mode" class="fp-fm-ed-smallselect fp-fm-ed-modeselect" title="Syntax highlighting mode" aria-label="Syntax highlighting mode">
+                  <option value="php">PHP</option>
+                  <option value="html">HTML</option>
+                  <option value="css">CSS</option>
+                  <option value="javascript">JavaScript</option>
+                  <option value="sql">SQL</option>
+                  <option value="xml">XML</option>
+                  <option value="plain">Plain Text</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="fp-fm-ed-body">
+              <textarea id="fm-editor-source" name="body" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"><?= $e($editBody) ?></textarea>
+              <div class="fp-fm-ed-find" id="fm-ed-find" hidden>
+                <input id="fm-ed-find-q" type="text" placeholder="Find in file" autocomplete="off" spellcheck="false" aria-label="Find in file">
+                <span id="fm-ed-find-count" class="fp-fm-ed-find-count">0/0</span>
+                <button type="button" class="fp-fm-ed-tool" id="fm-ed-find-prev" title="Previous match" aria-label="Previous match">↑</button>
+                <button type="button" class="fp-fm-ed-tool" id="fm-ed-find-next" title="Next match" aria-label="Next match">↓</button>
+                <button type="button" class="fp-fm-ed-tool" id="fm-ed-find-close" title="Close search" aria-label="Close search">×</button>
+              </div>
             </div>
           </form>
         </section>
       </div>
-      <script>
-      (function () {
-        var box = document.querySelector('.fp-fm-editor-overlay textarea');
-        if (!box) { return; }
-        var form = box.form;
-        try { box.focus(); box.setSelectionRange(0, 0); box.scrollTop = 0; } catch (err) {}
-        document.addEventListener('keydown', function (ev) {
-          if ((ev.ctrlKey || ev.metaKey) && (ev.key === 's' || ev.key === 'S')) {
-            ev.preventDefault();
-            if (form && form.requestSubmit) { form.requestSubmit(); } else if (form) { form.submit(); }
-          }
-        });
-      })();
-      </script>
+
+      <div class="fp-fm-ed-shorts" id="fm-ed-shorts" hidden role="dialog" aria-modal="true" aria-labelledby="fm-ed-shorts-title">
+        <div class="fp-fm-ed-shorts-box">
+          <div class="fp-fm-ed-shorts-head">
+            <h2 id="fm-ed-shorts-title">Keyboard shortcuts</h2>
+            <button type="button" class="fp-fm-ed-tool" id="fm-ed-shorts-close" aria-label="Close">×</button>
+          </div>
+          <table class="fp-fm-ed-shorts-table">
+            <tbody>
+              <tr><td>Save changes</td><td><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>S</kbd></td></tr>
+              <tr><td>Find in file</td><td><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>F</kbd></td></tr>
+              <tr><td>Next / previous match</td><td><kbd>Enter</kbd> / <kbd>Shift</kbd> + <kbd>Enter</kbd></td></tr>
+              <tr><td>Go to line</td><td><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>G</kbd></td></tr>
+              <tr><td>Undo / redo</td><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Z</kbd> / <kbd>Y</kbd></td></tr>
+              <tr><td>Indent with spaces</td><td><kbd>Tab</kbd></td></tr>
+              <tr><td>Close search / dialogs</td><td><kbd>Esc</kbd></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- CodeMirror 5 (MIT, https://codemirror.net) - vendored locally, no CDN -->
+      <script src="/assets/vendor/codemirror/codemirror.min.js?v=<?= $e($assetV) ?>"></script>
+      <script src="/assets/vendor/codemirror/mode/xml/xml.min.js?v=<?= $e($assetV) ?>"></script>
+      <script src="/assets/vendor/codemirror/mode/javascript/javascript.min.js?v=<?= $e($assetV) ?>"></script>
+      <script src="/assets/vendor/codemirror/mode/css/css.min.js?v=<?= $e($assetV) ?>"></script>
+      <script src="/assets/vendor/codemirror/mode/htmlmixed/htmlmixed.min.js?v=<?= $e($assetV) ?>"></script>
+      <script src="/assets/vendor/codemirror/mode/clike/clike.min.js?v=<?= $e($assetV) ?>"></script>
+      <script src="/assets/vendor/codemirror/mode/php/php.min.js?v=<?= $e($assetV) ?>"></script>
+      <script src="/assets/vendor/codemirror/mode/sql/sql.min.js?v=<?= $e($assetV) ?>"></script>
+      <script src="/assets/vendor/codemirror/addon/edit/matchbrackets.min.js?v=<?= $e($assetV) ?>"></script>
+      <script src="/assets/vendor/codemirror/addon/edit/closebrackets.min.js?v=<?= $e($assetV) ?>"></script>
+      <script src="/assets/js/file-editor.js?v=<?= $e($assetV) ?>"></script>
     <?php endif; ?>
 
     <!-- ============================ action modal ============================ -->

@@ -451,12 +451,21 @@ post "$JF" -o /dev/null --data-urlencode "_csrf=$CF" --data-urlencode "path=" --
 eq "HTTP save writes a .php file" "$(fme "echo (int)str_contains((string)file_get_contents(\"$H/testedit.php\"), \"PHP_EDIT_OK\");")" 1
 eq "HTTP view renders .php source" "$(body "$JF" "$BASE/files/view?path=&name=testedit.php" | grep -c 'PHP_EDIT_OK')" 1
 has "editor opens as overlay (visible without scrolling)" "$(body "$JF" "$BASE/files?path=&edit=testedit.php")" 'class="fp-fm-editor-overlay"'
+has "code editor loads CodeMirror" "$(body "$JF" "$BASE/files?path=&edit=testedit.php")" '/assets/vendor/codemirror/codemirror.min.js'
+has "code editor has cPanel top bar actions" "$(body "$JF" "$BASE/files?path=&edit=testedit.php")" 'Save Changes'
+has "code editor has legacy toggle + shortcuts" "$(body "$JF" "$BASE/files?path=&edit=testedit.php")" 'Keyboard shortcuts'
+eq "HTTP CodeMirror asset -> 200" "$(getc "$JF" "$BASE/assets/vendor/codemirror/codemirror.min.js")" 200
+eq "HTTP file-editor.js asset -> 200" "$(getc "$JF" "$BASE/assets/js/file-editor.js")" 200
 has "listing has select-all checkbox" "$(body "$JF" "$BASE/files")" 'class="fmgr-checkall"'
 has "rows have checkbox selection" "$(body "$JF" "$BASE/files")" 'class="fm-row fmgr-check"'
 has "context menu container rendered" "$(body "$JF" "$BASE/files")" 'id="fm-ctx"'
 eq "HTTP download file contents correct" "$(body "$JF" "$BASE/files/download?path=&name=testdown.txt")" "download-body"
 eq "HTTP download traversal -> 404" "$(getc "$JF" "$BASE/files/download?path=&name=../fpanel.php")" 404
 eq "HTTP download without login -> 302" "$(getc nods "$BASE/files/download?path=&name=testdown.txt")" 302
+# Browsers POST textarea newlines as CRLF; a LF file must stay LF after save.
+CF=$(csrf "$JF")
+post "$JF" -o /dev/null --data-urlencode "_csrf=$CF" --data-urlencode "path=" --data-urlencode "name=testdown.txt" --data-urlencode $'body=line1\r\nline2' "$BASE/files/save"
+eq "save keeps LF line endings (CRLF normalized)" "$(fme "echo (int)(file_get_contents(\"$H/testdown.txt\") === \"line1\nline2\");")" 1
 CF=$(csrf "$JF")
 eq "HTTP chmod 0644 -> 200" "$(post "$JF" -o /dev/null -w '%{http_code}' --data-urlencode "_csrf=$CF" --data-urlencode "path=" --data-urlencode "name=testdown.txt" --data-urlencode "mode=644" "$BASE/files/chmod")" 200
 eq "mode jadi 644 di disk" "$(fme "echo substr(sprintf(\"%o\",fileperms(\"$H/testdown.txt\")),-3);")" "644"

@@ -370,6 +370,19 @@ final class FileManager
         }
         $target = $base . '/' . $name;
         $oldMode = is_file($target) ? (@fileperms($target) & 0777) : null;
+        // Browsers submit textarea newlines as CRLF. Keep the file's original
+        // line-ending style so editing a LF file does not turn it into CRLF
+        // (and a CRLF file stays CRLF).
+        $crlf = false;
+        if (is_file($target)) {
+            $head = @file_get_contents($target, false, null, 0, 65536);
+            $crlf = is_string($head) && str_contains($head, "\r\n");
+        }
+        if ($crlf) {
+            $body = str_replace(["\r\n", "\r", "\n"], ["\n", "\n", "\r\n"], $body);
+        } else {
+            $body = str_replace(["\r\n", "\r"], "\n", $body);
+        }
         if (@file_put_contents($target, $body) === false) {
             return ['ok' => false, 'error' => 'Failed to save the file.'];
         }

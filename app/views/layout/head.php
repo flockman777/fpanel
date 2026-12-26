@@ -19,6 +19,9 @@ $__v      = trim((string)@file_get_contents(FPANEL_ROOT . '/app/public/assets/VE
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/assets/css/cpanel.css?v=<?= $__v ?>">
+<?php if (!empty($editorAssets)): ?>
+<link rel="stylesheet" href="/assets/vendor/codemirror/codemirror.min.css?v=<?= $__v ?>">
+<?php endif; ?>
 <script>
 (function(){var m=localStorage.getItem('fpanel.theme')||'light';
 if(m==='dark'){document.documentElement.classList.add('dark');}

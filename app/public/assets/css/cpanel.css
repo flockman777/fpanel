@@ -346,14 +346,6 @@ html.dark { color-scheme: dark; }
 .dark .fp-fm-menu a:hover, .dark .fp-fm-menu button:hover { background: #1a2740; color: #fff; }
 .dark .fp-fm-menu .is-danger { color: #fda4af; }
 .dark .fp-fm-menu .is-danger:hover { background: rgba(244, 63, 94, .12); }
-.dark .fp-fm-editor-head { background: #0f1a2c; border-bottom-color: #22304a; color: #c3d2e0; }
-.dark .fp-fm-editor textarea { background: #0b1526; color: #dbe5ef; }
-.dark .fp-fm-editor-overlay { background: rgba(3, 9, 18, .7); }
-.dark .fp-fm-editor-overlay .fp-fm-editor { border-color: #2a3c57; }
-.dark .fp-fm-editor-overlay a.fp-fm-editor-close:hover { background: #1b2c45; color: #dbe5ef !important; }
-.dark .fp-fm-editor-hint { color: #7f92a6; }
-.dark .fp-fm-editor-path { color: #7f92a6; }
-
 .dark .fp-modal-box { background: #111b2e; border-color: #22304a; box-shadow: 0 24px 48px -18px rgba(0, 0, 0, .7); }
 .dark .fp-modal-head { background: #0f1a2c; border-bottom-color: #22304a; }
 .dark .fp-modal-head h2 { color: #e6eef6; }
@@ -620,49 +612,190 @@ html.dark { color-scheme: dark; }
 .fp-fm-menu .is-danger { color: #b73333; }
 .fp-fm-menu .is-danger:hover { background: #fdf2f2; }
 
-/* editor */
-.fp-fm-editor { margin-top: 12px; background: #fff; border: 1px solid var(--fp-border); border-radius: 3px; overflow: hidden; }
-.fp-fm-editor-head {
-  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-  background: #f7f9fb; border-bottom: 1px solid #e8eef3; font-size: 12.5px; font-weight: 700; color: #35505f;
-}
-.fp-fm-editor-head a { color: #7a8c9b; }
-.fp-fm-editor textarea {
-  display: block; width: 100%; border: 0; outline: 0; resize: vertical;
-  padding: 12px; background: #fbfcfd; color: #24303b;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.6;
-}
-.fp-fm-editor-foot { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid #e8eef3; }
-/* The editor is a modal overlay so clicking Edit / HTML Editor is always visible,
-   regardless of how far down the page the file table is. */
+/* ==========================================================================
+   Full-page code editor (cPanel Jupiter style) — CodeMirror 5 (MIT)
+   ========================================================================== */
+body.fp-fm-editing { overflow: hidden !important; }
 .fp-fm-editor-overlay {
-  position: fixed; inset: 0; z-index: 80;
-  display: flex; align-items: center; justify-content: center;
-  padding: 18px; background: rgba(10, 20, 32, .56);
+  position: fixed; inset: 0; z-index: 200;
+  display: flex; align-items: stretch; justify-content: stretch;
+  width: 100vw; height: 100vh; height: 100dvh;
+  background: #fff;
 }
 .fp-fm-editor-overlay .fp-fm-editor {
   display: flex; flex-direction: column;
-  width: min(1040px, 100%); max-height: calc(100vh - 36px);
-  margin: 0; border-radius: 4px; border-color: #c4cfd9;
-  box-shadow: 0 26px 70px rgba(3, 10, 22, .45);
+  width: 100%; height: 100%; max-height: none;
+  margin: 0; border: 0; border-radius: 0;
+  background: #fff; box-shadow: none; overflow: hidden;
 }
-.fp-fm-editor-overlay .fp-fm-editor form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.fp-fm-editor-overlay .fp-fm-editor-head { flex-shrink: 0; min-height: 40px; padding: 6px 12px; font-size: 13px; }
-.fp-fm-editor-path {
-  margin-left: 6px; color: #8295a6; font-size: 11.5px; font-weight: 500;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.fp-fm-editor-overlay .fp-fm-editor form {
+  display: flex; flex-direction: column;
+  flex: 1 1 auto; min-height: 0; height: 100%; margin: 0;
 }
-.fp-fm-editor-overlay a.fp-fm-editor-close {
-  display: inline-grid; place-items: center; width: 26px; height: 26px;
-  border-radius: 3px; color: #607689 !important;
+
+/* top dark bar */
+.fp-fm-editor-head.fp-fm-ed-top {
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+  min-height: 54px; padding: 8px 14px;
+  background: #2f353c; border-bottom: 1px solid #23282d;
+  color: #f1f4f7; font-size: 13px; font-weight: 600;
 }
-.fp-fm-editor-overlay a.fp-fm-editor-close:hover { background: #e8eef4; color: #22384b !important; }
-.fp-fm-editor-overlay .fp-fm-editor textarea {
-  flex: 1 1 auto; min-height: 180px; height: calc(100vh - 194px); max-height: none;
-  resize: none; tab-size: 4;
+.fp-fm-ed-editing { color: #fff; font-weight: 700; font-size: 13.5px; white-space: nowrap; }
+.fp-fm-ed-path {
+  width: 235px; max-width: 26vw; height: 34px; padding: 0 10px;
+  border: 1px solid #1e2328; border-radius: 3px;
+  background: #fff; color: #1d252c;
+  font-family: inherit; font-size: 13px; font-weight: 500; outline: 0;
 }
-.fp-fm-editor-overlay .fp-fm-editor-foot { flex-shrink: 0; }
-.fp-fm-editor-hint { margin-left: auto; color: #8b9aa8; font-size: 11px; }
+.fp-fm-ed-path:focus { border-color: #5ea3dd; box-shadow: 0 0 0 2px rgba(94, 163, 221, .28); }
+.fp-fm-ed-lbl { color: #eef2f5; font-weight: 700; font-size: 13.5px; white-space: nowrap; }
+.fp-fm-ed-select {
+  height: 34px; padding: 0 8px;
+  border: 1px solid #1e2328; border-radius: 3px;
+  background: #fff; color: #1d252c; font-family: inherit; font-size: 13px; outline: 0;
+}
+.fp-fm-ed-encoding { width: 150px; }
+.fp-fm-ed-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 34px; padding: 0 14px; flex-shrink: 0;
+  border: 1px solid #d3d9df; border-radius: 3px;
+  background: #fff; color: #26313b !important; text-decoration: none !important;
+  font-family: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.fp-fm-ed-btn:hover { background: #eef2f6; }
+.fp-fm-ed-btn.is-primary {
+  min-width: 122px; border-color: #2a7fc1; background: #2f8bd0; color: #fff !important;
+}
+.fp-fm-ed-btn.is-primary:hover { background: #2579b8; }
+.fp-fm-ed-spacer { flex: 1 1 auto; min-width: 0; }
+
+/* white toolbar */
+.fp-fm-ed-toolbar {
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+  min-height: 46px; padding: 5px 16px;
+  background: #fff; border-bottom: 1px solid #dfe4e9;
+}
+.fp-fm-ed-shortcutlink {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 2px; border: 0; background: transparent;
+  color: #2a78b8 !important; font-family: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
+}
+.fp-fm-ed-shortcutlink:hover { text-decoration: underline; }
+.fp-fm-ed-shortcutlink svg { width: 14px; height: 14px; }
+.fp-fm-ed-tools { display: flex; align-items: center; gap: 2px; flex-wrap: nowrap; }
+.fp-fm-ed-tool {
+  display: inline-grid; place-items: center;
+  min-width: 34px; height: 32px; padding: 0 7px;
+  border: 0; border-radius: 3px; background: transparent;
+  color: #3f4c58; font-family: inherit; font-size: 15px; line-height: 1; cursor: pointer;
+}
+.fp-fm-ed-tool:hover { background: #eef3f8; color: #1f5f9c; }
+.fp-fm-ed-tool.is-on { background: #e3eef9; color: #1b5f9c; }
+.fp-fm-ed-tool svg { width: 16px; height: 16px; }
+.fp-fm-ed-vsep { display: inline-block; width: 1px; height: 22px; margin: 0 6px; background: #e0e5ea; }
+.fp-fm-ed-smallselect {
+  height: 32px; margin-left: 4px; padding: 0 6px;
+  border: 1px solid #cfd6dd; border-radius: 3px;
+  background: #fff; color: #36424d; font-family: inherit; font-size: 12.5px; cursor: pointer;
+}
+.fp-fm-ed-modeselect { min-width: 132px; }
+
+/* editing surface */
+.fp-fm-ed-body {
+  position: relative; display: flex; flex: 1 1 auto; min-height: 0;
+  background: #fff; overflow: hidden;
+}
+.fp-fm-ed-body > textarea#fm-editor-source {
+  flex: 1 1 auto; width: 100%; height: 100%; min-height: 0;
+  margin: 0; padding: 10px 12px; border: 0; outline: 0; resize: none;
+  background: #fff; color: #1f2a33;
+  font-family: Monaco, Menlo, Consolas, "Ubuntu Mono", "Courier New", monospace;
+  font-size: 13px; line-height: 1.5; tab-size: 4;
+  white-space: pre; overflow: auto;
+}
+.fp-fm-ed-body > textarea#fm-editor-source.is-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.fp-fm-editor-overlay.has-cm:not(.is-legacy) .fp-fm-ed-body > textarea#fm-editor-source { display: none; }
+.fp-fm-editor-overlay.has-cm.is-legacy .fp-fm-ed-body > textarea#fm-editor-source { display: block !important; }
+.fp-fm-editor-overlay.has-cm.is-legacy .CodeMirror { display: none !important; }
+.fp-fm-ed-body .CodeMirror {
+  flex: 1 1 auto; width: 100%; height: 100%;
+  background: #fff; color: #1f2a33;
+  font-family: Monaco, Menlo, Consolas, "Ubuntu Mono", "Courier New", monospace;
+  font-size: 13px; line-height: 1.5;
+}
+.fp-fm-ed-body .CodeMirror-scroll { padding-bottom: 20px; }
+.fp-fm-ed-body .CodeMirror-lines { padding: 8px 0; }
+.fp-fm-ed-body .CodeMirror pre.CodeMirror-line,
+.fp-fm-ed-body .CodeMirror pre.CodeMirror-line-like {
+  padding: 0 10px 0 6px; font-family: inherit;
+}
+.fp-fm-ed-body .CodeMirror-gutters { background: #f7f8f9; border-right: 1px solid #e1e6eb; }
+.fp-fm-ed-body .CodeMirror-linenumber { color: #8794a1; padding: 0 9px 0 8px; font-size: 12px; }
+.fp-fm-ed-body .CodeMirror-cursor { border-left: 2px solid #1f2a33; }
+.fp-fm-ed-body .CodeMirror-selected { background: #cfe6fb; }
+.fp-fm-ed-body .CodeMirror-focused .CodeMirror-selected { background: #b8dbf8; }
+.fp-fm-ed-body .CodeMirror-activeline-background { background: #f4f8fd; }
+.fp-fm-ed-body .CodeMirror-matchingbracket { color: #0b6b3a !important; text-decoration: underline; }
+.fp-fm-ed-body .CodeMirror-nonmatchingbracket { color: #b3261e !important; }
+.fp-fm-ed-body .fp-fm-ed-match { background: #ffe58a; }
+.fp-fm-ed-body .cm-s-default .cm-keyword { color: #1a3fa8; font-weight: 600; }
+.fp-fm-ed-body .cm-s-default .cm-string { color: #b42318; }
+.fp-fm-ed-body .cm-s-default .cm-comment { color: #8a6d3b; font-style: italic; }
+.fp-fm-ed-body .cm-s-default .cm-variable-2 { color: #155e75; }
+.fp-fm-ed-body .cm-s-default .cm-property { color: #1f4f82; }
+.fp-fm-ed-body .cm-s-default .cm-tag { color: #9a1b1b; }
+.fp-fm-ed-body .cm-s-default .cm-attribute { color: #7a4b00; }
+.fp-fm-ed-body .cm-s-default .cm-number { color: #0b6b3a; }
+.fp-fm-ed-body .cm-s-default .cm-def { color: #1f3f8a; }
+.fp-fm-ed-body .cm-s-default .cm-operator { color: #5b3a8a; }
+
+/* find bar */
+.fp-fm-ed-find {
+  position: absolute; top: 10px; right: 18px; z-index: 5;
+  display: flex; align-items: center; gap: 4px;
+  padding: 5px 6px 5px 8px;
+  background: #fff; border: 1px solid #c9d2db; border-radius: 4px;
+  box-shadow: 0 8px 22px rgba(15, 25, 35, .16);
+}
+.fp-fm-ed-find[hidden] { display: none; }
+.fp-fm-ed-find input {
+  width: 210px; height: 30px; padding: 0 8px;
+  border: 1px solid #c9d2db; border-radius: 3px;
+  background: #fff; color: #1f2a33; font-family: inherit; font-size: 12.5px; outline: 0;
+}
+.fp-fm-ed-find input:focus { border-color: #5ea3dd; box-shadow: 0 0 0 2px rgba(94, 163, 221, .22); }
+.fp-fm-ed-find-count { min-width: 46px; text-align: center; color: #5d6f7f; font-size: 11.5px; }
+
+/* shortcuts dialog */
+.fp-fm-ed-shorts {
+  position: fixed; inset: 0; z-index: 260;
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px; background: rgba(10, 20, 32, .5);
+}
+.fp-fm-ed-shorts[hidden] { display: none; }
+.fp-fm-ed-shorts-box {
+  width: min(470px, 100%); background: #fff; border: 1px solid #c7d0d9; border-radius: 4px;
+  box-shadow: 0 22px 60px rgba(3, 10, 22, .4); overflow: hidden;
+}
+.fp-fm-ed-shorts-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 12px 10px 16px; background: #f7f9fb; border-bottom: 1px solid #e4e9ee;
+}
+.fp-fm-ed-shorts-head h2 { margin: 0; font-size: 13.5px; font-weight: 700; color: #2f3f4d; }
+.fp-fm-ed-shorts-table { width: 100%; border-collapse: collapse; font-size: 12.5px; color: #33414e; }
+.fp-fm-ed-shorts-table td { padding: 8px 16px; border-bottom: 1px solid #eef2f5; }
+.fp-fm-ed-shorts-table tr:last-child td { border-bottom: 0; }
+.fp-fm-ed-shorts-table td:last-child { text-align: right; white-space: nowrap; color: #5d6f7f; }
+.fp-fm-ed-shorts-table kbd {
+  display: inline-block; padding: 1px 5px; border: 1px solid #cfd6dd; border-bottom-width: 2px;
+  border-radius: 3px; background: #f8fafc; color: #34424f; font-family: inherit; font-size: 11px;
+}
+@media (max-width: 860px) {
+  .fp-fm-editor-head.fp-fm-ed-top { flex-wrap: wrap; }
+  .fp-fm-ed-path { width: 170px; max-width: 50vw; }
+  .fp-fm-ed-toolbar { flex-wrap: wrap; padding: 4px 10px; }
+  .fp-fm-ed-body .CodeMirror { font-size: 12.5px; }
+}
 
 /* modal */
 #fm-modal {
