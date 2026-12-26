@@ -210,5 +210,15 @@
       sel.addEventListener('change', sync);
       sync();
     }
+
+    // collapsible dashboard group (Exclusive)
+    document.querySelectorAll('[data-fp-collapse]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var sec = btn.closest('.fp-cat-exclusive');
+        if (!sec) return;
+        var collapsed = sec.classList.toggle('is-collapsed');
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      });
+    });
   });
 })();

@@ -455,8 +455,7 @@ CREATE TABLE IF NOT EXISTS domain_features (
   hotlink      INTEGER NOT NULL DEFAULT 0,
   xmlrpc_block INTEGER NOT NULL DEFAULT 0,
   autoindex    INTEGER NOT NULL DEFAULT 0,
-  page_cache   INTEGER NOT NULL DEFAULT 0,
-  modsec       INTEGER NOT NULL DEFAULT 0
+  page_cache   INTEGER NOT NULL DEFAULT 0
 );
 
 -- API tokens (used by Dynamic DNS and future integrations). Only hashes stored.
@@ -495,3 +494,84 @@ CREATE TABLE IF NOT EXISTS git_deploys (
 -- Preferences columns on users (added to fresh installs here; upgrades run
 -- ALTER TABLE from db:migrate-prefs).
 -- users.language TEXT NOT NULL DEFAULT 'en', users.contact_email TEXT
+
+-- ============ SSL/TLS CERTIFICATES (SSL/TLS Certificates page) ============
+-- Certificates known to the panel: Let's Encrypt (mirrored from certbot),
+-- uploaded and self-signed bundles. Files for upload/self-signed live under
+-- var/ssl; Let's Encrypt files stay in /etc/letsencrypt.
+CREATE TABLE IF NOT EXISTS ssl_certificates (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name             TEXT NOT NULL DEFAULT '',
+  description      TEXT NOT NULL DEFAULT '',
+  source           TEXT NOT NULL DEFAULT 'upload',
+  provider         TEXT NOT NULL DEFAULT '',
+  cert_path        TEXT NOT NULL,
+  key_path         TEXT NOT NULL,
+  domains          TEXT NOT NULL DEFAULT '',
+  issuer           TEXT NOT NULL DEFAULT '',
+  key_type         TEXT NOT NULL DEFAULT '',
+  serial           TEXT NOT NULL DEFAULT '',
+  valid_from       TEXT,
+  valid_to         TEXT,
+  auto_renew       INTEGER NOT NULL DEFAULT 0,
+  letsencrypt_name TEXT,
+  created_at       TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at       TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_ssl_cert_le ON ssl_certificates(letsencrypt_name) WHERE letsencrypt_name IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_ssl_cert_user ON ssl_certificates(user_id);
+
+-- Which certificate is installed on which domain (one SSL host per domain).
+CREATE TABLE IF NOT EXISTS ssl_installs (
+  domain_id    INTEGER PRIMARY KEY REFERENCES domains(id) ON DELETE CASCADE,
+  user_id      INTEGER NOT NULL,
+  cert_id      INTEGER REFERENCES ssl_certificates(id) ON DELETE SET NULL,
+  cert_path    TEXT NOT NULL,
+  key_path     TEXT NOT NULL,
+  installed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_ssl_installs_cert ON ssl_installs(cert_id);
+
+-- Private keys generated from the Keys tab.
+CREATE TABLE IF NOT EXISTS ssl_keys (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  description TEXT NOT NULL DEFAULT '',
+  key_type    TEXT NOT NULL DEFAULT '',
+  key_path    TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_ssl_keys_user ON ssl_keys(user_id);
+
+-- Certificate Signing Requests generated from the Requests tab.
+CREATE TABLE IF NOT EXISTS ssl_csrs (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  domains     TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  key_id      INTEGER,
+  key_path    TEXT,
+  csr_path    TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_ssl_csrs_user ON ssl_csrs(user_id);
+
+-- Per-user default key type for certificate/CSR generation.
+CREATE TABLE IF NOT EXISTS ssl_settings (
+  user_id          INTEGER PRIMARY KEY,
+  default_key_type TEXT NOT NULL DEFAULT 'system',
+  updated_at       TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- ============ BILLING REQUESTS (Billing page) ============
+CREATE TABLE IF NOT EXISTS billing_requests (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL DEFAULT 'other',
+  message    TEXT NOT NULL,
+  status     TEXT NOT NULL DEFAULT 'open',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_billing_requests_user ON billing_requests(user_id, id DESC);

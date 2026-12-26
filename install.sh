@@ -328,7 +328,7 @@ rsync -a --delete \
 
 # Runtime directories owned by www-data
 install -d -o www-data -g www-data -m 0750 "$FPANEL_ROOT/var"
-for d in db log snapshots jobs sessions cache; do
+for d in db log snapshots jobs sessions cache ssl; do
   install -d -o www-data -g www-data -m 0750 "$FPANEL_ROOT/var/$d"
 done
 

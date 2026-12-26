@@ -329,7 +329,7 @@ final class Wp
         // WordPress on HTTPS: make sure siteurl/home use the certificate's scheme,
         // and turn on the nginx page cache (anonymous visitors) so the first
         // visit is not the only fast one.
-        self::syncSiteUrl($username, (string)$domain['name'], LetsEncrypt::hasCert((string)$domain['name']));
+        self::syncSiteUrl($username, (string)$domain['name'], SslManager::vhostCert((string)$domain['name']) !== null);
         try {
             Connection::run(
                 'INSERT INTO domain_features (domain_id, page_cache) VALUES (:d, 1)
@@ -880,7 +880,7 @@ final class Wp
 
             $say('running wp core install');
 
-            $installUrl = (LetsEncrypt::hasCert($domainName) ? 'https://' : 'http://') . $domainName;
+            $installUrl = (SslManager::vhostCert($domainName) !== null ? 'https://' : 'http://') . $domainName;
             [$rc, $out] = self::wpCli([
                 'core', 'install',
                 '--path=' . $docroot,

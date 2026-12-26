@@ -82,7 +82,7 @@ final class LetsEncrypt
 
     private static ?array $infoCache = null;
 
-    /** @return array<string,array{hosts:array,days:?int}> */
+    /** @return array<string,array{hosts:array,days:?int,key_type:string,serial:string,expires_at:?string,expires_ts:?int,cert_path:string,key_path:string}> */
     private static function readAll(): array
     {
         $out = [];
@@ -91,11 +91,15 @@ final class LetsEncrypt
             return $out;
         }
         $cur = null;
+        $blank = [
+            'hosts' => [], 'days' => null, 'key_type' => '', 'serial' => '',
+            'expires_at' => null, 'expires_ts' => null, 'cert_path' => '', 'key_path' => '',
+        ];
         foreach (explode("\n", $txt) as $line) {
             $t = trim($line);
             if (str_starts_with($t, 'Certificate Name:')) {
                 $cur = trim(substr($t, 18));
-                $out[$cur] = ['hosts' => [], 'days' => null];
+                $out[$cur] = $blank;
                 continue;
             }
             if ($cur === null) {
@@ -103,21 +107,42 @@ final class LetsEncrypt
             }
             if (str_starts_with($t, 'Domains:')) {
                 $out[$cur]['hosts'] = array_values(array_filter(array_map('trim', explode(' ', trim(substr($t, 9))))));
-            }
-            if (str_starts_with($t, 'Expiry Date:')) {
+            } elseif (str_starts_with($t, 'Key Type:')) {
+                $out[$cur]['key_type'] = trim(substr($t, 9));
+            } elseif (str_starts_with($t, 'Serial Number:')) {
+                $out[$cur]['serial'] = trim(substr($t, 14));
+            } elseif (str_starts_with($t, 'Certificate Path:')) {
+                $out[$cur]['cert_path'] = trim(substr($t, 17));
+            } elseif (str_starts_with($t, 'Private Key Path:')) {
+                $out[$cur]['key_path'] = trim(substr($t, 17));
+            } elseif (str_starts_with($t, 'Expiry Date:')) {
                 // certbot already computes it: "Expiry Date: 2026-12-27
                 // 16:11:49+00:00 (VALID: 89 days)". Use that number; do not
                 // re-parse the date (the format changes between versions).
-                if (preg_match('/\(VALID:\s*(\d+)\s*days?\)/i', $t, $m)) {
+                $raw = trim(substr($t, 12));
+                if (preg_match('/\(VALID:\s*(\d+)\s*days?\)/i', $raw, $m)) {
                     $out[$cur]['days'] = (int)$m[1];
-                } else {
-                    $ts = strtotime(trim(substr($t, 12)));
-                    if ($ts !== false) {
+                }
+                $datePart = trim((string)preg_replace('/\s*\(VALID:.*\)\s*$/i', '', $raw));
+                $ts = strtotime($datePart);
+                if ($ts !== false) {
+                    $out[$cur]['expires_ts'] = $ts;
+                    $out[$cur]['expires_at'] = gmdate('Y-m-d H:i:s', $ts);
+                    if ($out[$cur]['days'] === null) {
                         $out[$cur]['days'] = (int)floor(($ts - time()) / 86400);
                     }
                 }
             }
         }
+        foreach ($out as $name => &$entry) {
+            if ($entry['cert_path'] === '') {
+                $entry['cert_path'] = self::LIVE_DIR . '/' . $name . '/fullchain.pem';
+            }
+            if ($entry['key_path'] === '') {
+                $entry['key_path'] = self::LIVE_DIR . '/' . $name . '/privkey.pem';
+            }
+        }
+        unset($entry);
         return $out;
     }
 
@@ -138,47 +163,92 @@ final class LetsEncrypt
         // www only joins when it has its own DNS. Otherwise issuance fails
         // entirely because one hostname cannot be verified.
         $hosts = [$domain];
-        if (self::resolves('www.' . $domain)) {
+        if (strpos($domain, 'www.') !== 0 && self::hostResolves('www.' . $domain)) {
             $hosts[] = 'www.' . $domain;
         }
         return $hosts;
     }
 
-    private static function resolves(string $host): bool
+    public static function hostResolves(string $host): bool
     {
         $ip = @gethostbyname($host);
         return $ip !== $host && filter_var($ip, FILTER_VALIDATE_IP) !== false;
     }
 
+    public static function validHost(string $host): bool
+    {
+        return (bool)preg_match(
+            '/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i',
+            $host
+        );
+    }
+
+    /** certbot CLI flags for the panel default key type. */
+    private static function keyTypeArgs(string $keyType): array
+    {
+        return match ($keyType) {
+            'rsa-2048'   => ['--key-type', 'rsa', '--rsa-key-size', '2048'],
+            'rsa-4096'   => ['--key-type', 'rsa', '--rsa-key-size', '4096'],
+            'ecdsa-p384' => ['--key-type', 'ecdsa', '--elliptic-curve', 'secp384r1'],
+            'ecdsa-p256' => ['--key-type', 'ecdsa', '--elliptic-curve', 'secp256r1'],
+            default      => [],
+        };
+    }
+
     /**
-     * Issue (or renew) a certificate.
+     * Issue (or renew) a certificate for one or more host names.
      *
+     * @param array<int,string> $hosts
+     * @param string|null $keyType rsa-2048|rsa-4096|ecdsa-p384|ecdsa-p256|null
      * @return array{ok:bool,error:?string,msg:?string,days:?int}
      */
-    public static function issue(string $domain, bool $force = false): array
+    public static function issueDomains(array $hosts, ?string $keyType = null, bool $force = false, ?string $certName = null): array
     {
-        if (self::hasCert($domain)) {
-            $days = self::daysLeft($domain);
+        $clean = [];
+        foreach ($hosts as $h) {
+            $h = strtolower(trim((string)$h, " \t\n\r\0\x0B."));
+            if (!self::validHost($h)) {
+                return ['ok' => false, 'error' => 'Invalid domain name in certificate request.', 'msg' => null, 'days' => null];
+            }
+            if (!in_array($h, $clean, true)) {
+                $clean[] = $h;
+            }
+        }
+        if ($clean === []) {
+            return ['ok' => false, 'error' => 'Choose at least one domain.', 'msg' => null, 'days' => null];
+        }
+        $primary = $clean[0];
+        $name = $certName !== null && self::validHost($certName) ? $certName : $primary;
+        $existing = self::certInfo($name);
+        if ($existing !== null) {
+            $days = $existing['days'];
             if (!$force && $days !== null && $days > self::RENEW_WINDOW_DAYS) {
                 return [
-                    'ok'   => true,
-                    'error'=> null,
-                    'msg'  => 'Certificate is still valid for ' . $days . ' more days.',
-                    'days' => $days,
+                    'ok'    => true,
+                    'error' => null,
+                    'msg'   => 'Certificate is still valid for ' . $days . ' more days.',
+                    'days'  => $days,
                 ];
             }
         }
 
-        $hosts = self::hostsFor($domain);
-        $args  = [
+        $args = [
             'certonly',
             '--webroot', '--webroot-path', self::WEBROOT,
-            '--cert-name', self::certName($domain),
+            '--cert-name', $name,
             '--non-interactive', '--agree-tos',
-            '-m', self::registerEmail($domain),
+            '-m', self::registerEmail($primary),
             '--keep-until-expiring',
         ];
-        foreach ($hosts as $h) {
+        // A new certificate honours the panel default key type. Renewing an
+        // existing certificate keeps its current key to avoid certbot refusing
+        // a key-type change.
+        if ($existing === null && $keyType !== null && $keyType !== '') {
+            foreach (self::keyTypeArgs($keyType) as $a) {
+                $args[] = $a;
+            }
+        }
+        foreach ($clean as $h) {
             $args[] = '-d';
             $args[] = $h;
         }
@@ -189,14 +259,14 @@ final class LetsEncrypt
         [$rc, $out] = self::run($args);
 
         self::$infoCache = null;
-        if ($rc === 0 && self::hasCert($domain)) {
-            $days = self::daysLeft($domain);
+        $info = self::certInfo($name);
+        if ($rc === 0 && $info !== null) {
             return [
-                'ok'   => true,
-                'error'=> null,
-                'msg'  => 'Certificate issued for ' . implode(', ', $hosts)
-                    . ($days !== null ? ' (valid ' . $days . ' days)' : ''),
-                'days' => $days,
+                'ok'    => true,
+                'error' => null,
+                'msg'   => 'Certificate issued for ' . implode(', ', $clean)
+                    . ($info['days'] !== null ? ' (valid ' . $info['days'] . ' days)' : ''),
+                'days'  => $info['days'],
             ];
         }
 
@@ -208,17 +278,35 @@ final class LetsEncrypt
         ];
     }
 
+    /**
+     * Issue (or renew) a certificate for one domain (+ www when it resolves).
+     *
+     * @return array{ok:bool,error:?string,msg:?string,days:?int}
+     */
+    public static function issue(string $domain, bool $force = false, array $extraHosts = [], ?string $keyType = null): array
+    {
+        $hosts = self::hostsFor($domain);
+        foreach ($extraHosts as $h) {
+            if (is_string($h) && trim($h) !== '' && !in_array($h, $hosts, true)) {
+                $hosts[] = $h;
+            }
+        }
+        return self::issueDomains($hosts, $keyType, $force, self::certName($domain));
+    }
+
     public static function remove(string $domain): array
     {
         // Do not use is_dir() on /etc/letsencrypt/live: that directory is mode
         // 0700 owned by root, so www-data always sees it as missing and the cert
         // would never be deleted. Status is read through the certbot listing.
-        if (self::certInfo($domain) === null) {
+        $name = self::certName($domain);
+        if (self::certInfo($name) === null) {
             return ['ok' => true, 'error' => null];
         }
         [$rc, $out] = self::run([
-            'delete', '--cert-name', self::certName($domain), '--non-interactive',
+            'delete', '--cert-name', $name, '--non-interactive',
         ]);
+        self::$infoCache = null;
         return [
             'ok'    => $rc === 0,
             'error' => $rc === 0 ? null : 'certbot delete failed: ' . self::tail($out),
@@ -236,16 +324,41 @@ final class LetsEncrypt
         return ($r['ok'] ?? false) === true && self::certInfo($domain) === null;
     }
 
-    public static function issued(): array
+    /** Detailed certificate listing for the SSL/TLS Certificates page. */
+    public static function issuedDetailed(): array
     {
         $out = [];
         foreach (self::readAll() as $name => $i) {
-            $out[] = ['name' => $name, 'days' => $i['days'], 'hosts' => $i['hosts']];
+            $out[] = [
+                'name'       => $name,
+                'hosts'      => $i['hosts'],
+                'days'       => $i['days'],
+                'key_type'   => $i['key_type'],
+                'serial'     => $i['serial'],
+                'expires_at' => $i['expires_at'],
+                'expires_ts' => $i['expires_ts'],
+                'cert_path'  => $i['cert_path'],
+                'key_path'   => $i['key_path'],
+            ];
         }
         usort($out, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']));
         return $out;
     }
 
+    public static function issued(): array
+    {
+        $out = [];
+        foreach (self::issuedDetailed() as $i) {
+            $out[] = ['name' => $i['name'], 'days' => $i['days'], 'hosts' => $i['hosts']];
+        }
+        return $out;
+    }
+
+    /** Drop the cached certbot listing (used after a mutation in tests/actions). */
+    public static function flushCache(): void
+    {
+        self::$infoCache = null;
+    }
 
     /**
      * Run certbot through sudo and return [exitCode, output].
@@ -275,7 +388,7 @@ final class LetsEncrypt
         if (str_contains($out, 'rate limit') || str_contains($out, 'too many certificates')) {
             return "Let's Encrypt rate limit reached for this domain. Try again in a few hours.";
         }
-        if (str_contains($out, 'NXDOMAIN') || str_contains($out, 'Could not resolve')) {
+        if (str_contains($out, 'NXDOMAIN') || str_contains($out, 'Could not resolve') || str_contains($out, 'does not resolve')) {
             return 'This domain does not resolve to the server yet. Point the A record here first, then try again.';
         }
         if (str_contains($out, 'Timeout') || str_contains($out, 'timed out')) {
@@ -285,7 +398,7 @@ final class LetsEncrypt
             return "Let's Encrypt rejected the challenge for this domain. Make sure .well-known/acme-challenge is not blocked.";
         }
         if (str_contains($out, 'sudo')) {
-            return 'The panel is not allowed to run certbot. Check /etc/sudoers.d/fpanel.';
+            return 'The panel is not allowed to run certbot. Check /etc/sudoers.d/fpanel-certbot.';
         }
         return 'Issuance failed: ' . self::tail($out);
     }

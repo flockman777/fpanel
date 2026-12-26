@@ -33,8 +33,15 @@ $docroot  = (string)$d['docroot'];
 $relDocroot = str_starts_with($docroot, $home . '/')
     ? substr($docroot, strlen($home) + 1)
     : ltrim($docroot, '/');
-$sslLive  = \Fpanel\Service\LetsEncrypt::hasCert($name);
-$sslDays  = \Fpanel\Service\LetsEncrypt::daysLeft($name);
+$sslHost  = null;
+try {
+    $sslHost = \Fpanel\Service\SslManager::installedForDomain($name);
+} catch (\Throwable $e) {
+    $sslHost = null;
+}
+$sslLive  = $sslHost !== null;
+$sslDays  = $sslHost['days_left'] ?? null;
+$sslAuto  = !empty($sslHost['auto_renew']);
 $f        = (array)($features ?? ['force_https' => 1]);
 $forceOn  = !empty($f['force_https']);
 $redirectTo = ($sslLive && $forceOn) ? 'https://' . $name : 'http://' . $name;
@@ -274,13 +281,17 @@ $sslLabel   = $sslLive
         <p class="fp-dm-paneltext">
           <?php if ($sslLive): ?>
             Certificate active<?= $sslDays !== null ? ' · expires in ' . (int)$sslDays . ' days' : '' ?>. HTTP is redirected to HTTPS.
-            Auto-renewal by certbot runs twice a day (renews when under 30 days left).
+            <?php if ($sslAuto): ?>
+              Auto-renewal by certbot runs twice a day (renews when under 30 days left).
+            <?php else: ?>
+              This certificate was installed from the <a href="/ssl?tab=installation" class="text-brand-700 underline">SSL/TLS Certificates</a> page and does not renew automatically.
+            <?php endif; ?>
           <?php else: ?>
             No certificate yet. Issue one once the DNS A record points to this server.
           <?php endif; ?>
         </p>
         <div class="fp-dm-sslactions">
-          <?php if ($sslLive): ?>
+          <?php if ($sslLive && $sslAuto): ?>
             <form method="post" action="/domains/ssl"
                   data-confirm="Renew / reissue the certificate for <?= $e($name) ?> now? Let's Encrypt allows a limited number of reissues per week."
                   data-confirm-ok="Renew">

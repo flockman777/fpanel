@@ -191,19 +191,9 @@ final class DomainManager
             return ['ok' => false, 'message' => $msg];
         }
 
-        // The certificate already exists, but the vhost still serves HTTP only.
-        // Rebuild it so the 443 block is included; without this SSL is installed but unused.
-        try {
-            $d = Connection::one('SELECT * FROM domains WHERE id = :i', ['i' => $domainId]);
-            if (is_array($d)) {
-                self::deployWithDerived((string)$d['name'], $username, $d);
-            }
-        } catch (\Throwable $e) {
-            $msg = mb_substr('Certificate issued but the vhost failed: ' . $e->getMessage(), 0, 500);
-            Connection::update('domains', ['ssl_status' => 'error', 'ssl_error' => $msg], 'id = :i', ['i' => $domainId]);
-            return ['ok' => false, 'message' => $msg];
-        }
-
+        // Record the certificate as the domain's installed TLS certificate
+        // BEFORE rebuilding the vhost: the vhost builder resolves TLS paths
+        // through SslManager::vhostCert().
         $days = LetsEncrypt::daysLeft($name);
         Connection::update(
             'domains',
@@ -211,6 +201,19 @@ final class DomainManager
             'id = :i',
             ['i' => $domainId]
         );
+        SslManager::recordLeInstall($domainId, $name, $userId);
+        try {
+            $d = Connection::one('SELECT * FROM domains WHERE id = :i', ['i' => $domainId]);
+            if (is_array($d)) {
+                self::deployWithDerived((string)$d['name'], $username, $d);
+            }
+        } catch (\Throwable $e) {
+            SslManager::forgetInstall($domainId);
+            $msg = mb_substr('Certificate issued but the vhost failed: ' . $e->getMessage(), 0, 500);
+            Connection::update('domains', ['ssl_status' => 'error', 'ssl_error' => $msg], 'id = :i', ['i' => $domainId]);
+            return ['ok' => false, 'message' => $msg];
+        }
+
         // A WordPress site on this domain: point siteurl/home at https now.
         Wp::syncSiteUrl($username, $name, true);
         Audit::log('domain.ssl.issue', $userId, $username, 'domain', $domainId, '', 'ok', ['name' => $name, 'days' => $days]);
@@ -234,17 +237,6 @@ final class DomainManager
             return ['ok' => false, 'message' => $msg];
         }
 
-        try {
-            $d = Connection::one('SELECT * FROM domains WHERE id = :i', ['i' => $domainId]);
-            if (is_array($d)) {
-                self::deployWithDerived((string)$d['name'], $username, $d);
-            }
-        } catch (\Throwable $e) {
-            $msg = mb_substr('Certificate renewed but the vhost failed: ' . $e->getMessage(), 0, 500);
-            Connection::update('domains', ['ssl_status' => 'error', 'ssl_error' => $msg], 'id = :i', ['i' => $domainId]);
-            return ['ok' => false, 'message' => $msg];
-        }
-
         $days = LetsEncrypt::daysLeft($name);
         Connection::update(
             'domains',
@@ -252,6 +244,19 @@ final class DomainManager
             'id = :i',
             ['i' => $domainId]
         );
+        SslManager::recordLeInstall($domainId, $name, $userId);
+        try {
+            $d = Connection::one('SELECT * FROM domains WHERE id = :i', ['i' => $domainId]);
+            if (is_array($d)) {
+                self::deployWithDerived((string)$d['name'], $username, $d);
+            }
+        } catch (\Throwable $e) {
+            SslManager::forgetInstall($domainId);
+            $msg = mb_substr('Certificate renewed but the vhost failed: ' . $e->getMessage(), 0, 500);
+            Connection::update('domains', ['ssl_status' => 'error', 'ssl_error' => $msg], 'id = :i', ['i' => $domainId]);
+            return ['ok' => false, 'message' => $msg];
+        }
+
         Wp::syncSiteUrl($username, $name, true);
         Audit::log('domain.ssl.renew', $userId, $username, 'domain', $domainId, '', 'ok', ['name' => $name, 'days' => $days]);
         return ['ok' => true, 'message' => 'Certificate renewed' . ($days !== null ? ', valid for ' . $days . ' days.' : '.')];
@@ -261,6 +266,9 @@ final class DomainManager
     public static function revokeCertificate(int $domainId, string $name): bool
     {
         $ok = LetsEncrypt::revoke($name);
+        if ($ok) {
+            SslManager::forgetInstall($domainId);
+        }
         Connection::update(
             'domains',
             $ok
@@ -565,6 +573,7 @@ final class DomainManager
 
         // Revoke the certificate first. If certbot delete fails (e.g. it is
         // already gone), that is no reason to abort the domain deletion.
+        SslManager::forgetInstall($domainId);
         if (LetsEncrypt::revoke($name) === false) {
             $leftover[] = 'TLS certificate ' . $name;
         }

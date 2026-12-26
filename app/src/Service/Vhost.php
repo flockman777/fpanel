@@ -332,8 +332,9 @@ final class Vhost
         $head  = "# FPanel :: {$domain} (user: {$username})\n";
         $head .= "# Generated automatically by FPanel. Do not edit manually.\n";
 
-        if (!LetsEncrypt::hasCert($domain)) {
-            // No certificate yet: a single HTTP server block.
+        $tls = SslManager::vhostCert($domain);
+        if ($tls === null) {
+            // No installed certificate: a single HTTP server block.
             $out  = $head . "server {\n";
             $out .= "    listen 80;\n";
             $out .= "    listen [::]:80;\n";
@@ -363,8 +364,8 @@ final class Vhost
         $out .= "    listen 443 ssl http2;\n";
         $out .= "    listen [::]:443 ssl http2;\n";
         $out .= "    server_name {$names};\n\n";
-        $out .= "    ssl_certificate     " . LetsEncrypt::fullchain($domain) . ";\n";
-        $out .= "    ssl_certificate_key " . LetsEncrypt::privkey($domain) . ";\n";
+        $out .= "    ssl_certificate     " . $tls['cert'] . ";\n";
+        $out .= "    ssl_certificate_key " . $tls['key'] . ";\n";
         $out .= "    include /etc/nginx/snippets/fpanel-ssl.conf;\n\n";
         $out .= "    add_header Strict-Transport-Security \"max-age=31536000\" always;\n";
         $out .= "    add_header X-Content-Type-Options \"nosniff\" always;\n";

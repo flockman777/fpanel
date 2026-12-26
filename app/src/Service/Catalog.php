@@ -31,6 +31,7 @@ final class Catalog
             ['tile' => 'tile.forceHttps',      'icon' => 'lock-keyhole',      'href' => '/force-https',     'requires' => null],
             ['tile' => 'tile.gitDeploy',       'icon' => 'git-branch',        'href' => '/git-deploy',      'requires' => null],
             ['tile' => 'tile.howToSsh',        'icon' => 'terminal',          'href' => '/how-to-ssh',      'requires' => null],
+            ['tile' => 'tile.billing',         'icon' => 'scroll-text',       'img' => '/assets/img/billing.svg', 'href' => '/billing', 'requires' => null],
             ['tile' => 'tile.documentation',   'icon' => 'book-open',         'href' => '/documentation',   'requires' => null],
             ['tile' => 'tile.serverStatus',    'icon' => 'activity',          'href' => '/server-status',   'requires' => null],
         ]],

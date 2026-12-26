@@ -15,6 +15,7 @@ use Fpanel\Http\Router;
 use Fpanel\Http\Session;
 use Fpanel\Service\AppRuntime;
 use Fpanel\Service\Backup;
+use Fpanel\Service\Billing;
 use Fpanel\Service\Catalog;
 use Fpanel\Service\Cron;
 use Fpanel\Service\Advanced;
@@ -44,6 +45,7 @@ use Fpanel\Service\DiskUsage;
 use Fpanel\Service\DomainManager;
 use Fpanel\Service\FileManager;
 use Fpanel\Service\LetsEncrypt;
+use Fpanel\Service\SslManager;
 use Fpanel\Service\MariaDb;
 use Fpanel\Service\Panel;
 use Fpanel\Service\PhpExtensions;
@@ -2710,24 +2712,211 @@ $router->post('/feature/toggle', function (Request $req) use ($auth, $featureMet
     return Response::redirect($back . '?' . ($r['ok'] ? 'ok=' . rawurlencode((string)$d['name'] . ($f[$feat] === '1' ? ': enabled.' : ': disabled.')) : 'err=' . rawurlencode((string)$r['error'])));
 });
 
-// SSL/TLS Certificates overview
-$router->get('/ssl', function (Request $req) use ($page, $auth): Response {
+// SSL/TLS Certificates — cPanel-style tabs: Wizard, Status, Certificates,
+// Keys, Requests, Installation, Settings. Real certbot + OpenSSL operations.
+$sslTabs = [
+    'wizard'       => 'Wizard',
+    'status'       => 'Status',
+    'certificates' => 'Certificates',
+    'keys'         => 'Keys',
+    'requests'     => 'Requests',
+    'installation' => 'Installation',
+    'settings'     => 'Settings',
+];
+$sslView = static function (Request $req) use ($page, $auth, $sslTabs): Response {
     $me = $auth->user();
-    if ($me === null) { return Response::redirect('/login'); }
-    $domains = Connection::all(
-        'SELECT id, name, COALESCE(ssl_status, "none") AS ssl_status, COALESCE(ssl_error, "") AS ssl_error
-           FROM domains WHERE user_id = :u ORDER BY name', ['u' => (int)$me['id']]
-    );
-    foreach ($domains as &$d) {
-        $d['ssl_live'] = LetsEncrypt::hasCert((string)$d['name']);
-        $d['ssl_days'] = LetsEncrypt::daysLeft((string)$d['name']);
+    if ($me === null) {
+        return Response::redirect('/login');
     }
-    unset($d);
+    $uid = (int)$me['id'];
+    try {
+        SslManager::syncLetsEncrypt($uid);
+    } catch (\Throwable $e) {
+        // The page still works with stored data when certbot is unavailable.
+    }
+    $tab = (string)$req->query('tab', 'wizard');
+    if (!isset($sslTabs[$tab])) {
+        $tab = 'wizard';
+    }
+    $domains = Connection::all(
+        'SELECT id, name, type, docroot,
+                COALESCE(ssl_status, "none") AS ssl_status,
+                COALESCE(ssl_error, "") AS ssl_error,
+                COALESCE(ssl_issued_at, "") AS ssl_issued_at,
+                updated_at
+           FROM domains WHERE user_id = :u ORDER BY name COLLATE NOCASE',
+        ['u' => $uid]
+    );
+    $certs = SslManager::certsFor($uid);
+    $keys = SslManager::keysFor($uid);
+    $csrs = SslManager::csrsFor($uid);
+    $hosts = SslManager::installedHosts($uid);
+    $statusRows = SslManager::statusRows($uid);
+
+    $certById = [];
+    foreach ($certs as $c) {
+        $certById[(int)$c['id']] = $c;
+    }
+    $csrById = [];
+    foreach ($csrs as $c) {
+        $csrById[(int)$c['id']] = $c;
+    }
+    $hostByDomain = [];
+    $certInstalledOn = [];
+    foreach ($hosts as $h) {
+        $hostByDomain[(int)$h['domain_id']] = $h;
+        if (!empty($h['cert_id'])) {
+            $certInstalledOn[(int)$h['cert_id']][] = (string)$h['name'];
+        }
+    }
+    $installCertId = (int)$req->query('install', 0);
+    $installDomainId = (int)$req->query('domain', 0);
+    $editCertId = (int)$req->query('edit', 0);
+    $editCsrId = (int)$req->query('edit_csr', 0);
+    $detailsDomainId = (int)$req->query('details', 0);
+
     return $page('ssl', [
-        'active' => '/domains', 'title' => 'SSL/TLS Certificates', 'domains' => $domains,
-        'error' => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
-        'ok' => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+        'active'             => '/domains',
+        'title'              => 'SSL/TLS Certificates',
+        'tab'                => $tab,
+        'tabs'               => $sslTabs,
+        'domains'            => $domains,
+        'statusRows'         => $statusRows,
+        'certs'              => $certs,
+        'keys'               => $keys,
+        'csrs'               => $csrs,
+        'hosts'              => $hosts,
+        'hostByDomain'       => $hostByDomain,
+        'certInstalledOn'    => $certInstalledOn,
+        'settingsKey'        => SslManager::getDefaultKeyType($uid),
+        'keyTypes'           => SslManager::KEY_TYPES,
+        'form'               => (string)$req->query('form', ''),
+        'installCertId'      => $installCertId,
+        'installDomainId'    => $installDomainId,
+        'installCert'        => $certById[$installCertId] ?? null,
+        'editCert'           => $certById[$editCertId] ?? null,
+        'editCsr'            => $csrById[$editCsrId] ?? null,
+        'detailsDomainId'    => $detailsDomainId,
+        'detailsHost'        => $hostByDomain[$detailsDomainId] ?? null,
+        'error'              => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'ok'                 => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
     ]);
+};
+$router->get('/ssl', fn (Request $req) => $sslView($req));
+
+$router->post('/ssl', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
+        return Response::text('419 invalid CSRF', 419);
+    }
+    $uid  = (int)$me['id'];
+    $user = (string)$me['username'];
+    $ip   = $req->ip();
+    $act  = (string)$req->post_('action', '');
+    $tab  = 'wizard';
+    $res  = ['ok' => false, 'message' => 'Unknown SSL action.'];
+
+    switch ($act) {
+        case 'wizard_issue':
+            $tab = 'wizard';
+            $ids = $req->post_('domains', []);
+            if (!is_array($ids)) {
+                $ids = [$ids];
+            }
+            $res = SslManager::wizardIssue($uid, $user, $ids, $ip);
+            break;
+        case 'cert_upload':
+            $tab = 'certificates';
+            $res = SslManager::uploadCertificate(
+                $uid, $user,
+                (string)$req->post_('certificate', ''),
+                (string)$req->post_('private_key', ''),
+                (string)$req->post_('chain', ''),
+                (string)$req->post_('description', ''),
+                $ip
+            );
+            break;
+        case 'cert_selfsigned':
+            $tab = 'certificates';
+            $res = SslManager::generateSelfSigned(
+                $uid, $user,
+                $req->post_('domains', ''),
+                (string)$req->post_('key_type', 'system'),
+                (int)$req->post_('days', '365'),
+                (string)$req->post_('description', ''),
+                $ip
+            );
+            break;
+        case 'cert_edit':
+            $tab = 'certificates';
+            $res = SslManager::editCertificate($uid, $user, (int)$req->post_('id', '0'), (string)$req->post_('description', ''), $ip);
+            break;
+        case 'cert_delete':
+            $tab = 'certificates';
+            $res = SslManager::deleteCertificate($uid, $user, (int)$req->post_('id', '0'), $ip);
+            break;
+        case 'cert_install':
+        case 'install_update':
+            $tab = 'installation';
+            $res = SslManager::installCertificate(
+                $uid, $user,
+                (int)$req->post_('domain_id', '0'),
+                (int)$req->post_('cert_id', '0'),
+                $ip
+            );
+            break;
+        case 'host_uninstall':
+            $tab = 'installation';
+            $res = SslManager::uninstallDomain($uid, $user, (int)$req->post_('domain_id', '0'), $ip);
+            break;
+        case 'key_generate':
+            $tab = 'keys';
+            $res = SslManager::generateKey($uid, $user, (string)$req->post_('key_type', 'system'), (string)$req->post_('description', ''), $ip);
+            break;
+        case 'key_delete':
+            $tab = 'keys';
+            $res = SslManager::deleteKey($uid, $user, (int)$req->post_('id', '0'), $ip);
+            break;
+        case 'csr_generate':
+            $tab = 'requests';
+            $res = SslManager::generateCsr(
+                $uid, $user,
+                $req->post_('domains', ''),
+                (string)$req->post_('description', ''),
+                (string)$req->post_('key_choice', 'new:rsa-2048'),
+                $ip
+            );
+            break;
+        case 'csr_update':
+            $tab = 'requests';
+            $res = SslManager::updateCsr(
+                $uid, $user,
+                (int)$req->post_('id', '0'),
+                $req->post_('domains', ''),
+                (string)$req->post_('description', ''),
+                (string)$req->post_('key_choice', 'keep'),
+                $ip
+            );
+            break;
+        case 'csr_delete':
+            $tab = 'requests';
+            $res = SslManager::deleteCsr($uid, $user, (int)$req->post_('id', '0'), $ip);
+            break;
+        case 'settings_save':
+            $tab = 'settings';
+            $res = SslManager::saveDefaultKeyType($uid, $user, (string)$req->post_('default_key_type', ''), $ip);
+            break;
+    }
+    $params = ['tab' => $tab];
+    if (!empty($res['ok'])) {
+        $params['ok'] = (string)$res['message'];
+    } else {
+        $params['err'] = (string)$res['message'];
+    }
+    return Response::redirect('/ssl?' . http_build_query($params));
 });
 
 // Redirects overview
@@ -3725,6 +3914,44 @@ $router->post('/account/password', function (Request $req) use ($auth, $csrfToke
     ]);
     Audit::log('auth.password_change', (int)$me['id'], (string)$me['username'], 'user', (int)$me['id'], $req->ip());
     return Response::redirect('/account?ok=' . rawurlencode('Password changed successfully.'));
+});
+
+// --- Billing: plan overview, real allowances, plan/invoice requests ---------
+$billingView = static function (Request $req) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    $uid = (int)$me['id'];
+    Billing::ensureTables();
+    $package = Billing::packageFor($uid);
+    return $page('billing', [
+        'active'     => '/billing',
+        'title'      => 'Billing',
+        'package'    => $package,
+        'allowances' => Billing::allowances($uid, $package),
+        'requests'   => Billing::requestsFor($uid),
+        'error'      => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'ok'         => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+    ]);
+};
+$router->get('/billing', fn (Request $req) => $billingView($req));
+$router->post('/billing/request', static function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
+        return Response::text('419 invalid CSRF', 419);
+    }
+    $res = Billing::createRequest(
+        (int)$me['id'],
+        (string)$me['username'],
+        (string)$req->post_('kind', ''),
+        (string)$req->post_('message', ''),
+        $req->ip()
+    );
+    return Response::redirect('/billing?' . ($res['ok'] ? 'ok=' : 'err=') . rawurlencode($res['message']));
 });
 
 $res = $router->dispatch($request)

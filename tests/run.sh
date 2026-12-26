@@ -2318,6 +2318,339 @@ if sudo -n /usr/local/sbin/fpanel-runtime list | grep -q '"installed": true'; th
   sudo -n /usr/local/sbin/fpanel-runtime remove bun "$BUN_VER" >/dev/null 2>&1 || true
 fi
 
+echo "== 25. SSL/TLS Certificates (7 tab, key/CSR/cert, install/uninstall nyata) =="
+SSLJ=ssl
+$FP login:reset >/dev/null
+curl -s -b "$(jar "$SSLJ")" -c "$(jar "$SSLJ")" -o /dev/null "$BASE/login"
+curl -s -b "$(jar "$SSLJ")" -c "$(jar "$SSLJ")" -o /dev/null \
+  --data-urlencode "_csrf=$(csrf "$SSLJ")" --data-urlencode "username=admin" \
+  --data-urlencode "password=$ADMIN_PW" "$BASE/login"
+eq "ssl: admin session ready" "$(getc "$SSLJ" "$BASE/ssl")" 200
+
+SQ(){ sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; echo Fpanel\Database\Connection::value($argv[1]);' "$1" 2>/dev/null; }
+URLDEC(){ python3 -c 'import sys,urllib.parse; print(urllib.parse.unquote_plus(sys.argv[1]))' "$1" 2>/dev/null; }
+
+SD=ssl25.test
+WSD="www.$SD"
+DOMS=$(printf '%s\n%s' "$SD" "$WSD")
+SSLFILES_BEFORE=$(find /srv/fpanel/var/ssl -type f 2>/dev/null | wc -l | tr -d ' ')
+ORIG_KT=$(SQ "SELECT default_key_type FROM ssl_settings WHERE user_id=1")
+[ -n "$ORIG_KT" ] || ORIG_KT=system
+
+# Test domain (HTTP only at first).
+C=$(csrf "$SSLJ")
+curl -s -L -o /dev/null -b "$(jar "$SSLJ")" -c "$(jar "$SSLJ")" \
+  --data-urlencode "_csrf=$C" --data-urlencode "name=$SD" \
+  --data-urlencode "type=php" --data-urlencode "php_version=8.3" "$BASE/domains"
+SDID=$($FP domain:id "$SD")
+eq "ssl: test domain created" "$([ -n "$SDID" ] && echo yes || echo no)" yes
+SDID=${SDID:-0}
+SDVHOST="/etc/nginx/sites-available/fpanel-domains/$SD.conf"
+
+# --- 7 tabs render with the cPanel-style titles and active tab
+for tab in wizard status certificates keys requests installation settings; do
+  eq "ssl: tab $tab -> 200" "$(getc "$SSLJ" "$BASE/ssl?tab=$tab")" 200
+done
+SSLW=$(body "$SSLJ" "$BASE/ssl?tab=wizard")
+has "ssl: page title" "$SSLW" 'SSL/TLS Certificates'
+for tab in Wizard Status Certificates Keys Requests Installation Settings; do
+  has "ssl: tab link $tab" "$SSLW" ">$tab<"
+done
+has "ssl: wizard Issue a certificate" "$SSLW" 'Issue a certificate'
+has "ssl: wizard info box" "$SSLW" 'What is an SSL certificate, and why do I want one?'
+has "ssl: wizard domain checkbox" "$SSLW" "value=\"$SDID\""
+has "ssl: wizard page size control" "$SSLW" 'data-ssl-page-size'
+has "ssl: wizard pager container" "$SSLW" 'data-ssl-pager'
+SSLC=$(body "$SSLJ" "$BASE/ssl?tab=certificates")
+has "ssl: certificates heading" "$SSLC" 'SSL Certificates'
+has "ssl: certificates upload link" "$SSLC" 'Upload a Certificate.'
+has "ssl: certificates self-signed link" "$SSLC" 'Generate a self-signed certificate.'
+has "ssl: certificates table header" "$SSLC" 'Certificates on Server'
+has "ssl: certificates column Domains" "$SSLC" 'Domains'
+has "ssl: certificates column Key Type" "$SSLC" 'Key Type'
+has "ssl: self-signed form renders" "$(body "$SSLJ" "$BASE/ssl?tab=certificates&form=selfsigned")" 'Generate a Self-Signed Certificate'
+has "ssl: upload form renders" "$(body "$SSLJ" "$BASE/ssl?tab=certificates&form=upload")" 'Upload an SSL Certificate'
+SSLS=$(body "$SSLJ" "$BASE/ssl?tab=status")
+has "ssl: status heading row" "$SSLS" 'Certificate Status'
+has "ssl: status domain column" "$SSLS" '<div>Domain</div>'
+has "ssl: status showing counter" "$SSLS" 'Showing'
+SSLR=$(body "$SSLJ" "$BASE/ssl?tab=requests")
+has "ssl: requests heading" "$SSLR" 'SSL Certificate Signing Request'
+has "ssl: requests table header" "$SSLR" 'Certificate Signing Requests on Server'
+has "ssl: requests CSR form" "$SSLR" 'Generate a New Certificate Signing Request (CSR)'
+SSLI=$(body "$SSLJ" "$BASE/ssl?tab=installation")
+has "ssl: installation heading" "$SSLI" 'Manage SSL Hosts'
+has "ssl: installation table" "$SSLI" 'Manage Installed SSL Websites'
+has "ssl: installation info 1" "$SSLI" 'currently attached to your account'
+has "ssl: installation info 2" "$SSLI" 'ensure that each SSL website'
+SSLSET=$(body "$SSLJ" "$BASE/ssl?tab=settings")
+has "ssl: settings card title" "$SSLSET" 'DEFAULT SSL/TLS KEY TYPE'
+has "ssl: settings system option" "$SSLSET" "Use the system"
+has "ssl: settings RSA 2048 option" "$SSLSET" 'RSA, 2,048-bit'
+has "ssl: settings ECDSA P-384 option" "$SSLSET" 'ECDSA, P-384 (secp384r1)'
+has "ssl: settings ECDSA P-256 option" "$SSLSET" 'ECDSA, P-256 (prime256v1)'
+has "ssl: settings RSA 4096 option" "$SSLSET" 'RSA, 4,096-bit'
+has "ssl: settings Save button" "$SSLSET" 'Save'
+has "ssl: settings Current value" "$SSLSET" 'Current value:'
+
+# --- CSRF required on ALL /ssl POST actions
+eq "ssl: POST without CSRF -> 419" \
+  "$(post "$SSLJ" -o /dev/null -w '%{http_code}' -d "action=settings_save&default_key_type=rsa-4096" "$BASE/ssl")" 419
+
+# --- Settings save / validate / restore
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=settings_save" --data-urlencode "default_key_type=ecdsa-p384" "$BASE/ssl")
+has "ssl: settings save ECDSA redirects ok" "$LOC" 'tab=settings&ok='
+eq "ssl: settings persisted" "$(SQ "SELECT default_key_type FROM ssl_settings WHERE user_id=1")" "ecdsa-p384"
+SETP=$(body "$SSLJ" "$BASE/ssl?tab=settings")
+has "ssl: settings page shows ECDSA current" "$SETP" 'ECDSA, P-384 (secp384r1)'
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=settings_save" --data-urlencode "default_key_type=bogus" "$BASE/ssl")
+has "ssl: settings reject invalid key type" "$(URLDEC "$LOC")" 'Choose a valid default key type'
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=settings_save" --data-urlencode "default_key_type=$ORIG_KT" "$BASE/ssl")
+has "ssl: settings restored" "$LOC" 'ok='
+eq "ssl: default key restored" "$(SQ "SELECT default_key_type FROM ssl_settings WHERE user_id=1")" "$ORIG_KT"
+
+# --- Keys: generate RSA 4096, verify, delete
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=key_generate" --data-urlencode "key_type=rsa-4096" \
+  --data-urlencode "description=Test 25 RSA key" "$BASE/ssl")
+has "ssl: key generate ok" "$LOC" 'tab=keys&ok='
+KID=$(SQ "SELECT id FROM ssl_keys WHERE description='Test 25 RSA key' LIMIT 1")
+KPATH=$(SQ "SELECT key_path FROM ssl_keys WHERE id=$KID")
+eq "ssl: key row created" "$([ -n "$KID" ] && echo yes || echo no)" yes
+has "ssl: generated key is RSA 4096" "$(openssl pkey -in "$KPATH" -noout -text 2>/dev/null | head -1)" '4096 bit'
+eq "ssl: key file mode 0600" "$(stat -c '%a' "$KPATH")" "600"
+KEYP=$(body "$SSLJ" "$BASE/ssl?tab=keys")
+has "ssl: keys table lists key" "$KEYP" 'Test 25 RSA key'
+has "ssl: keys table lists key type" "$KEYP" 'RSA, 4,096-bit'
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=key_delete" --data-urlencode "id=$KID" "$BASE/ssl")
+has "ssl: key delete ok" "$LOC" 'ok='
+eq "ssl: key row deleted" "$(SQ "SELECT COUNT(*) FROM ssl_keys WHERE id=$KID")" "0"
+eq "ssl: key file removed" "$([ -e "$KPATH" ] && echo yes || echo no)" "no"
+
+# --- Requests: generate CSR (new EC P-384 key, SAN), edit, delete
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=csr_generate" --data-urlencode "key_choice=new:ecdsa-p384" \
+  --data-urlencode "domains=$DOMS" --data-urlencode "description=Test 25 CSR" "$BASE/ssl")
+has "ssl: CSR generate ok" "$LOC" 'tab=requests&ok='
+RID=$(SQ "SELECT id FROM ssl_csrs WHERE description='Test 25 CSR' LIMIT 1")
+CPATH=$(SQ "SELECT csr_path FROM ssl_csrs WHERE id=$RID")
+CSRKEY=$(SQ "SELECT key_path FROM ssl_csrs WHERE id=$RID")
+eq "ssl: CSR row created" "$([ -n "$RID" ] && echo yes || echo no)" yes
+eq "ssl: CSR file written" "$([ -s "$CPATH" ] && echo yes || echo no)" "yes"
+CSRTXT=$(openssl req -in "$CPATH" -noout -text 2>&1)
+has "ssl: CSR CN is test domain" "$CSRTXT" "CN = $SD"
+has "ssl: CSR SAN includes www" "$CSRTXT" "DNS:$WSD"
+has "ssl: CSR key is EC 384" "$(openssl pkey -in "$CSRKEY" -noout -text 2>/dev/null | head -2 | tr '\n' ' ')" '384 bit'
+has "ssl: requests table lists CSR" "$(body "$SSLJ" "$BASE/ssl?tab=requests")" 'Test 25 CSR'
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=csr_update" --data-urlencode "id=$RID" --data-urlencode "key_choice=keep" \
+  --data-urlencode "domains=$SD" --data-urlencode "description=Test 25 CSR edited" "$BASE/ssl")
+has "ssl: CSR update ok" "$LOC" 'ok='
+eq "ssl: CSR description updated" "$(SQ "SELECT description FROM ssl_csrs WHERE id=$RID")" "Test 25 CSR edited"
+CSRTXT2=$(openssl req -in "$CPATH" -noout -text 2>&1)
+hasnt "ssl: CSR edit removed www SAN" "$CSRTXT2" "DNS:$WSD"
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=csr_delete" --data-urlencode "id=$RID" "$BASE/ssl")
+has "ssl: CSR delete ok" "$LOC" 'ok='
+eq "ssl: CSR row deleted" "$(SQ "SELECT COUNT(*) FROM ssl_csrs WHERE id=$RID")" "0"
+eq "ssl: CSR file removed" "$([ -e "$CPATH" ] && echo yes || echo no)" "no"
+KID2=$(SQ "SELECT id FROM ssl_keys WHERE description LIKE 'Key for CSR: Test 25 CSR%' LIMIT 1")
+[ -n "$KID2" ] && post "$SSLJ" -o /dev/null --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=key_delete" --data-urlencode "id=$KID2" "$BASE/ssl" >/dev/null
+eq "ssl: CSR auto key cleaned" "$([ -n "$KID2" ] && [ ! -e "$CSRKEY" ] && echo yes || echo no)" "yes"
+
+# --- Certificates: self-signed + upload, validation, delete cleanup
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=cert_selfsigned" --data-urlencode "domains=$DOMS" \
+  --data-urlencode "key_type=system" --data-urlencode "days=30" \
+  --data-urlencode "description=Test 25 selfsigned" "$BASE/ssl")
+has "ssl: self-signed generate ok" "$LOC" 'tab=certificates&ok='
+SSID=$(SQ "SELECT id FROM ssl_certificates WHERE description='Test 25 selfsigned' AND source='self-signed' LIMIT 1")
+SSCERT=$(SQ "SELECT cert_path FROM ssl_certificates WHERE id=$SSID")
+SSKEY=$(SQ "SELECT key_path FROM ssl_certificates WHERE id=$SSID")
+eq "ssl: self-signed row created" "$([ -n "$SSID" ] && echo yes || echo no)" yes
+SSSUB=$(openssl x509 -in "$SSCERT" -noout -subject -nameopt RFC2253 2>/dev/null | sed 's/^subject=//')
+SSISS=$(openssl x509 -in "$SSCERT" -noout -issuer -nameopt RFC2253 2>/dev/null | sed 's/^issuer=//')
+has "ssl: self-signed subject has test domain" "$SSSUB" "CN=$SD"
+eq "ssl: self-signed issuer equals subject" "$SSISS" "$SSSUB"
+has "ssl: self-signed SAN includes www" "$(openssl x509 -in "$SSCERT" -noout -ext subjectAltName 2>/dev/null)" "DNS:$WSD"
+eq "ssl: certificate file mode 0640" "$(stat -c '%a' "$SSCERT")" "640"
+eq "ssl: self-signed key mode 0600" "$(stat -c '%a' "$SSKEY")" "600"
+eq "ssl: self-signed issuer stored" "$(SQ "SELECT issuer FROM ssl_certificates WHERE id=$SSID")" "Self-signed"
+eq "ssl: self-signed key type stored" "$(SQ "SELECT key_type FROM ssl_certificates WHERE id=$SSID")" "RSA, 2,048-bit"
+has "ssl: self-signed listed in certs tab" "$(body "$SSLJ" "$BASE/ssl?tab=certificates")" 'Test 25 selfsigned'
+has "ssl: self-signed auto key listed" "$(body "$SSLJ" "$BASE/ssl?tab=keys")" 'Key for Test 25 selfsigned'
+
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=cert_upload" --data-urlencode "description=Test 25 uploaded" \
+  --data-urlencode "certificate@$SSCERT" --data-urlencode "private_key@$SSKEY" "$BASE/ssl")
+has "ssl: upload cert ok" "$LOC" 'tab=certificates&ok='
+UPID=$(SQ "SELECT id FROM ssl_certificates WHERE description='Test 25 uploaded' AND source='upload' LIMIT 1")
+UPCERT=$(SQ "SELECT cert_path FROM ssl_certificates WHERE id=$UPID")
+UPKEY=$(SQ "SELECT key_path FROM ssl_certificates WHERE id=$UPID")
+eq "ssl: uploaded row created" "$([ -n "$UPID" ] && echo yes || echo no)" yes
+has "ssl: uploaded domains parsed" "$(SQ "SELECT domains FROM ssl_certificates WHERE id=$UPID")" "$SD"
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$TMP/ssl25-mismatch.key" 2>/dev/null
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=cert_upload" --data-urlencode "description=Test 25 mismatch" \
+  --data-urlencode "certificate@$SSCERT" --data-urlencode "private_key@$TMP/ssl25-mismatch.key" "$BASE/ssl")
+has "ssl: mismatched key rejected" "$(URLDEC "$LOC")" 'does not match'
+eq "ssl: mismatched upload not saved" "$(SQ "SELECT COUNT(*) FROM ssl_certificates WHERE description='Test 25 mismatch'")" "0"
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=cert_upload" --data-urlencode "description=Test 25 bad pem" \
+  --data-urlencode "certificate=not a cert" --data-urlencode "private_key@$UPKEY" "$BASE/ssl")
+has "ssl: invalid certificate rejected" "$(URLDEC "$LOC")" 'PEM'
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=cert_edit" --data-urlencode "id=$UPID" \
+  --data-urlencode "description=Test 25 uploaded edited" "$BASE/ssl")
+has "ssl: cert edit ok" "$LOC" 'ok='
+eq "ssl: cert description updated" "$(SQ "SELECT description FROM ssl_certificates WHERE id=$UPID")" "Test 25 uploaded edited"
+
+# --- Installation: install self-signed on $SD, verify vhost/TLS, switch cert, uninstall
+eq "ssl: vhost starts HTTP only" "$(grep -c 'listen 443' "$SDVHOST" 2>/dev/null)" "0"
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=cert_install" --data-urlencode "domain_id=$SDID" \
+  --data-urlencode "cert_id=$SSID" "$BASE/ssl")
+has "ssl: install redirects to installation tab" "$LOC" 'tab=installation'
+has "ssl: install reports success" "$(URLDEC "$LOC")" "installed on $SD"
+eq "ssl: install row cert_id" "$(SQ "SELECT cert_id FROM ssl_installs WHERE domain_id=$SDID")" "$SSID"
+eq "ssl: domain ssl_status active" "$(SQ "SELECT ssl_status FROM domains WHERE id=$SDID")" "active"
+VH=$(cat "$SDVHOST" 2>/dev/null)
+has "ssl: vhost has listen 443" "$VH" 'listen 443 ssl'
+has "ssl: vhost uses managed cert path" "$VH" '/srv/fpanel/var/ssl/certs/'
+has "ssl: vhost uses managed key path" "$VH" '/srv/fpanel/var/ssl/keys/'
+nginx -t >/dev/null 2>&1 && ok "ssl: nginx -t after install" || no "ssl: nginx -t after install" "failed" "ok"
+SNI=$(echo | timeout 8 openssl s_client -connect 127.0.0.1:443 -servername "$SD" 2>/dev/null | openssl x509 -noout -subject 2>/dev/null)
+has "ssl: TLS SNI serves installed self-signed" "$SNI" "$SD"
+HTTPS_CODE=$(curl -sk --resolve "$SD:443:127.0.0.1" -o /dev/null -w '%{http_code}' --max-time 8 "https://$SD/" 2>/dev/null)
+[ "$HTTPS_CODE" != "000" ] && ok "ssl: HTTPS request answered ($HTTPS_CODE)" || no "ssl: HTTPS request answered" "000" "non-000"
+INSTP=$(body "$SSLJ" "$BASE/ssl?tab=installation")
+has "ssl: installation table lists domain" "$INSTP" "$SD"
+has "ssl: installation has Certificate Details" "$INSTP" 'Certificate Details'
+DETP=$(body "$SSLJ" "$BASE/ssl?tab=installation&details=$SDID")
+has "ssl: details shows Self-signed" "$DETP" 'Self-signed'
+has "ssl: details shows Serial Number" "$DETP" 'Serial Number'
+STATP=$(body "$SSLJ" "$BASE/ssl?tab=status")
+has "ssl: status shows installed self-signed" "$STATP" 'Self-signed Certificate Installed'
+has "ssl: status shows expiry" "$STATP" 'Expires on'
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=cert_delete" --data-urlencode "id=$SSID" "$BASE/ssl")
+has "ssl: deleting installed cert refused" "$(URLDEC "$LOC")" 'Uninstall it before deleting'
+eq "ssl: installed cert kept" "$(SQ "SELECT COUNT(*) FROM ssl_certificates WHERE id=$SSID")" "1"
+
+# Update certificate (switch host to uploaded cert)
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=cert_install" --data-urlencode "domain_id=$SDID" \
+  --data-urlencode "cert_id=$UPID" "$BASE/ssl")
+has "ssl: switch cert to uploaded ok" "$(URLDEC "$LOC")" "installed on $SD"
+eq "ssl: install row updated to uploaded" "$(SQ "SELECT cert_id FROM ssl_installs WHERE domain_id=$SDID")" "$UPID"
+nginx -t >/dev/null 2>&1 && ok "ssl: nginx -t after cert update" || no "ssl: nginx -t after cert update" "failed" "ok"
+
+# Uninstall host -> vhost back to HTTP only, nginx reload
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=host_uninstall" --data-urlencode "domain_id=$SDID" "$BASE/ssl")
+has "ssl: uninstall reports success" "$(URLDEC "$LOC")" 'uninstalled'
+eq "ssl: install row removed" "$(SQ "SELECT COUNT(*) FROM ssl_installs WHERE domain_id=$SDID")" "0"
+eq "ssl: domain ssl_status none" "$(SQ "SELECT ssl_status FROM domains WHERE id=$SDID")" "none"
+hasnt "ssl: vhost TLS block removed" "$(cat "$SDVHOST" 2>/dev/null)" 'ssl_certificate '
+nginx -t >/dev/null 2>&1 && ok "ssl: nginx -t after uninstall" || no "ssl: nginx -t after uninstall" "failed" "ok"
+SNI2=$(echo | timeout 8 openssl s_client -connect 127.0.0.1:443 -servername "$SD" 2>/dev/null | openssl x509 -noout -subject 2>/dev/null)
+hasnt "ssl: SNI no longer serves test cert" "$SNI2" "$SD"
+
+# Delete certs: uploaded key is auto-removed; self-signed key stays until deleted
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=cert_delete" --data-urlencode "id=$UPID" "$BASE/ssl")
+has "ssl: delete uploaded cert ok" "$LOC" 'ok='
+eq "ssl: uploaded cert row removed" "$(SQ "SELECT COUNT(*) FROM ssl_certificates WHERE id=$UPID")" "0"
+eq "ssl: uploaded cert+key files removed" "$([ ! -e "$UPCERT" ] && [ ! -e "$UPKEY" ] && echo yes || echo no)" "yes"
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=cert_delete" --data-urlencode "id=$SSID" "$BASE/ssl")
+has "ssl: delete self-signed cert ok" "$LOC" 'ok='
+eq "ssl: self-signed cert row removed" "$(SQ "SELECT COUNT(*) FROM ssl_certificates WHERE id=$SSID")" "0"
+eq "ssl: self-signed cert file removed" "$([ ! -e "$SSCERT" ] && echo yes || echo no)" "yes"
+SSKEYID=$(SQ "SELECT id FROM ssl_keys WHERE key_path='$SSKEY' LIMIT 1")
+eq "ssl: self-signed key kept in Keys" "$([ -n "$SSKEYID" ] && [ -e "$SSKEY" ] && echo yes || echo no)" "yes"
+[ -n "$SSKEYID" ] && LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=key_delete" --data-urlencode "id=$SSKEYID" "$BASE/ssl")
+has "ssl: delete self-signed key ok" "${LOC:-}" 'ok='
+eq "ssl: self-signed key file removed" "$([ ! -e "$SSKEY" ] && echo yes || echo no)" "yes"
+
+# --- Wizard: empty submit rejected; legacy SSL pages still work
+LOC=$(post "$SSLJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$SSLJ")" \
+  --data-urlencode "action=wizard_issue" "$BASE/ssl")
+has "ssl: wizard requires domain selection" "$(URLDEC "$LOC")" 'Select at least one domain'
+eq "ssl: domain manage still 200" "$(getc "$SSLJ" "$BASE/domains/manage?id=$SDID")" 200
+eq "ssl: JS asset 200" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/assets/js/ssl.js")" 200
+
+# --- Cleanup test domain and verify no residue
+C=$(csrf "$SSLJ")
+curl -s -L -o /dev/null -b "$(jar "$SSLJ")" -c "$(jar "$SSLJ")" \
+  --data-urlencode "_csrf=$C" --data-urlencode "id=$SDID" "$BASE/domains/delete"
+eq "ssl: test domain deleted" "$($FP domain:exists "$SD")" 0
+eq "ssl: test cert rows cleaned" "$(SQ "SELECT COUNT(*) FROM ssl_certificates WHERE description LIKE 'Test 25%'")" "0"
+eq "ssl: test key rows cleaned" "$(SQ "SELECT COUNT(*) FROM ssl_keys WHERE description LIKE '%Test 25%'")" "0"
+eq "ssl: test csr rows cleaned" "$(SQ "SELECT COUNT(*) FROM ssl_csrs WHERE description LIKE 'Test 25%'")" "0"
+eq "ssl: managed files unchanged" "$(find /srv/fpanel/var/ssl -type f 2>/dev/null | wc -l | tr -d ' ')" "$SSLFILES_BEFORE"
+nginx -t >/dev/null 2>&1 && ok "ssl: nginx -t after cleanup" || no "ssl: nginx -t after cleanup" "failed" "ok"
+
+echo "== 26. Dashboard Exclusive & Billing =="
+DASHJ=dash26
+curl -s -b "$(jar "$DASHJ")" -c "$(jar "$DASHJ")" -o /dev/null "$BASE/login"
+curl -s -b "$(jar "$DASHJ")" -c "$(jar "$DASHJ")" -o /dev/null \
+  --data-urlencode "_csrf=$(csrf "$DASHJ")" --data-urlencode "username=admin" \
+  --data-urlencode "password=$ADMIN_PW" "$BASE/login"
+eq "dash: admin session ready" "$(getc "$DASHJ" "$BASE/dashboard")" 200
+DASHB=$(body "$DASHJ" "$BASE/dashboard")
+has "dash: exclusive group header" "$DASHB" 'Exclusive For FPanel'
+has "dash: exclusive group wrapper" "$DASHB" 'class="fp-cat-exclusive"'
+has "dash: exclusive collapse control" "$DASHB" 'data-fp-collapse'
+has "dash: exclusive head chevron" "$DASHB" 'fp-cat-exclusive-chev'
+has "dash: exclusive grid" "$DASHB" 'class="fp-tools-exclusive"'
+eq "dash: exclusive has 18 tiles" "$(printf '%s' "$DASHB" | grep -c 'class="fp-ex-tile')" 18
+for label in 'Lets Encrypt' 'Speed Booster' 'WordPress Accelerator' 'Redis' 'Valkey' 'Memcached' 'MongoDB' 'PostgreSQL' 'Nginx Cache' 'cP Cleaner' 'XML-RPC' 'CSP' 'Force to HTTPS' 'Git Deploy' 'How to Access SSH' 'Billing' 'Documentation' 'Server Status'; do
+  has "dash: exclusive tile $label" "$DASHB" ">$label<"
+done
+has "dash: Billing tile links to /billing" "$DASHB" 'href="/billing"'
+has "dash: Billing tile icon" "$DASHB" '/assets/img/billing.svg'
+eq "dash: billing icon 200" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/assets/img/billing.svg")" 200
+has "dash: other groups kept" "$DASHB" 'Programming Language'
+eq "dash: panel.js serves collapse code" "$(curl -s "$BASE/assets/js/panel.js" | grep -c 'data-fp-collapse')" 1
+
+BILL=$(body "$DASHJ" "$BASE/billing")
+eq "billing: GET /billing -> 200" "$(getc "$DASHJ" "$BASE/billing")" 200
+has "billing: title" "$BILL" '>Billing<'
+has "billing: current plan card" "$BILL" 'Current plan &amp; account'
+has "billing: allowances table" "$BILL" 'Plan allowances &amp; usage'
+has "billing: request form" "$BILL" 'Send a billing request'
+has "billing: history table" "$BILL" 'Your billing requests'
+has "billing: real usage row Domains" "$BILL" '<td class="c-name">Domains</td>'
+has "billing: real usage row Disk" "$BILL" '<td class="c-name">Disk</td>'
+eq "billing: POST without CSRF -> 419" \
+  "$(post "$DASHJ" -o /dev/null -w '%{http_code}' -d "kind=upgrade&message=hello+world" "$BASE/billing/request")" 419
+LOC=$(post "$DASHJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$DASHJ")" \
+  --data-urlencode "kind=bogus" --data-urlencode "message=hello world" "$BASE/billing/request")
+has "billing: invalid kind rejected" "$LOC" 'err=Choose'
+LOC=$(post "$DASHJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$DASHJ")" \
+  --data-urlencode "kind=upgrade" --data-urlencode "message=abc" "$BASE/billing/request")
+has "billing: short message rejected" "$(URLDEC "$LOC" 2>/dev/null || echo "$LOC")" 'at least 5'
+LOC=$(post "$DASHJ" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$DASHJ")" \
+  --data-urlencode "kind=upgrade" --data-urlencode "message=Test 26 need more disk" "$BASE/billing/request")
+has "billing: valid request redirects ok" "$LOC" 'ok='
+BID=$(SQ "SELECT id FROM billing_requests WHERE message='Test 26 need more disk' ORDER BY id DESC LIMIT 1")
+eq "billing: request row stored" "$([ -n "$BID" ] && echo yes || echo no)" yes
+eq "billing: request kind stored" "$(SQ "SELECT kind FROM billing_requests WHERE id=$BID")" "upgrade"
+eq "billing: request status open" "$(SQ "SELECT status FROM billing_requests WHERE id=$BID")" "open"
+BILL2=$(body "$DASHJ" "$BASE/billing")
+has "billing: history lists request type" "$BILL2" 'Plan upgrade'
+has "billing: history lists request message" "$BILL2" 'Test 26 need more disk'
+has "billing: history lists status" "$BILL2" 'Open'
+sudo -u www-data php /tmp/q.php "DELETE FROM billing_requests WHERE id=$BID" >/dev/null 2>&1
+eq "billing: cleanup request row" "$(SQ "SELECT COUNT(*) FROM billing_requests WHERE id=$BID")" "0"
+
 $FP user:delete "$U3" >/dev/null 2>&1
 
 restore_quota

@@ -1,6 +1,6 @@
 # AGENTS.md — FPanel (VPS Leaseweb)
 
-Panduan lanjut-kerja untuk agen berikutnya. Terakhir diperbarui: 2026-12-19.
+Panduan lanjut-kerja untuk agen berikutnya. Terakhir diperbarui: 2026-12-26.
 
 ## 1. Ringkas
 
@@ -32,6 +32,8 @@ PHP, pure-ftpd, NSD, GoAccess, ClamAV, Adminer, ttyd).
 | Zone DNS | `/etc/nsd/zones/*.zone` (db: dns_zones/dns_records) |
 | Helper root | `/usr/local/sbin/fpanel-{app,backup,cron,dbadmin,offsite,php,ftp,dns,pg,cache,terminal,clamd,runtime}` |
 | Runtime Manager | engine `mise` (`/usr/local/bin/mise`, MIT), data `/var/lib/fpanel/runtimes`, cache `/srv/fpanel/var/cache/runtime-manager-versions.json` |
+| SSL manager | file upload/self-signed `var/ssl/{certs,keys,csr}` (keys 0700), LE tetap di `/etc/letsencrypt`; tabel `ssl_certificates`, `ssl_installs`, `ssl_keys`, `ssl_csrs`, `ssl_settings`; service `SslManager` |
+| Billing | tabel `billing_requests` (request plan/invoice tersimpan, status `open`); service `Billing` |
 | Repo helper & sudoers | `/Users/felix/fpanel/install/{helpers,sudoers}` (di repo GitHub) |
 
 ## 3. Alur kerja
@@ -281,3 +283,22 @@ systemctl is-active nginx mariadb redis-server nsd pure-ftpd fail2ban 2>&1
   - **Nginx panel** (`/etc/nginx/sites-available/fpanel` & `fpanel-panel.conf`, juga template `install/nginx/fpanel-site.conf` + `fpanel-panel.conf.example`): `fastcgi_read_timeout 300s;` di `location ~ \.php$` agar install runtime besar (python/ruby/rust) tidak kena timeout 60s.
   - Teruji live (admin): cache 886 node / 264 python / 297 go / 143 ruby / 157 rust / 212 bun / 312 deno; `bun 1.5.0` install 2.5s, `bun 1.4.5` lalu Update to Latest → 1.5.0 aktif kembali, remove non-active & active, python 3.15.3 install 3.5s + verify `python3 --version` → 3.15.3, uninstall-all; CSRF 419, runtime/version invalid ditolak; 7 halaman detail + dashboard 200; test section 24 `tests/run.sh` **91 PASS**.
   - Backup: `/root/fpanel-backups/rtm-*` (kode + nginx).
+
+## 19. Update 2026-12-26 — SSL/TLS Certificates (cPanel 7 tab, nyata)
+
+- **Halaman `/ssl?tab=...`** dirombak mengikuti cPanel “SSL/TLS Certificates” (`app/views/ssl.php`, `.ssl-*` di `cpanel.css`, `assets/js/ssl.js`): tab **Wizard | Status | Certificates | Keys | Requests | Installation | Settings**. Panel SSL lama di `/domains/manage` (`POST /domains/ssl`) tetap ada.
+- **Service `app/src/Service/SslManager.php`** + tabel `ssl_certificates`, `ssl_installs`, `ssl_keys`, `ssl_csrs`, `ssl_settings` (legacy `ssl_certs` tidak disentuh). Sumber sertifikat: `letsencrypt` (mirror dari certbot via `syncLetsEncrypt`), `upload`, `self-signed`. File kelolaan di `var/ssl/certs`, `var/ssl/keys` (0700), `var/ssl/csr`.
+- **Wizard** “Issue a certificate”: daftar domain dengan search, page size, pagination, badge gagal DCV; issue Let's Encrypt nyata (`LetsEncrypt::issueDomains`/`issue` + key type) lalu install otomatis.
+- **Status**: search, “Showing X of Y domains”, baris domain dengan ikon kunci hijau/error merah, teks validasi AutoSSL, tanggal kedaluwarsa, link **View Certificate**.
+- **Certificates** (“Certificates on Server”): Upload a Certificate, Generate a self-signed certificate, tabel Domains/Issuer/Expiration (UTC)/Key Type/Description/Actions (Edit, Delete, Install). Upload memvalidasi cert cocok dengan private key; hapus cert melepas file key kelolaan bila tidak direferensikan lagi.
+- **Keys**: generate/delete private key (RSA 2048/4096, ECDSA P-256/P-384); **Requests**: generate/edit/delete CSR + pilih key; **Installation** (“Manage Installed SSL Websites”): FQDNs, Certificate Expiration, Document Root, aksi Uninstall / Update Certificate / Certificate Details / Use Certificate for New Site; **Settings**: default key type per user (`system` → RSA 2048, RSA 2048/4096, ECDSA P-256/P-384).
+- **Integrasi**: `Vhost::tlsBlock` membaca `SslManager::vhostCert($domain)`; install/uninstall/update membangun ulang vhost (`DomainManager::rebuildFor`) sehingga HTTPS nyata (nginx `-t`, SNI, HTTP 200) atau kembali HTTP-only. `DomainManager` issue/renew memperbarui `ssl_status='active'` + `recordLeInstall()` sebelum deploy vhost (rollback `forgetInstall()` bila gagal). Route `POST /ssl` (CSRF 419, cek kepemilikan, audit, PRG redirect `ok`/`err`).
+- **Test**: section 25 `tests/run.sh` (7 tab, CSRF, settings, key, CSR, self-signed, upload invalid/mismatch, install/update/uninstall/vhost/TLS/nginx, cleanup key, wizard validation, regresi domain-manage) lulus semua (196 PASS, 1 FAIL pre-existing email login).
+- **Backup**: `/root/fpanel-backups/ssl-*`; `var/ssl` dibuat oleh `install.sh` dan live.
+
+## 20. Update 2026-12-26 — Dashboard “Exclusive For FPanel” + Billing
+
+- **Grup `cat.exclusive` di dashboard** dirombak sesuai referensi: kartu putih border tipis `1px #e3e9ef`, header dengan ikon award bulat biru muda + judul **Exclusive For FPanel** + chevron collapse (JS `[data-fp-collapse]` di `panel.js`, class `is-collapsed`), grid **3 kolom** tile horizontal (ikon outline biru `#2aa3e8` tanpa lingkaran + label biru). Grup lain tidak diubah. CSS `.fp-cat-exclusive` / `.fp-tools-exclusive` / `.fp-ex-*` di `cpanel.css` (dark mode + responsive 1/3 kolom). Anchor rusak di `dashboard.php` diperbaiki.
+- **Urutan 18 tile**: Lets Encrypt, Speed Booster, WordPress Accelerator, Redis, Valkey, Memcached, MongoDB, PostgreSQL, Nginx Cache, cP Cleaner, XML-RPC, CSP, Force to HTTPS, Git Deploy, How to Access SSH, **Billing**, Documentation, Server Status. Label `cP Cleaner` memakai key `tile.panelCleaner` (nilai “cP Cleaner”; halaman `/panel-cleaner` tetap berjudul “Panel Cleaner”); `tile.billing` ditambahkan ke `app/i18n/en.json`. Billing tile memakai ikon `app/public/assets/img/billing.svg` dan link `/billing`.
+- **Halaman `/billing` nyata** (`app/views/billing.php`, `app/src/Service/Billing.php`, route `GET /billing` + `POST /billing/request`): kartu **Current plan & account** (paket dari `users.package_id` bila ada; jika belum ada, dijelaskan jujur), kartu **Send a billing request** (select jenis upgrade/downgrade/invoice/other + pesan 5–2000 karakter), tabel **Plan allowances & usage** (pemakaian nyata dari `Stats`/DB: domains, subdomains, databases, applications, WordPress, cron, disk, bandwidth + bar persentase bila paket punya limit), tabel **Your billing requests** (riwayat status). POST wajib CSRF (419), validasi jenis/pesan, simpan ke tabel `billing_requests`, audit `billing.request.create`, redirect `ok`/`err`. Tabel ditambahkan di `config/schema.sql` + `db:migrate`.
+- **Test**: section 26 `tests/run.sh` (grup exclusive, 18 tile berurutan, ikon Billing, halaman/route Billing, CSRF 419, validasi, simpan/baca status, cleanup) lulus semua. Gabungan section 25+26: 245 PASS / 1 FAIL pre-existing (email login).
