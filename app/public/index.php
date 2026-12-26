@@ -586,6 +586,7 @@ $domainManageView = static function (Request $req, ?string $err = null, ?string 
         'active'    => '/domains',
         'title'     => 'Manage ' . $d['name'],
         'd'         => $d,
+        'home'      => FileManager::home((string)$me['username']),
         'aliases'   => Connection::all('SELECT * FROM domain_aliases WHERE domain_id = :i ORDER BY name', ['i' => $id]),
         'redirects' => Connection::all('SELECT * FROM domain_redirects WHERE domain_id = :i ORDER BY id', ['i' => $id]),
         'features'  => DomainManager::features($id),
@@ -598,6 +599,240 @@ $router->get('/domains/manage', fn (Request $req) => $domainManageView(
     $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
     $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null
 ));
+
+// Manage the "<domain>" page: update the Document Root.
+$router->post('/domains/docroot', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
+        return Response::text('419 invalid CSRF', 419);
+    }
+    $uid      = (int)$me['id'];
+    $username = (string)$me['username'];
+    $id       = (int)$req->post_('domain_id', '0');
+    $back = static fn (string $k, string $v): Response => Response::redirect(
+        '/domains/manage?id=' . $id . '&' . $k . '=' . rawurlencode($v)
+    );
+
+    $d = Connection::one('SELECT * FROM domains WHERE id = :i AND user_id = :u', ['i' => $id, 'u' => $uid]);
+    if ($d === null) {
+        return Response::redirect('/domains');
+    }
+
+    $raw  = trim((string)$req->post_('docroot', ''));
+    $home = rtrim(FileManager::home($username), '/');
+    if ($raw === '') {
+        return $back('err', 'Enter a document root path.');
+    }
+    // Accept an absolute path inside the home folder too; the field shows the
+    // path relative to home like cPanel's home icon + "/" prefix.
+    if (str_starts_with($raw, $home . '/')) {
+        $raw = substr($raw, strlen($home) + 1);
+    }
+    $rel = trim(str_replace('\\', '/', $raw), '/');
+    $rel = preg_replace('#/+#', '/', $rel) ?? '';
+    if ($rel === '') {
+        return $back('err', 'The document root must be a folder inside ' . $home . '.');
+    }
+    if (!preg_match('#^[A-Za-z0-9._/-]+$#', $rel)) {
+        return $back('err', 'The document root can only contain letters, numbers, dots, dashes, underscores and slashes.');
+    }
+    $parts = explode('/', $rel);
+    foreach ($parts as $seg) {
+        if ($seg === '' || $seg === '.' || $seg === '..') {
+            return $back('err', 'The document root cannot contain "." or ".." path segments.');
+        }
+    }
+    if (!is_dir($home)) {
+        return $back('err', 'The home folder ' . $home . ' does not exist yet.');
+    }
+    $homeReal = realpath($home);
+    if ($homeReal === false) {
+        return $back('err', 'Unable to resolve the home folder ' . $home . '.');
+    }
+    // Walk every existing segment: refuse symlinks and files so the path
+    // cannot escape the home folder or overwrite a file.
+    $probe = $home;
+    foreach ($parts as $seg) {
+        $probe .= '/' . $seg;
+        if (is_link($probe)) {
+            return $back('err', 'The document root cannot go through a symbolic link: ' . $probe);
+        }
+        if (file_exists($probe) && !is_dir($probe)) {
+            return $back('err', 'A file already exists at ' . $probe . '. Choose a folder path instead.');
+        }
+    }
+    $abs = $home . '/' . $rel;
+    if (!is_dir($abs) && !@mkdir($abs, 0755, true) && !is_dir($abs)) {
+        return $back('err', 'Could not create the folder ' . $abs . '. Check the permissions of ' . $home . '.');
+    }
+    $absReal = realpath($abs);
+    if ($absReal === false || !str_starts_with($absReal, $homeReal . '/')) {
+        return $back('err', 'The document root must stay inside ' . $home . '.');
+    }
+    @chgrp($absReal, 'www-data');
+    @chmod($absReal, 0755);
+
+    $old = (string)$d['docroot'];
+    if (rtrim($old, '/') === $absReal) {
+        return $back('ok', 'The document root is unchanged.');
+    }
+
+    Connection::run(
+        'UPDATE domains SET docroot = :d WHERE id = :i AND user_id = :u',
+        ['d' => $absReal, 'i' => $id, 'u' => $uid]
+    );
+    try {
+        $fresh = Connection::one('SELECT * FROM domains WHERE id = :i AND user_id = :u', ['i' => $id, 'u' => $uid]);
+        if ($fresh === null) {
+            throw new \RuntimeException('Domain not found.');
+        }
+        DomainManager::rebuildFor($username, $fresh);
+    } catch (\Throwable $ex) {
+        // Roll back the DB value and try to restore the old vhost.
+        Connection::run(
+            'UPDATE domains SET docroot = :d WHERE id = :i AND user_id = :u',
+            ['d' => $old, 'i' => $id, 'u' => $uid]
+        );
+        $orig = Connection::one('SELECT * FROM domains WHERE id = :i AND user_id = :u', ['i' => $id, 'u' => $uid]);
+        if ($orig !== null) {
+            try {
+                DomainManager::rebuildFor($username, $orig);
+            } catch (\Throwable) {
+            }
+        }
+        return $back('err', 'Could not rebuild the nginx vhost: ' . $ex->getMessage());
+    }
+    Audit::log('domain.docroot', $uid, $username, 'domain', $id, $req->ip(), 'ok', ['from' => $old, 'to' => $absReal]);
+    return $back('ok', 'Document root updated to ' . $absReal . '. Files in the old folder were left untouched.');
+});
+
+// Manage the "<domain>" page: Rename the domain.
+$router->post('/domains/rename', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
+        return Response::text('419 invalid CSRF', 419);
+    }
+    $uid      = (int)$me['id'];
+    $username = (string)$me['username'];
+    $id       = (int)$req->post_('domain_id', '0');
+    $back = static fn (string $k, string $v): Response => Response::redirect(
+        '/domains/manage?id=' . $id . '&' . $k . '=' . rawurlencode($v)
+    );
+
+    $d = Connection::one('SELECT * FROM domains WHERE id = :i AND user_id = :u', ['i' => $id, 'u' => $uid]);
+    if ($d === null) {
+        return Response::redirect('/domains');
+    }
+
+    $old = (string)$d['name'];
+    $new = strtolower(trim((string)$req->post_('name', '')));
+    if ($new === $old) {
+        return $back('err', 'That is already the current domain name.');
+    }
+    if (strlen($new) > 253 || !preg_match('/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/', $new)) {
+        return $back('err', 'Invalid domain format: ' . $new);
+    }
+    if ((int)Connection::value('SELECT COUNT(*) FROM domains WHERE name = :n AND id <> :i', ['n' => $new, 'i' => $id]) > 0) {
+        return $back('err', 'The domain ' . $new . ' already exists.');
+    }
+    if ((int)Connection::value('SELECT COUNT(*) FROM domain_aliases WHERE name = :n', ['n' => $new]) > 0) {
+        return $back('err', $new . ' is already used as an alias (parked domain).');
+    }
+    if ((int)Connection::value('SELECT COUNT(*) FROM runtime_apps WHERE domain_id = :d', ['d' => $id]) > 0) {
+        return $back('err', 'Rename is not available while a Node.js / Python app is attached to this domain. Remove the app first.');
+    }
+
+    $home          = rtrim(FileManager::home($username), '/');
+    $oldDocroot    = (string)$d['docroot'];
+    $oldDefaultDir = $home . '/' . Vhost::slug($old);
+    $newDefaultDir = $home . '/' . Vhost::slug($new);
+    $newDocroot    = $oldDocroot;
+    $movedDir      = false;
+    if (rtrim($oldDocroot, '/') === $oldDefaultDir . '/public') {
+        if (is_dir($oldDefaultDir) && !file_exists($newDefaultDir) && !is_link($newDefaultDir)) {
+            if (!@rename($oldDefaultDir, $newDefaultDir)) {
+                return $back('err', 'Could not move the document root folder from ' . $oldDefaultDir . ' to ' . $newDefaultDir . '.');
+            }
+            $movedDir   = true;
+            $newDocroot = $newDefaultDir . '/public';
+        } elseif (is_dir($newDefaultDir) || is_link($newDefaultDir)) {
+            return $back('err', 'The folder ' . $newDefaultDir . ' already exists. Rename or move it first.');
+        }
+    }
+
+    $oldSslStatus = (string)($d['ssl_status'] ?? 'none');
+    $oldSslIssued = $d['ssl_issued_at'] ?? null;
+    $oldSslError  = $d['ssl_error'] ?? null;
+    $hadCert      = LetsEncrypt::hasCert($old);
+    try {
+        Connection::run(
+            'UPDATE domains
+                SET name = :new, docroot = :dr, ssl_status = :ss,
+                    ssl_issued_at = NULL, ssl_error = NULL
+              WHERE id = :i AND user_id = :u',
+            ['new' => $new, 'dr' => $newDocroot, 'ss' => $hadCert ? 'none' : $oldSslStatus, 'i' => $id, 'u' => $uid]
+        );
+        Connection::run(
+            'UPDATE domains SET parent_domain = :new WHERE parent_domain = :old AND user_id = :u',
+            ['new' => $new, 'old' => $old, 'u' => $uid]
+        );
+        Vhost::remove($old);
+        if ($hadCert) {
+            LetsEncrypt::revoke($old);
+        }
+        $fresh = Connection::one('SELECT * FROM domains WHERE id = :i AND user_id = :u', ['i' => $id, 'u' => $uid]);
+        if ($fresh === null) {
+            throw new \RuntimeException('Domain not found after rename.');
+        }
+        DomainManager::rebuildFor($username, $fresh);
+    } catch (\Throwable $ex) {
+        // Rollback: remove any half-built new vhost, restore DB + folder, rebuild the old vhost.
+        try {
+            Vhost::remove($new);
+        } catch (\Throwable) {
+        }
+        Connection::run(
+            'UPDATE domains
+                SET name = :old, docroot = :dr, ssl_status = :ss,
+                    ssl_issued_at = :ia, ssl_error = :se
+              WHERE id = :i AND user_id = :u',
+            [
+                'old' => $old, 'dr' => $oldDocroot,
+                'ss'  => LetsEncrypt::hasCert($old) ? $oldSslStatus : 'none',
+                'ia'  => $oldSslIssued, 'se' => $oldSslError,
+                'i'   => $id, 'u' => $uid,
+            ]
+        );
+        Connection::run(
+            'UPDATE domains SET parent_domain = :old WHERE parent_domain = :new AND user_id = :u',
+            ['old' => $old, 'new' => $new, 'u' => $uid]
+        );
+        if ($movedDir && is_dir($newDefaultDir) && !file_exists($oldDefaultDir)) {
+            @rename($newDefaultDir, $oldDefaultDir);
+        }
+        $orig = Connection::one('SELECT * FROM domains WHERE id = :i AND user_id = :u', ['i' => $id, 'u' => $uid]);
+        if ($orig !== null) {
+            try {
+                DomainManager::rebuildFor($username, $orig);
+            } catch (\Throwable) {
+            }
+        }
+        return $back('err', 'Could not rename the domain: ' . $ex->getMessage());
+    }
+
+    Audit::log('domain.rename', $uid, $username, 'domain', $id, $req->ip(), 'ok', ['from' => $old, 'to' => $new]);
+    $msg = 'Domain renamed from ' . $old . ' to ' . $new . '.';
+    if ($hadCert) {
+        $msg .= ' The old SSL certificate was removed — issue a new certificate for the new name below.';
+    }
+    return Response::redirect('/domains/manage?id=' . $id . '&ok=' . rawurlencode($msg));
+});
 
 // POST /domains/{alias,redirect} share the same auth + CSRF + redirect dance.
 $domainExtraPost = static function (string $route, callable $fn) use ($auth, $router): void {
