@@ -306,6 +306,7 @@ $router->get('/dashboard', fn (Request $r) => $page('dashboard', [
 // --- Domains: real data + real create/delete forms ---
 $domainView = static function (Request $req, ?string $error = null, ?string $ok = null) use ($page, $auth): Response {
     $me   = $auth->user() ?? [];
+    $uid  = (int)($me['id'] ?? 0);
     $rows = Connection::all(
         'SELECT d.id, d.name, d.type, d.docroot, d.status,
                 COALESCE(d.php_version, d.node_version, "") AS rt,
@@ -314,11 +315,27 @@ $domainView = static function (Request $req, ?string $error = null, ?string $ok 
                 COALESCE(d.ssl_error, "") AS ssl_error,
                 COALESCE(d.is_subdomain, 0) AS is_subdomain,
                 COALESCE(d.parent_domain, "") AS parent_domain,
-                (SELECT COUNT(*) FROM domain_aliases  a WHERE a.domain_id = d.id) AS alias_count,
+                COALESCE(f.force_https, 1) AS force_https,
+                (SELECT COUNT(*) FROM domain_aliases a WHERE a.domain_id = d.id) AS alias_count,
                 (SELECT COUNT(*) FROM domain_redirects r WHERE r.domain_id = d.id) AS redirect_count
-           FROM domains d WHERE d.user_id = :u ORDER BY d.is_subdomain, d.name',
-        ['u' => (int)($me['id'] ?? 0)]
+           FROM domains d
+           LEFT JOIN domain_features f ON f.domain_id = d.id
+          WHERE d.user_id = :u ORDER BY d.is_subdomain, d.name',
+        ['u' => $uid]
     );
+
+    // Path redirects for every row, grouped by domain for the "Redirects To"
+    // column. One extra query instead of one query per domain.
+    $redirectMap = [];
+    foreach (Connection::all(
+        'SELECT r.domain_id, r.path, r.target, r.code
+           FROM domain_redirects r JOIN domains d ON d.id = r.domain_id
+          WHERE d.user_id = :u ORDER BY r.id',
+        ['u' => $uid]
+    ) as $rd) {
+        $redirectMap[(int)$rd['domain_id']][] = $rd;
+    }
+
     $qErr = trim((string)$req->query('err', ''));
     $qOk  = trim((string)$req->query('ok', ''));
     if ($qErr !== '') { $err = $qErr; }
@@ -326,15 +343,58 @@ $domainView = static function (Request $req, ?string $error = null, ?string $ok 
     // Days left come from certbot, not from a DB column, so the UI stays
     // correct even when certbot.timer has already renewed outside the app.
     foreach ($rows as &$r) {
-        $r['ssl_days'] = LetsEncrypt::daysLeft((string)$r['name']);
-        $r['ssl_live'] = LetsEncrypt::hasCert((string)$r['name']);
+        $r['ssl_days']   = LetsEncrypt::daysLeft((string)$r['name']);
+        $r['ssl_live']   = LetsEncrypt::hasCert((string)$r['name']);
+        $r['redirects']  = $redirectMap[(int)$r['id']] ?? [];
     }
     unset($r);
+
+    // List Domains search: matches the domain, docroot and redirect targets.
+    $q = trim((string)$req->query('q', ''));
+    $subCount = count(array_filter($rows, static fn (array $r): bool => (int)($r['is_subdomain'] ?? 0) === 1));
+    if ($q !== '') {
+        $needle = mb_strtolower($q);
+        $rows = array_values(array_filter($rows, static function (array $r) use ($needle): bool {
+            $hay = mb_strtolower((string)$r['name'] . ' ' . (string)$r['docroot']);
+            foreach ((array)$r['redirects'] as $rd) {
+                $hay .= ' ' . mb_strtolower((string)$rd['path'] . ' ' . (string)$rd['target']);
+            }
+            return mb_strpos($hay, $needle) !== false;
+        }));
+    }
+
+    // "Displaying X through Y out of Z items" + simple pagination.
+    $filteredCount = count($rows);
+    $perPage = 20;
+    $pages   = max(1, (int)ceil($filteredCount / $perPage));
+    $pageNo  = max(1, min($pages, (int)$req->query('page', 1)));
+    $offset  = ($pageNo - 1) * $perPage;
+    $slice   = array_slice($rows, $offset, $perPage);
+    $from    = $filteredCount === 0 ? 0 : $offset + 1;
+    $to      = $filteredCount === 0 ? 0 : $offset + count($slice);
+
+    // Re-open the create dialog after a failed POST (validation/quota) so the
+    // error is visible next to the form. GET ?create=1 is the no-JS fallback.
+    $createOpen = $req->query('create', '') === '1'
+        || ($error !== null && $req->method() === 'POST' && $req->post_('name') !== null);
+    $oldName = (string)($req->post_('name') ?? '');
+    $oldType = (string)($req->post_('type') ?? 'php');
+
     return $page('domains', [
-        'active' => '/domains', 'title' => 'Domains', 'lead' => 'Manage your hosting domains and subdomains.',
+        'active' => '/domains', 'title' => 'Domains', 'lead' => 'List Domains',
         'icon' => 'globe',
-        'rows' => $rows,
-        'subCount' => count(array_filter($rows, static fn (array $r): bool => (int)($r['is_subdomain'] ?? 0) === 1)),
+        'rows' => $slice,
+        'total' => $filteredCount,
+        'q' => $q,
+        'pageNo' => $pageNo,
+        'pages' => $pages,
+        'from' => $from,
+        'to' => $to,
+        'perPage' => $perPage,
+        'subCount' => $subCount,
+        'createOpen' => $createOpen,
+        'oldName' => $oldName,
+        'oldType' => $oldType === 'static' ? 'static' : 'php',
         'phpInstalled' => Panel::installedPhp(),
         'phpDefaults'  => \Fpanel\Service\PhpSettings::defaults(),
         'phpDefault'   => (string)Config::get('php.default', '8.3'),
@@ -434,6 +494,81 @@ $router->post('/domains/delete', function (Request $req) use ($domainView, $auth
         $r['ok'] ? $warn : $warn,
         $r['ok'] ? 'Domain deleted.' : null
     );
+});
+
+// Bulk action from the List Domains toolbar: enable/disable Force HTTPS
+// Redirect for the selected domains. Keeps all other feature flags intact.
+$router->post('/domains/bulk', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) {
+        return Response::redirect('/login');
+    }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) {
+        return Response::text('419 invalid CSRF', 419);
+    }
+    $q  = trim((string)$req->post_('q', ''));
+    $pg = max(1, (int)$req->post_('page', '1'));
+    $back = static function (array $extra = []) use ($q, $pg): string {
+        $params = [];
+        if ($q !== '') { $params['q'] = $q; }
+        if ($pg > 1)  { $params['page'] = $pg; }
+        $params += $extra;
+        return '/domains' . ($params === [] ? '' : '?' . http_build_query($params));
+    };
+
+    $action = (string)$req->post_('bulk_action', '');
+    $set    = ['force_https_on' => 1, 'force_https_off' => 0][$action] ?? null;
+    if ($set === null) {
+        return Response::redirect($back(['err' => 'Choose a bulk action.']));
+    }
+    $ids = $req->post_('ids', []);
+    if (!is_array($ids)) { $ids = [$ids]; }
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $v): bool => $v > 0)));
+    if ($ids === []) {
+        return Response::redirect($back(['err' => 'Select at least one domain first.']));
+    }
+
+    $uid   = (int)$me['id'];
+    $user  = (string)$me['username'];
+    $owned = [];
+    foreach (Connection::all('SELECT id, name FROM domains WHERE user_id = :u', ['u' => $uid]) as $row) {
+        $owned[(int)$row['id']] = $row;
+    }
+    $done       = 0;
+    $missingSsl = [];
+    $errs       = [];
+    foreach ($ids as $id) {
+        if (!isset($owned[$id])) {
+            continue;
+        }
+        $name = (string)$owned[$id]['name'];
+        $f    = DomainManager::features($id);
+        $f['force_https'] = $set === 1 ? '1' : '';
+        $r = DomainManager::saveFeatures($uid, $id, $f);
+        if (!$r['ok']) {
+            $errs[] = $name . ': ' . (string)$r['error'];
+            continue;
+        }
+        $done++;
+        if ($set === 1 && !LetsEncrypt::hasCert($name)) {
+            $missingSsl[] = $name;
+        }
+        Audit::log('domain.force_https', $uid, $user, 'domain', $id, $req->ip(), 'ok', ['force_https' => $set]);
+    }
+    if ($done === 0) {
+        return Response::redirect($back(['err' => $errs !== [] ? implode('; ', $errs) : 'No matching domain found.']));
+    }
+    $msg = $set === 1
+        ? 'Force HTTPS Redirect enabled for ' . $done . ' domain' . ($done === 1 ? '' : 's') . '.'
+        : 'Force HTTPS Redirect disabled for ' . $done . ' domain' . ($done === 1 ? '' : 's') . '.';
+    if ($missingSsl !== []) {
+        $msg .= ' SSL is not active yet for ' . implode(', ', $missingSsl)
+            . ' — issue SSL from Manage to activate the redirect.';
+    }
+    if ($errs !== []) {
+        $msg .= ' Failed: ' . implode('; ', $errs);
+    }
+    return Response::redirect($back(['ok' => $msg]));
 });
 
 // --- Domain extras: subdomains, aliases (parked domains), path redirects ---
