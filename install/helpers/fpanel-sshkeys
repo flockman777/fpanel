@@ -1,0 +1,37 @@
+#!/bin/bash
+# fpanel-sshkeys — manage /root/.ssh/authorized_keys for the SSH Access page.
+# Usage: fpanel-sshkeys list | add (key on stdin) | remove <line>
+set -euo pipefail
+KEYFILE=/root/.ssh/authorized_keys
+case "${1:-list}" in
+  list)
+    if [ -f "$KEYFILE" ]; then
+      awk '{ print NR "\t" $0 }' "$KEYFILE"
+    fi
+    ;;
+  add)
+    IFS= read -r key || true
+    [ -n "${key:-}" ] || { echo "empty SSH public key" >&2; exit 2; }
+    printf '%s' "$key" | grep -qE '^(ssh-(rsa|dss|ed25519)|ecdsa-sha2-nistp(256|384|521)|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com) [A-Za-z0-9+/=]+( .*)?$' \
+      || { echo "invalid OpenSSH public key" >&2; exit 2; }
+    [ "${#key}" -le 4096 ] || { echo "key too long" >&2; exit 2; }
+    install -d -m 0700 /root/.ssh
+    if [ -f "$KEYFILE" ] && grep -qxF "$key" "$KEYFILE"; then
+      echo "key already exists" >&2; exit 3
+    fi
+    printf '%s\n' "$key" >> "$KEYFILE"
+    chmod 0600 "$KEYFILE"
+    echo ok
+    ;;
+  remove)
+    line="${2:-}"
+    printf '%s' "$line" | grep -qE '^[0-9]{1,6}$' || { echo "invalid line number" >&2; exit 2; }
+    [ -f "$KEYFILE" ] || { echo "no keys" >&2; exit 3; }
+    total="$(wc -l < "$KEYFILE")"
+    [ "$line" -ge 1 ] && [ "$line" -le "$total" ] || { echo "line out of range" >&2; exit 3; }
+    sed -i "${line}d" "$KEYFILE"
+    echo ok
+    ;;
+  *)
+    echo "usage: fpanel-sshkeys list|add|remove <line>" >&2; exit 1;;
+esac

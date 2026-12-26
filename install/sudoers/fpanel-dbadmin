@@ -3,6 +3,7 @@
 # the commands the panel actually needs. The helper validates its arguments
 # itself; this is the second layer.
 www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-dbadmin ping, \
+    /usr/local/sbin/fpanel-dbadmin version, \
     /usr/local/sbin/fpanel-dbadmin exists *, \
     /usr/local/sbin/fpanel-dbadmin has-user *, \
     /usr/local/sbin/fpanel-dbadmin size *, \
@@ -11,4 +12,12 @@ www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-dbadmin ping, \
     /usr/local/sbin/fpanel-dbadmin create-user *, \
     /usr/local/sbin/fpanel-dbadmin drop-user *, \
     /usr/local/sbin/fpanel-dbadmin grant *, \
-    /usr/local/sbin/fpanel-dbadmin revoke *
+    /usr/local/sbin/fpanel-dbadmin revoke *, \
+    /usr/local/sbin/fpanel-dbadmin dump-db *, \
+    /usr/local/sbin/fpanel-dbadmin import-db *, \
+    /usr/local/sbin/fpanel-dbadmin check-db *, \
+    /usr/local/sbin/fpanel-dbadmin repair-db *, \
+    /usr/local/sbin/fpanel-dbadmin rename-db *, \
+    /usr/local/sbin/fpanel-dbadmin set-password *, \
+    /usr/local/sbin/fpanel-dbadmin rename-user *, \
+    /usr/local/sbin/fpanel-dbadmin clone-host *

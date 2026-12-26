@@ -8,6 +8,7 @@ www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-backup ping, \
     /usr/local/sbin/fpanel-backup prune, \
     /usr/local/sbin/fpanel-backup prune *, \
     /usr/local/sbin/fpanel-backup verify *, \
+    /usr/local/sbin/fpanel-backup download *, \
     /usr/local/sbin/fpanel-backup delete *, \
     /usr/local/sbin/fpanel-backup push *, \
     /usr/local/sbin/fpanel-backup restore *

@@ -30,7 +30,7 @@ $templates = (array)($modalData['templates'] ?? []);
           <span><b><?= $e((string)$t['name']) ?></b> <small>· <?= $e((string)$t['created_at']) ?> UTC</small></span>
           <span style="display:flex;gap:6px;align-items:center">
             <a class="wps-btn wps-btn-outline wps-btn-xs" href="/wordpress/install?template=<?= (int)$t['id'] ?>">Use in Installer</a>
-            <form method="post" action="/wordpress/templates/<?= (int)$t['id'] ?>/delete" style="display:inline" data-wps-confirm="Delete template <?= $e((string)$t['name']) ?>?">
+            <form method="post" action="/wordpress/templates/<?= (int)$t['id'] ?>/delete" style="display:inline" data-confirm="Delete template <?= $e((string)$t['name']) ?>?" data-confirm-title="Delete template" data-confirm-ok="Delete" data-confirm-danger="1">
               <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
               <button class="wps-btn wps-btn-danger wps-btn-xs" title="Delete template"><i data-lucide="trash"></i></button>
             </form>

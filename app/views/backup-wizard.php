@@ -1,122 +1,177 @@
 <?php
 /**
- * Backup Wizard — cPanel's step-by-step flow on top of the Backup service.
- * Steps: 1) choose a backup (full / files / database), 2) confirm, 3) result.
+ * Files › Backup Wizard (Back Up / Restore, 3 steps).
  *
- * @var array $me, array $s, string $csrf
- * @var array $data  Backup::listing()
- * @var array $dbs   databases belonging to the admin
- * @var bool $ready
- * @var string $step  'choose' | 'confirm' | 'done'
- * @var string $kind  'full' | 'files' | 'db'
- * @var string $db    selected database (kind=db)
+ * @var array  $me, string $csrf
+ * @var int    $step     1|2|3
+ * @var string $action   backup|restore
+ * @var string $kind     full|home|db
+ * @var array  $dbs      user's MariaDB databases
+ * @var array|null $result  ['ok'=>bool,'message'=>string,'download'=>?string]
  * @var string|null $error, string|null $ok
  */
+use Fpanel\Service\MariaDb;
+
 $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-$items = (array)($data['items'] ?? []);
-$kinds = ['full' => ['Backup Everything', 'Panel database, website files, MariaDB dumps, and configuration.', 'archive']];
+$assetV = trim((string)@file_get_contents(FPANEL_ROOT . '/app/public/assets/VERSION') ?: '') ?: '1';
+$step = max(1, min(3, (int)($step ?? 1)));
+$action = ($action ?? '') === 'restore' ? 'restore' : 'backup';
+$kind = in_array(($kind ?? ''), ['full', 'home', 'db'], true) ? (string)$kind : '';
+$dbs = (array)($dbs ?? []);
+$username = (string)$me['username'];
+$result = $result ?? null;
+$stepLabels = ['Back Up or Restore', 'Full or Partial Backup', 'Download'];
 ?>
 <?php require __DIR__ . '/layout/head.php'; ?>
 <?php require __DIR__ . '/layout/topbar.php'; ?>
 <?php require __DIR__ . '/layout/nav.php'; ?>
 
 <main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
-  <div class="w-full space-y-3">
-
-    <div class="fp-fm-top">
-      <h1 class="fp-fm-title">Backup Wizard</h1>
-      <a href="/backups" class="fp-fm-btn ml-auto"><i data-lucide="archive" class="h-4 w-4"></i><span>Backup</span></a>
-    </div>
-    <nav class="fp-fm-crumbs">
+  <div class="fpcp-page">
+    <nav class="fpcp-crumbs" aria-label="Breadcrumb">
       <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
-      <span class="sep">›</span><a href="/files" target="_blank" rel="noopener">Files</a>
-      <span class="sep">›</span><span class="is-current">Backup Wizard</span>
+      <span>›</span><a href="/files-overview">Files</a>
+      <span>›</span><span class="is-current">Backup Wizard</span>
     </nav>
 
-    <?php if (($error ?? '') !== ''): ?><p class="fp-fm-alert is-error"><?= $e($error) ?></p><?php endif; ?>
-    <?php if (($ok ?? '') !== ''): ?><p class="fp-fm-alert is-ok"><?= $e($ok) ?></p><?php endif; ?>
+    <h1 class="fpcp-h1">Backup Wizard</h1>
 
-    <!-- steps -->
-    <ol class="fp-wiz-steps">
-      <li class="<?= $step === 'choose' ? 'is-on' : ($step !== 'choose' ? 'is-done' : '') ?>"><b>1</b> Choose</li>
-      <li class="<?= $step === 'confirm' ? 'is-on' : ($step === 'done' ? 'is-done' : '') ?>"><b>2</b> Confirm</li>
-      <li class="<?= $step === 'done' ? 'is-on' : '' ?>"><b>3</b> Done</li>
+    <?php if (($error ?? '') !== ''): ?><div class="fpcp-alert is-error" role="alert"><?= $e($error) ?></div><?php endif; ?>
+    <?php if (($ok ?? '') !== ''): ?><div class="fpcp-alert is-ok" role="status"><?= $e($ok) ?></div><?php endif; ?>
+
+    <h2 class="fpcp-h2">Steps:</h2>
+    <?php if ($step === 3 && $action === 'restore') { $stepLabels[2] = 'Restore'; } ?>
+    <ol class="fpcp-steps">
+      <?php for ($i = 1; $i <= 3; $i++): ?>
+        <li class="<?= $i === $step ? 'is-active' : ($i < $step ? 'is-done' : '') ?>">
+          <span class="fpcp-stepnum"><?= $i ?></span>
+          <span class="fpcp-steplabel"><?= $e($stepLabels[$i - 1]) ?></span>
+        </li>
+      <?php endfor; ?>
     </ol>
 
-    <?php if ($step === 'choose'): ?>
-      <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b class="fp-tb">Step 1 — What do you want to back up?</b></div>
-        <form method="post" action="/backup-wizard" class="p-4 grid gap-3 sm:grid-cols-3">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <input type="hidden" name="step" value="confirm">
-          <?php foreach ($kinds as $k => [$label, $desc, $icon]): ?>
-            <label class="fp-wiz-card">
-              <input type="radio" name="kind" value="<?= $e($k) ?>" <?= $k === 'full' ? 'checked' : '' ?>>
-              <span class="fp-wiz-icon"><i data-lucide="<?= $e($icon) ?>" class="h-6 w-6"></i></span>
-              <span class="fp-wiz-name"><?= $e($label) ?></span>
-              <span class="fp-wiz-desc"><?= $e($desc) ?></span>
-              <?php if ($k === 'db'): ?>
-                <select name="db" class="input mt-2 w-full text-xs" onclick="event.stopPropagation()">
-                  <?php if ($dbs === []): ?><option value="">(no database)</option><?php endif; ?>
-                  <?php foreach ($dbs as $d): ?>
-                    <option value="<?= $e((string)$d['name']) ?>"><?= $e((string)$d['name']) ?></option>
-                  <?php endforeach; ?>
-                </select>
-              <?php endif; ?>
-            </label>
-          <?php endforeach; ?>
-          <div class="sm:col-span-3">
-            <button class="btn-primary h-8 px-3 text-xs" <?= $ready ? '' : 'disabled' ?>>Continue</button>
-          </div>
-        </form>
-      </section>
+    <?php if ($step === 1): ?>
+      <div class="fpcp-two-col">
+        <div>
+          <h3 class="fpcp-h3">Back Up</h3>
+          <p class="fpcp-intro">This feature allows you to download a compressed copy of all or part of your website.</p>
+          <p class="fpcp-intro">The system will include the following items in the backup file:</p>
+          <ul class="fpcp-list">
+            <li>The home directory.</li>
+            <li>Databases.</li>
+            <li>Email forwarder configurations.</li>
+            <li>Email filter configurations.</li>
+          </ul>
+          <a href="/backup-wizard?step=2&amp;action=backup" class="fpcp-btn is-primary">Back Up</a>
+        </div>
+        <div>
+          <h3 class="fpcp-h3">Restore</h3>
+          <p class="fpcp-intro">This feature allows you to upload an existing partial backup file in order to restore parts of your website.</p>
+          <p class="fpcp-intro">The system will restore the following items if they exist in the backup file:</p>
+          <ul class="fpcp-list">
+            <li>The home directory.</li>
+            <li>Databases.</li>
+            <li>Email forwarder configurations.</li>
+            <li>Email filter configurations.</li>
+          </ul>
+          <a href="/backup-wizard?step=2&amp;action=restore" class="fpcp-btn is-primary">Restore</a>
+        </div>
+      </div>
 
-    <?php elseif ($step === 'confirm'): ?>
-      <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b class="fp-tb">Step 2 — Confirm</b></div>
-        <div class="p-4 space-y-3">
-          <p class="text-sm text-slate-700">
-            You are about to create: <b><?= $e($kinds[$kind][0] ?? $kind) ?></b>
-            <?= $kind === 'db' && $db !== '' ? ' for database <b class="font-mono">' . $e($db) . '</b>' : '' ?>.
-          </p>
-          <p class="text-xs text-slate-500">The archive is stored in <span class="font-mono">/var/backups/fpanel</span> on the server. This can take a while on large accounts.</p>
-          <form method="post" action="/backup-wizard" class="flex gap-2">
+    <?php elseif ($step === 2 && $action === 'backup'): ?>
+      <h2 class="fpcp-h2">Step 2: Full or Partial Backup</h2>
+      <div class="fpcp-two-col">
+        <div>
+          <h3 class="fpcp-h3">Full Backup</h3>
+          <p class="fpcp-intro">Create a full account archive (panel database, website files, MariaDB dumps, nginx configuration and certificates).</p>
+          <form method="post" action="/backup-wizard" class="fpcp-inlineform">
             <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-            <input type="hidden" name="step" value="run">
-            <input type="hidden" name="kind" value="<?= $e($kind) ?>">
-            <input type="hidden" name="db" value="<?= $e($db) ?>">
-            <button class="btn-primary h-8 px-3 text-xs"><i data-lucide="archive" class="h-3.5 w-3.5"></i>Generate Backup</button>
-            <a href="/backup-wizard" class="fp-btn-plain" style="display:inline-flex;align-items:center">Back</a>
+            <input type="hidden" name="step" value="3">
+            <input type="hidden" name="action" value="backup">
+            <input type="hidden" name="kind" value="full">
+            <button type="submit" class="fpcp-btn is-primary">Generate Full Backup</button>
           </form>
         </div>
-      </section>
+        <div>
+          <h3 class="fpcp-h3">Partial Backup</h3>
+          <p class="fpcp-intro">Choose the part of your account you want to download.</p>
+          <form method="post" action="/backup-wizard" class="fpcp-inlineform" style="margin-bottom:10px">
+            <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+            <input type="hidden" name="step" value="3">
+            <input type="hidden" name="action" value="backup">
+            <input type="hidden" name="kind" value="home">
+            <button type="submit" class="fpcp-btn is-primary">Home Directory</button>
+          </form>
+          <form method="post" action="/backup-wizard" class="fpcp-form" style="max-width:420px">
+            <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+            <input type="hidden" name="step" value="3">
+            <input type="hidden" name="action" value="backup">
+            <input type="hidden" name="kind" value="db">
+            <label for="bw-db">Database</label>
+            <select id="bw-db" name="db" class="fpcp-input" <?= $dbs === [] ? 'disabled' : '' ?>>
+              <?php foreach ($dbs as $d): ?>
+                <option value="<?= (int)$d['id'] ?>"><?= $e(MariaDb::physDb($username, (string)$d['name'])) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <button type="submit" class="fpcp-btn is-primary" <?= $dbs === [] ? 'disabled' : '' ?>>Database</button>
+          </form>
+          <?php if ($dbs === []): ?><p class="fpcp-hint">You do not have any databases yet.</p><?php endif; ?>
+        </div>
+      </div>
+      <p><a href="/backup-wizard" class="fpcp-back"><i data-lucide="circle-arrow-left" class="h-3.5 w-3.5"></i>Back</a></p>
+
+    <?php elseif ($step === 2 && $action === 'restore'): ?>
+      <h2 class="fpcp-h2">Step 2: Select Restore Type</h2>
+      <div class="fpcp-two-col">
+        <div>
+          <h3 class="fpcp-h3">Restore a Home Directory Backup</h3>
+          <form method="post" action="/backup-wizard" enctype="multipart/form-data" class="fpcp-restoreform">
+            <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+            <input type="hidden" name="step" value="3">
+            <input type="hidden" name="action" value="restore">
+            <input type="hidden" name="kind" value="home">
+            <input type="file" name="archive" required accept=".tar.gz,.tgz,.tar,application/gzip,application/x-tar">
+            <button type="submit" class="fpcp-btn is-primary">Upload</button>
+          </form>
+          <p class="fpcp-hint">Restores a <code>.tar.gz</code> home directory backup into <code>/var/www/<?= $e($username) ?></code>.</p>
+        </div>
+        <div>
+          <h3 class="fpcp-h3">Restore a Database Backup</h3>
+          <form method="post" action="/backup-wizard" enctype="multipart/form-data" class="fpcp-restoreform">
+            <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+            <input type="hidden" name="step" value="3">
+            <input type="hidden" name="action" value="restore">
+            <input type="hidden" name="kind" value="db">
+            <select name="db" class="fpcp-input" <?= $dbs === [] ? 'disabled' : '' ?>>
+              <?php foreach ($dbs as $d): ?>
+                <option value="<?= (int)$d['id'] ?>"><?= $e(MariaDb::physDb($username, (string)$d['name'])) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <input type="file" name="sqlfile" required accept=".sql,.gz" <?= $dbs === [] ? 'disabled' : '' ?>>
+            <button type="submit" class="fpcp-btn is-primary" <?= $dbs === [] ? 'disabled' : '' ?>>Upload</button>
+          </form>
+          <p class="fpcp-hint">Imports a <code>.sql</code> or <code>.sql.gz</code> dump into the selected database.</p>
+        </div>
+      </div>
+      <p><a href="/backup-wizard" class="fpcp-back"><i data-lucide="circle-arrow-left" class="h-3.5 w-3.5"></i>Back</a></p>
 
     <?php else: ?>
-      <section class="fp-fm-pane">
-        <div class="fp-fm-toolbar"><b class="fp-tb">Step 3 — Done</b></div>
-        <div class="p-4 space-y-3">
-          <p class="text-sm text-slate-700"><?= $e((string)($ok ?: 'Backup finished.')) ?></p>
-          <a href="/backup-wizard" class="btn-primary h-8 px-3 text-xs inline-flex items-center">Create another backup</a>
-        </div>
-      </section>
+      <h2 class="fpcp-h2">Step 3: <?= $action === 'restore' ? 'Restore' : 'Download' ?></h2>
+      <?php if ($result === null): ?>
+        <p class="fpcp-intro">Nothing to show yet.</p>
+      <?php elseif (!empty($result['ok'])): ?>
+        <div class="fpcp-alert is-ok"><?= $e((string)($result['message'] ?? 'Done.')) ?></div>
+        <?php if (!empty($result['download'])): ?>
+          <p><a href="<?= $e((string)$result['download']) ?>" class="fpcp-btn is-primary"><i data-lucide="download" class="h-3.5 w-3.5"></i>Download Backup</a></p>
+          <p class="fpcp-hint">If the download does not start automatically, click the button above.</p>
+        <?php endif; ?>
+      <?php else: ?>
+        <div class="fpcp-alert is-error"><?= $e((string)($result['message'] ?? 'Operation failed.')) ?></div>
+      <?php endif; ?>
+      <p><a href="/backup-wizard" class="fpcp-btn is-soft"><i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>Start Over</a></p>
     <?php endif; ?>
-
-    <section class="fp-fm-pane">
-      <div class="fp-fm-toolbar"><b class="fp-tb">Existing backups</b></div>
-      <table class="fp-fm-table">
-        <thead><tr><th>Backup</th><th class="c-size">Size</th><th class="c-date">Created</th></tr></thead>
-        <tbody>
-          <?php if ($items === []): ?><tr><td colspan="3" class="is-empty">No backups yet.</td></tr><?php endif; ?>
-          <?php foreach (array_slice($items, 0, 10) as $it): ?>
-            <tr class="fm-item">
-              <td class="c-name"><i data-lucide="archive" class="fp-fm-icon"></i><?= $e((string)$it['name']) ?></td>
-              <td class="c-size"><?= $e((string)$it['size_human']) ?></td>
-              <td class="c-date"><?= $e((string)$it['created_utc']) ?></td>
-            </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
-    </section>
   </div>
 </main>
+<script src="/assets/js/files-db.js?v=<?= $assetV ?>"></script>
 </body>
+</html>

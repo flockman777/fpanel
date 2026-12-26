@@ -2,5 +2,6 @@
 # Only the helper runs as root; it validates names and paths itself.
 www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-ftp add *, \
     /usr/local/sbin/fpanel-ftp pass *, \
+    /usr/local/sbin/fpanel-ftp quota *, \
     /usr/local/sbin/fpanel-ftp del *, \
     /usr/local/sbin/fpanel-ftp list

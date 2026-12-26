@@ -252,6 +252,21 @@ final class Postgres
         return ['ok' => true, 'error' => null];
     }
 
+    /** Re-apply every stored explicit grant (Synchronize Grants button). */
+    public static function synchronizeGrants(string $username): array
+    {
+        if (!self::serviceActive()) {
+            return ['ok' => false, 'error' => 'PostgreSQL is stopped. Start it first.'];
+        }
+        $count = 0;
+        foreach (self::grants($username) as $g) {
+            if (($g['role'] ?? '') === 'PUBLIC') { continue; }
+            $r = self::helper(['grant', (string)$g['db'], (string)$g['role'], (string)$g['priv']]);
+            if ($r['ok']) { $count++; }
+        }
+        return ['ok' => true, 'error' => null, 'count' => $count];
+    }
+
     /**
      * Run one SQL statement from the browser as the selected database owner.
      * @return array{ok:bool,out:string,error:?string}

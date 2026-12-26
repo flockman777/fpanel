@@ -3349,6 +3349,152 @@ wppost "$BASE/valkey" --data-urlencode "action=memory" --data-urlencode "memory_
 sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; \Fpanel\Service\PageCache::purge("wp28.test"); \Fpanel\Service\PageCache::purge("wp28b.test");' 2>/dev/null || true
 eq "wp28: valkey test process stopped" "$(pgrep -af 'valkey-server unixsocket:/var/www/admin/.local/apps/run/valkey.sock' | grep -vc 'bash -c')" "0"
 sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; \Fpanel\Database\Connection::run("DELETE FROM wp_templates"); \Fpanel\Database\Connection::run("DELETE FROM settings WHERE key LIKE ?", ["wp_plugin_set:%"]);' 2>/dev/null || true
+# --- 29. Files, Databases, Security, Metrics, Preferences, Advanced --------
+echo "== 29. Files / Databases / Security / Metrics / Preferences / Advanced =="
+FDJ=fd29
+postf(){ local j="$1"; shift; curl -s -L -b "$(jar "$j")" -c "$(jar "$j")" -w '\nFINALURL=%{url_effective}\n' "$@"; }
+curl -s -b "$(jar $FDJ)" -c "$(jar $FDJ)" -o /dev/null "$BASE/login"
+curl -s -b "$(jar $FDJ)" -c "$(jar $FDJ)" -o /dev/null \
+  --data-urlencode "_csrf=$(csrf $FDJ)" --data-urlencode "username=admin" --data-urlencode "password=$ADMIN_PW" "$BASE/login"
+eq "fd29: admin login" "$(getc $FDJ "$BASE/dashboard")" 200
+SQ29(){ sudo -u www-data php /tmp/q.php "$1" 2>/dev/null; }
+for u in /files-overview /directory-privacy /disk-usage /webdisk /ftp-accounts /backups /backup-wizard \
+         /databases-overview /databases /databases/wizard "/databases?privileges=1&db=1&user=1" /remote-mysql /postgres /postgres-wizard \
+         /security-overview /ssh-access /ssh-keys /api-tokens /modsecurity /ip-blocker /hotlink /two-factor /leech-protection /security-scanner \
+         /metrics-overview /visitors "/visitors?domain=wp.fpanel.my.id" /bandwidth /errors /raw-access /site-quality /awstats /usage "/usage?tab=current" \
+         /preferences-overview /account-preferences /contact-information /password-security /change-language /user-manager \
+         /advanced-overview /terminal /cron /track-dns /indexes "/error-pages?domain=wp.fpanel.my.id" /mime-types /apache-handlers /server-info; do
+  eq "fd29: page $u -> 200" "$(getc $FDJ "$BASE$u")" 200
+done
+eq "fd29: phpPgAdmin package page -> 200" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/phppgadmin/")" 200
+has "fd29: dashboard right sidebar General Information" "$(body $FDJ "$BASE/dashboard")" 'General Information'
+has "fd29: dashboard right sidebar Statistics" "$(body $FDJ "$BASE/dashboard")" 'Database Disk Usage'
+has "fd29: server-info lists FPanel Version" "$(body $FDJ "$BASE/server-info")" 'FPanel Version'
+has "fd29: files overview has JetBackup tile" "$(body $FDJ "$BASE/files-overview")" 'JetBackup 5'
+has "fd29: databases overview has phpPgAdmin tile" "$(body $FDJ "$BASE/databases-overview")" '/phppgadmin/'
+has "fd29: security overview replaces Imunify with ClamAV" "$(body $FDJ "$BASE/security-overview")" 'ClamAV Malware Scanner'
+
+# CSRF checks
+eq "fd29: CSRF api token create -> 419" "$(code $FDJ -d "name=x" "$BASE/api-tokens/create")" 419
+eq "fd29: CSRF hotlink save -> 419" "$(code $FDJ -d "domain_id=1" "$BASE/hotlink/save")" 419
+eq "fd29: CSRF modsec toggle -> 419" "$(code $FDJ -d "id=1&state=1" "$BASE/modsecurity/toggle")" 419
+eq "fd29: CSRF leech save -> 419" "$(code $FDJ -d "rel=x" "$BASE/leech-protection/save")" 419
+eq "fd29: CSRF indexes save -> 419" "$(code $FDJ -d "rel=x" "$BASE/indexes/save")" 419
+eq "fd29: CSRF preferences language -> 419" "$(code $FDJ -d "lang=id" "$BASE/change-language")" 419
+eq "fd29: CSRF mime add -> 419" "$(code $FDJ -d "type=application/x-a&ext=a" "$BASE/mime-types")" 419
+eq "fd29: CSRF apache handler add -> 419" "$(code $FDJ -d "handler=x&ext=.x" "$BASE/apache-handlers")" 419
+
+# API token create + bulk revoke
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)" --data-urlencode "name=fd29-token" --data-urlencode "expires_days=30" "$BASE/api-tokens/create")
+has "fd29: api token created shows secret once" "$LOC" 'fp_'
+FTID=$(SQ29 "SELECT id FROM api_tokens WHERE name='fd29-token'")
+eq "fd29: api token stored encrypted hash" "$(SQ29 "SELECT COUNT(*) FROM api_tokens WHERE id=$FTID AND length(token_hash)=64")" 1
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)" --data-urlencode "ids[]=$FTID" "$BASE/api-tokens/revoke")
+has "fd29: api token bulk revoke ok" "$LOC" 'ok='
+eq "fd29: api token removed" "$(SQ29 "SELECT COUNT(*) FROM api_tokens WHERE id=$FTID")" 0
+
+# Preferences / language / password
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)&lang=id" "$BASE/change-language")
+has "fd29: change language ok" "$LOC" 'ok='
+eq "fd29: language stored id" "$(SQ29 "SELECT language FROM users WHERE username='admin'")" "id"
+postf $FDJ -o /dev/null -d "_csrf=$(csrf $FDJ)&lang=en" "$BASE/change-language"
+eq "fd29: language restored en" "$(SQ29 "SELECT language FROM users WHERE username='admin'")" "en"
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)&old=wrong-current&new=NewPass#2026&new2=NewPass#2026" "$BASE/password-security/save")
+has "fd29: wrong current password rejected" "$LOC" 'err='
+postf $FDJ -o /dev/null -d "_csrf=$(csrf $FDJ)&push_token=fd29-token&secondary=" "$BASE/account-preferences/push"
+has "fd29: push token saved in preferences" "$(SQ29 "SELECT prefs_json FROM user_preferences WHERE user_id=1")" 'fd29-token'
+postf $FDJ -o /dev/null -d "_csrf=$(csrf $FDJ)&push_token=&secondary=" "$BASE/account-preferences/push"
+
+# User manager create/update/password/delete
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)" --data-urlencode "username=fd29u" --data-urlencode "email=fd29u@example.test" --data-urlencode "role=user" --data-urlencode "password=StrongPass29x" "$BASE/user-manager/create")
+has "fd29: user manager create" "$LOC" 'ok='
+FUID=$(SQ29 "SELECT id FROM users WHERE username='fd29u'")
+gt "fd29: temp user created" "${FUID:-0}" 0
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)&id=$FUID" --data-urlencode "email=fd29u2@example.test" --data-urlencode "role=user" --data-urlencode "status=active" "$BASE/user-manager/update")
+has "fd29: user manager update email" "$LOC" 'ok='
+eq "fd29: temp user email updated" "$(SQ29 "SELECT email FROM users WHERE id=$FUID")" "fd29u2@example.test"
+postf $FDJ -o /dev/null -d "_csrf=$(csrf $FDJ)&id=$FUID" --data-urlencode "password=AnotherPass29y" "$BASE/user-manager/password"
+eq "fd29: user manager password hash changed" "$(sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; $h=Fpanel\Database\Connection::value("SELECT password_hash FROM users WHERE username=\"fd29u\""); echo Fpanel\Auth\PasswordHasher::verify("AnotherPass29y",(string)$h)?"yes":"no";' 2>/dev/null)" "yes"
+postf $FDJ -o /dev/null -d "_csrf=$(csrf $FDJ)&id=$FUID" "$BASE/user-manager/delete"
+eq "fd29: user manager delete temp user" "$(SQ29 "SELECT COUNT(*) FROM users WHERE username='fd29u'")" 0
+
+# Advanced: MIME + Apache handler + cron + indexes/hotlink/leech on temp domain
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)&type=application/x-fd29&ext=fd29" "$BASE/mime-types")
+has "fd29: mime add ok" "$LOC" 'ok='
+eq "fd29: mime persisted" "$(sudo -u www-data grep -c 'application/x-fd29' /var/lib/fpanel/mime-types.conf 2>/dev/null || echo 0)" 1
+postf $FDJ -o /dev/null -d "_csrf=$(csrf $FDJ)&type=application/x-fd29" "$BASE/mime-types/delete"
+eq "fd29: mime deleted" "$(sudo -u www-data grep -c 'application/x-fd29' /var/lib/fpanel/mime-types.conf 2>/dev/null || true)" 0
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)&handler=fd29-handler&ext=.fd29" "$BASE/apache-handlers")
+has "fd29: apache handler add ok" "$LOC" 'ok='
+postf $FDJ -o /dev/null -d "_csrf=$(csrf $FDJ)&handler=fd29-handler" "$BASE/apache-handlers/delete"
+eq "fd29: apache handler deleted" "$(grep -c 'fd29-handler' /srv/fpanel/var/apache-handlers.json 2>/dev/null || true)" 0
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)" --data-urlencode "name=fd29cron" --data-urlencode "command=echo fd29" --data-urlencode "schedule=*/5 * * * *" "$BASE/cron/create")
+has "fd29: cron create ok" "$LOC" 'ok='
+FCID=$(SQ29 "SELECT id FROM cron_jobs WHERE name='fd29cron'")
+postf $FDJ -o /dev/null -d "_csrf=$(csrf $FDJ)&id=$FCID" "$BASE/cron/delete"
+eq "fd29: cron deleted" "$(SQ29 "SELECT COUNT(*) FROM cron_jobs WHERE name='fd29cron'")" 0
+
+# temp domain for secure folder features
+sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; $r=Fpanel\Service\DomainManager::create(1,"admin","fd29.test","php",null,false); if(!$r["ok"]){fwrite(STDERR,$r["error"]); exit(1);}' 2>/dev/null
+FD29D=$(SQ29 "SELECT id FROM domains WHERE name='fd29.test'")
+gt "fd29: temp domain created" "${FD29D:-0}" 0
+FD29DOC=$(SQ29 "SELECT docroot FROM domains WHERE id=$FD29D")
+sudo -u www-data mkdir -p "$FD29DOC/priv" "$FD29DOC/idx" 2>/dev/null || mkdir -p "$FD29DOC/priv" "$FD29DOC/idx"
+printf 'ok' > "$FD29DOC/priv/index.html"; printf 'A' > "$FD29DOC/idx/a.txt"; chown -R www-data:www-data "$FD29DOC/priv" "$FD29DOC/idx"
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)&domain_id=$FD29D&enabled=1" "$BASE/hotlink/toggle")
+has "fd29: hotlink enable ok" "$LOC" 'ok='
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)&domain_id=$FD29D" --data-urlencode "urls=http://allowed.test" --data-urlencode "extensions=jpg,png" --data-urlencode "redirect_url=https://example.com/x" "$BASE/hotlink/save")
+has "fd29: hotlink settings saved" "$LOC" 'ok='
+has "fd29: vhost has hotlink redirect" "$(cat /etc/nginx/sites-available/fpanel-domains/fd29.test.conf)" 'return 302 "https://example.com/x"'
+LOC=$(postf $FDJ --data-urlencode "_csrf=$(csrf $FDJ)" --data-urlencode "rel=fd29.test/public/idx" --data-urlencode "index_type=name" "$BASE/indexes/save")
+has "fd29: index type saved" "$LOC" 'ok='
+has "fd29: vhost has autoindex" "$(cat /etc/nginx/sites-available/fpanel-domains/fd29.test.conf)" 'autoindex on'
+LOC=$(postf $FDJ --data-urlencode "_csrf=$(csrf $FDJ)" --data-urlencode "rel=fd29.test/public/priv" --data-urlencode "index_type=none" "$BASE/indexes/save")
+postf $FDJ -o /dev/null --data-urlencode "_csrf=$(csrf $FDJ)" --data-urlencode "rel=fd29.test/public/priv" --data-urlencode "index_type=inherit" "$BASE/indexes/save"
+LOC=$(postf $FDJ --data-urlencode "_csrf=$(csrf $FDJ)" --data-urlencode "rel=fd29.test/public/priv" --data-urlencode "protect=1" --data-urlencode "label=FD29 Area" --data-urlencode "user=visitor" --data-urlencode "pass=Secret29" "$BASE/directory-privacy")
+has "fd29: directory privacy protect" "$LOC" 'ok='
+LOC=$(postf $FDJ --data-urlencode "_csrf=$(csrf $FDJ)" --data-urlencode "rel=fd29.test/public/priv" --data-urlencode "max_logins=3" --data-urlencode "redirect_url=https://example.com/leech" --data-urlencode "disable_compromised=1" "$BASE/leech-protection/save")
+has "fd29: leech protection saved" "$LOC" 'ok='
+has "fd29: vhost has leech auth_request" "$(cat /etc/nginx/sites-available/fpanel-domains/fd29.test.conf)" 'auth_request /_fpanel_leech_'
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)" --data-urlencode "rel=fd29.test/public/priv" "$BASE/leech-protection/disable")
+has "fd29: leech protection disabled" "$LOC" 'ok='
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)" --data-urlencode "rel=fd29.test/public/priv" "$BASE/directory-privacy")
+has "fd29: directory privacy unprotect" "$LOC" 'ok='
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)&id=$FD29D&state=1" "$BASE/modsecurity/toggle")
+has "fd29: modsec toggle on" "$LOC" 'ok='
+eq "fd29: modsec stored on" "$(SQ29 "SELECT modsec FROM domain_features WHERE domain_id=$FD29D")" "1"
+postf $FDJ -o /dev/null -d "_csrf=$(csrf $FDJ)&id=$FD29D&state=0" "$BASE/modsecurity/toggle"
+LOC=$(postf $FDJ -d "_csrf=$(csrf $FDJ)&domain_id=$FD29D" --data-urlencode "email=fd29@example.test" --data-urlencode "agree=1" "$BASE/site-quality")
+has "fd29: site quality project created" "$LOC" 'ok='
+eq "fd29: site quality row stored" "$(SQ29 "SELECT COUNT(*) FROM site_quality_projects WHERE domain_id=$FD29D")" 1
+# cleanup domain features
+postf $FDJ -o /dev/null -d "_csrf=$(csrf $FDJ)&domain_id=$FD29D&extensions=jpg&urls=" "$BASE/hotlink/save" 2>/dev/null || true
+sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; use Fpanel\Database\Connection; use Fpanel\Service\DomainManager; $r=Connection::one("SELECT id FROM domains WHERE name=\"fd29.test\""); if($r){ DomainManager::delete(1,"admin",(int)$r["id"]); } Connection::run("DELETE FROM site_quality_projects WHERE user_id=1 AND email=\"fd29@example.test\"");' 2>/dev/null || true
+rm -rf /var/www/admin/fd29.test 2>/dev/null || true
+eq "fd29: temp domain removed" "$(SQ29 "SELECT COUNT(*) FROM domains WHERE name='fd29.test'")" 0
+
+# SSH key add/remove through UI
+B29=$(sudo -u www-data sudo -n /usr/local/sbin/fpanel-sshkeys list | wc -l)
+postf $FDJ -o /dev/null --data-urlencode "_csrf=$(csrf $FDJ)" --data-urlencode "key=ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl fd29-test" "$BASE/ssh-keys"
+L29=$(sudo -u www-data sudo -n /usr/local/sbin/fpanel-sshkeys list | grep 'fd29-test' | cut -f1 | head -1)
+gt "fd29: ssh key added" "${L29:-0}" 0
+postf $FDJ -o /dev/null -d "_csrf=$(csrf $FDJ)&line=$L29" "$BASE/ssh-keys/remove"
+eq "fd29: ssh key removed" "$(sudo -u www-data sudo -n /usr/local/sbin/fpanel-sshkeys list | wc -l)" "$B29"
+
+# Partial DB backup + restore via HTTP
+sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; use Fpanel\Service\MariaDb; use Fpanel\Database\Connection; $old=Connection::one("SELECT id FROM databases WHERE name=\"fd29db\""); if($old) MariaDb::delete("admin",(int)$old["id"]); MariaDb::createDatabaseOnly("admin","fd29db");' 2>/dev/null
+FDB29=$(SQ29 "SELECT id FROM databases WHERE name='fd29db'")
+mariadb admin_fd29db -e "CREATE TABLE t (v VARCHAR(10)); INSERT INTO t VALUES ('before');" 2>/dev/null
+curl -s -b "$(jar $FDJ)" -c "$(jar $FDJ)" -o "$TMP/fd29.sql.gz" -d "_csrf=$(csrf $FDJ)&db=$FDB29" "$BASE/backups/partial/db"
+eq "fd29: partial db dump gz valid" "$(gzip -t "$TMP/fd29.sql.gz" 2>/dev/null && echo yes || echo no)" yes
+mariadb admin_fd29db -e "DROP TABLE t;" 2>/dev/null
+curl -s -b "$(jar $FDJ)" -c "$(jar $FDJ)" -L -F "_csrf=$(csrf $FDJ)" -F "db=$FDB29" -F "sqlfile=@$TMP/fd29.sql.gz" -o "$TMP/fd29-restore.out" "$BASE/backups/partial/db/restore"
+has "fd29: partial db restore ok" "$(cat "$TMP/fd29-restore.out")" 'Database backup restored.'
+eq "fd29: restored table data" "$(mariadb -N admin_fd29db -e 'SELECT v FROM t WHERE v="before"' 2>/dev/null)" "before"
+sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; use Fpanel\Service\MariaDb; use Fpanel\Database\Connection; $old=Connection::one("SELECT id FROM databases WHERE name=\"fd29db\""); if($old) MariaDb::delete("admin",(int)$old["id"]);' 2>/dev/null
+rm -f "$TMP/fd29.sql.gz" "$TMP/fd29-restore.out"
+sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; \Fpanel\Database\Connection::run("DELETE FROM user_preferences WHERE user_id=1"); \Fpanel\Database\Connection::run("DELETE FROM dir_indexes"); \Fpanel\Database\Connection::run("DELETE FROM dir_privacy"); \Fpanel\Database\Connection::run("DELETE FROM leech_rules");' 2>/dev/null || true
+
 $FP user:delete "$U3" >/dev/null 2>&1
 
 restore_quota

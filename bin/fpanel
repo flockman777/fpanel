@@ -215,6 +215,60 @@ switch ($cmd) {
         if ($wpCols !== [] && !in_array('in_dir', $wpCols, true)) {
             Connection::pdo()->exec("ALTER TABLE wp_sites ADD COLUMN in_dir TEXT NOT NULL DEFAULT ''");
         }
+        $dpCols = array_column(Connection::all('PRAGMA table_info(dir_privacy)'), 'name');
+        if ($dpCols !== [] && !in_array('label', $dpCols, true)) {
+            Connection::pdo()->exec("ALTER TABLE dir_privacy ADD COLUMN label TEXT NOT NULL DEFAULT ''");
+        }
+        $ftpCols = array_column(Connection::all('PRAGMA table_info(ftp_accounts)'), 'name');
+        if ($ftpCols !== []) {
+            if (!in_array('domain_id', $ftpCols, true)) {
+                Connection::pdo()->exec('ALTER TABLE ftp_accounts ADD COLUMN domain_id INTEGER REFERENCES domains(id) ON DELETE SET NULL');
+            }
+            if (!in_array('rel_dir', $ftpCols, true)) {
+                Connection::pdo()->exec("ALTER TABLE ftp_accounts ADD COLUMN rel_dir TEXT NOT NULL DEFAULT ''");
+            }
+            if (!in_array('quota_mb', $ftpCols, true)) {
+                Connection::pdo()->exec('ALTER TABLE ftp_accounts ADD COLUMN quota_mb INTEGER NOT NULL DEFAULT 0');
+            }
+        }
+        Connection::pdo()->exec(
+            "CREATE TABLE IF NOT EXISTS webdisk_accounts ("
+            . "id INTEGER PRIMARY KEY,"
+            . "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
+            . "name TEXT NOT NULL UNIQUE,"
+            . "domain_id INTEGER REFERENCES domains(id) ON DELETE SET NULL,"
+            . "rel_dir TEXT NOT NULL,"
+            . "permissions TEXT NOT NULL DEFAULT 'rw' CHECK (permissions IN ('rw','ro')),"
+            . "password_hash TEXT NOT NULL DEFAULT '',"
+            . "created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+        );
+        $apiCols = array_column(Connection::all('PRAGMA table_info(api_tokens)'), 'name');
+        if ($apiCols !== [] && !in_array('expires_at', $apiCols, true)) {
+            Connection::pdo()->exec('ALTER TABLE api_tokens ADD COLUMN expires_at TEXT');
+        }
+        // Allow the same database username to be attached to more than one database.
+        $dbuSql = (string)Connection::value("SELECT sql FROM sqlite_master WHERE type='table' AND name='db_users'");
+        if ($dbuSql !== '' && str_contains($dbuSql, 'UNIQUE (name, host)')) {
+            Connection::pdo()->exec('PRAGMA foreign_keys=OFF');
+            Connection::pdo()->exec(
+                "CREATE TABLE IF NOT EXISTS db_users_new ("
+                . "id INTEGER PRIMARY KEY,"
+                . "database_id INTEGER NOT NULL REFERENCES databases(id) ON DELETE CASCADE,"
+                . "name TEXT NOT NULL,"
+                . "password_hash TEXT NOT NULL,"
+                . "host TEXT NOT NULL DEFAULT 'localhost',"
+                . "privileges TEXT NOT NULL DEFAULT 'ALL PRIVILEGES',"
+                . "UNIQUE (database_id, name, host))"
+            );
+            Connection::pdo()->exec('INSERT OR IGNORE INTO db_users_new (id, database_id, name, password_hash, host, privileges) SELECT id, database_id, name, password_hash, host, privileges FROM db_users');
+            Connection::pdo()->exec('DROP TABLE db_users');
+            Connection::pdo()->exec('ALTER TABLE db_users_new RENAME TO db_users');
+            Connection::pdo()->exec('PRAGMA foreign_keys=ON');
+        }
+        $wdCols = array_column(Connection::all('PRAGMA table_info(webdisk_accounts)'), 'name');
+        if ($wdCols !== [] && !in_array('password_hash', $wdCols, true)) {
+            Connection::pdo()->exec("ALTER TABLE webdisk_accounts ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''");
+        }
         out("OK schema applied");
         break;
 

@@ -88,7 +88,7 @@ $palette = ['#2f8bd0', '#e08a2f', '#7c5cd6', '#2f9e62', '#d9534f', '#3a9fb5', '#
                   </form>
                 </td>
                 <td class="wps-col-del">
-                  <form method="post" action="/wordpress/<?= (int)$modalId ?>/plugins/delete" data-wps-confirm="Delete plugin <?= $e($title) ?>? Its files will be removed." style="display:inline">
+                  <form method="post" action="/wordpress/<?= (int)$modalId ?>/plugins/delete" data-confirm="Delete plugin <?= $e($title) ?>? Its files will be removed." data-confirm-title="Delete plugin" data-confirm-ok="Delete" data-confirm-danger="1" style="display:inline">
                     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
                     <input type="hidden" name="slug" value="<?= $e($slug) ?>">
                     <button title="Delete <?= $e($title) ?>"><i data-lucide="trash"></i></button>

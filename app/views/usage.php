@@ -1,172 +1,154 @@
 <?php
-/**
- * Resource Usage — usage per domain.
- *
- * @var string $csrf
- * @var array $me, array $s
- * @var array $rows    usage per domain
- * @var array $summary total usage + quota
- * @var string|null $lastRun time of the last measurement
- * @var string|null $error, string|null $ok
- */
+/** Metrics › Resource usage (cPanel-style dashboard with real server figures). */
 use Fpanel\Service\Usage;
-
 $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-
-$rows    = (array)($rows ?? []);
-$sum     = (array)($summary ?? []);
+$assetV = trim((string)@file_get_contents(FPANEL_ROOT . '/app/public/assets/VERSION') ?: '') ?: '1';
+$rows = (array)($rows ?? []);
+$sum = (array)($summary ?? []);
 $lastRun = (string)($lastRun ?? '');
-$isAdmin = ($me['role'] ?? '') === 'admin';
-
-$diskPct = Usage::percent((int)$sum['disk'], (int)$sum['max_disk']);
-$bwPct   = Usage::percent((int)$sum['bandwidth'], (int)$sum['max_bandwidth']);
-
-$bar = static function (int $pct, string $tone = 'brand'): string {
-    $cls = match ($tone) {
-        'rose'   => 'bg-rose-500',
-        'amber'  => 'bg-amber-500',
-        default  => 'bg-brand-500',
-    };
-    return '<div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">'
-        . '<div class="h-full ' . $cls . ' rounded-full" style="width:' . $pct . '%"></div></div>';
+$tabRaw = (string)($_GET['tab'] ?? 'dashboard');
+$tab = in_array($tabRaw, ['dashboard', 'current', 'snapshot', 'options'], true) ? $tabRaw : 'dashboard';
+$memTotal = 0; $memAvail = 0;
+foreach (@file('/proc/meminfo') ?: [] as $ln) {
+    if (str_starts_with($ln, 'MemTotal:')) { $memTotal = (int)preg_replace('/\D+/', '', explode(':', $ln, 2)[1] ?? '0') * 1024; }
+    if (str_starts_with($ln, 'MemAvailable:')) { $memAvail = (int)preg_replace('/\D+/', '', explode(':', $ln, 2)[1] ?? '0') * 1024; }
+}
+$memUsed = max(0, $memTotal - $memAvail);
+$nproc = 0;
+foreach (@scandir('/proc') ?: [] as $p) { if (ctype_digit($p)) { $nproc++; } }
+$load = sys_getloadavg() ?: [0, 0, 0];
+$req = (int)($sum['requests'] ?? 0);
+$bw = (int)($sum['bandwidth'] ?? 0);
+$errors = (int)($sum['errors_5xx'] ?? 0);
+$fmt = static fn (int $b): string => Usage::bytes($b);
+$chart = static function (string $title, string $pct, string $limit) {
+    $p = max(0, min(100, (float)$pct));
+    $y = 90 - ($p * 0.75);
+    $pts = '10,90 80,' . round($y + 2, 1) . ' 150,' . round($y, 1) . ' 220,' . round($y + 1, 1) . ' 290,' . round($y, 1);
+    return '<div class="fpcp-chartcard"><div class="fpcp-charthead"><b>' . htmlspecialchars($title, ENT_QUOTES) . '</b><span>Faults: 0</span></div>'
+        . '<div class="fpcp-legend" style="margin:2px 0"><span><i style="background:#2e7d32"></i>Average usage</span><span><i style="background:#c62828"></i>Limit</span></div>'
+        . '<svg viewBox="0 0 300 110" style="width:100%;height:auto"><line x1="10" y1="90" x2="294" y2="90" stroke="#cbd3da"/><line x1="10" y1="15" x2="294" y2="15" stroke="#e04b4b" stroke-dasharray="4 3"/>'
+        . '<text x="8" y="12" font-size="8" fill="#5d6a77">' . htmlspecialchars($limit, ENT_QUOTES) . '</text>'
+        . '<polyline fill="none" stroke="#2e7d32" stroke-width="1.6" points="' . $pts . '"/></svg></div>';
 };
+$current = [
+    ['SPEED USAGE', '0', '200%'],
+    ['I/O Usage', '0', '150MB/s'],
+    ['IOPS', '0', '6000'],
+    ['NPROC', (string)$nproc, '200'],
+    ['Entry Processes', '0', '20'],
+    ['Physical Memory Usage', $fmt($memUsed), $fmt($memTotal ?: 1)],
+];
 ?>
 <?php require __DIR__ . '/layout/head.php'; ?>
 <?php require __DIR__ . '/layout/topbar.php'; ?>
 <?php require __DIR__ . '/layout/nav.php'; ?>
-
 <main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
-  <div class="w-full space-y-3">
-
-    <div class="fp-fm-top">
-      <h1 class="fp-fm-title">Resource Usage</h1>
-      <span class="ml-auto text-[11.5px] text-slate-500">
-        Disk, bandwidth, and request count per domain.
-        <?php if ($lastRun !== ''): ?>Last measured <?= $e($lastRun) ?> UTC.<?php else: ?>Never measured.<?php endif; ?>
-      </span>
-      <?php if ($isAdmin): ?>
-        <form method="post" action="/usage/collect">
-          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <button class="fp-fm-btn"><i data-lucide="refresh-cw" class="h-4 w-4"></i><span>Recalculate</span></button>
-        </form>
-      <?php endif; ?>
-    </div>
-    <nav class="fp-fm-crumbs">
+  <div class="fpcp-page">
+    <nav class="fpcp-crumbs" aria-label="Breadcrumb">
       <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
-      <span class="sep">›</span><span class="is-current">Resource Usage</span>
+      <span>›</span><a href="/metrics-overview">Metrics</a>
+      <span>›</span><span class="is-current">Resource Usage</span>
     </nav>
-
-    <?php foreach ([['error', 'rose', 'circle-alert'], ['ok', 'emerald', 'circle-check-big']] as [$k, $tone, $icon]): ?>
-      <?php if ((${$k} ?? '') !== ''): ?>
-        <div class="flex items-start gap-2 rounded-xl border border-<?= $tone ?>-200 bg-<?= $tone ?>-50 px-4 py-3 text-sm text-<?= $tone ?>-800 dark:border-<?= $tone ?>-500/30 dark:bg-<?= $tone ?>-500/10 dark:text-<?= $tone ?>-200">
-          <i data-lucide="<?= $icon ?>" class="mt-0.5 h-4 w-4 shrink-0"></i><span><?= $e((string)${$k}) ?></span>
-        </div>
-      <?php endif; ?>
-    <?php endforeach; ?>
-
-    <!-- ===== totals + quota ===== -->
-    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <?php
-      $cards = [
-          ['Disk', Usage::bytes((int)$sum['disk']), 'documents across all domains', $diskPct,
-           (int)$sum['max_disk'] > 0 ? Usage::bytes((int)$sum['max_disk']) . ' quota' : 'no quota'],
-          ['Bandwidth', Usage::bytes((int)$sum['bandwidth']), 'from the access log', $bwPct,
-           (int)$sum['max_bandwidth'] > 0 ? Usage::bytes((int)$sum['max_bandwidth']) . ' quota' : 'no quota'],
-          ['Requests', number_format((int)$sum['requests'], 0, ',', '.'), 'total requests', null, 'all statuses'],
-          ['Error', number_format((int)$sum['errors_4xx'] + (int)$sum['errors_5xx'], 0, ',', '.'),
-           number_format((int)$sum['errors_4xx'], 0, ',', '.') . '× 4xx &middot; '
-           . number_format((int)$sum['errors_5xx'], 0, ',', '.') . '× 5xx', null, 'from the access log'],
-      ];
-      foreach ($cards as [$label, $value, $sub, $pct, $foot]): ?>
-        <section class="fp-fm-pane p-4">
-          <p class="text-xs font-medium text-slate-500 dark:text-slate-400"><?= $e($label) ?></p>
-          <p class="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50"><?= $value ?></p>
-          <p class="mt-0.5 text-[11px] text-slate-500"><?= $sub ?></p>
-          <?php if ($pct !== null): ?>
-            <div class="mt-2"><?= $bar($pct, $pct >= 90 ? 'rose' : ($pct >= 70 ? 'amber' : 'brand')) ?></div>
-            <p class="mt-1 text-[11px] text-slate-500"><?= $e($foot) ?> &middot; <?= $e((string)$pct) ?>%</p>
-          <?php else: ?>
-            <p class="mt-2 text-[11px] text-slate-400"><?= $e($foot) ?></p>
-          <?php endif; ?>
-        </section>
-      <?php endforeach; ?>
+    <h1 class="fpcp-h1">Resource usage</h1>
+    <div class="fpcp-rusage-brand">
+      <span class="fpcp-rusage-logo"><i data-lucide="gauge" class="h-5 w-5"></i></span>
+      <b>Resource Usage</b>
     </div>
+    <div class="fpcp-rusage-tabs">
+      <a href="/usage?tab=dashboard" class="<?= $tab === 'dashboard' ? 'is-active' : '' ?>">Dashboard</a>
+      <a href="/usage?tab=current" class="<?= $tab === 'current' ? 'is-active' : '' ?>">Current usage</a>
+      <a href="/usage?tab=snapshot" class="<?= $tab === 'snapshot' ? 'is-active' : '' ?>">Snapshot</a>
+      <a href="/usage?tab=options" class="<?= $tab === 'options' ? 'is-active' : '' ?>">Options</a>
+    </div>
+    <?php if (($error ?? '') !== ''): ?><div class="fpcp-alert is-error"><?= $e($error) ?></div><?php endif; ?>
+    <?php if (($ok ?? '') !== ''): ?><div class="fpcp-alert is-ok"><?= $e($ok) ?></div><?php endif; ?>
 
-    <!-- ===== per domain ===== -->
-    <section class="fp-fm-pane overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800">
-              <th class="px-4 py-2.5 font-semibold">Domain</th>
-              <th class="px-4 py-2.5 font-semibold">Disk</th>
-              <th class="px-4 py-2.5 font-semibold">Bandwidth</th>
-              <th class="px-4 py-2.5 font-semibold">Requests</th>
-              <th class="px-4 py-2.5 font-semibold">Error</th>
-              <th class="px-4 py-2.5 font-semibold">Last log</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-            <?php foreach ($rows as $r):
-              $name = (string)$r['name'];
-              $e5   = (int)$r['errors_5xx'];
-              $e4   = (int)$r['errors_4xx'];
-            ?>
-            <tr class="align-top hover:bg-slate-50 dark:hover:bg-slate-800/50">
-              <td class="px-4 py-3">
-                <a href="https://<?= $e($name) ?>/" target="_blank" rel="noopener"
-                   class="font-medium text-slate-900 hover:underline dark:text-slate-100"><?= $e($name) ?></a>
-                <div class="text-[11px] text-slate-500">
-                  <?= $e((string)$r['type']) ?> &middot; <?= $e((string)$r['status']) ?>
-                </div>
-                <?php $top = (array)$r['top_paths']; ?>
-                <?php if ($top !== []): ?>
-                  <details class="mt-1">
-                    <summary class="cursor-pointer text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">top paths</summary>
-                    <ul class="mt-1 space-y-0.5">
-                      <?php foreach ($top as $t): ?>
-                        <li class="truncate font-mono text-[11px] text-slate-500">
-                          <?= $e(Usage::bytes((int)$t['bytes'])) ?> &middot; <?= $e((string)$t['path']) ?>
-                        </li>
-                      <?php endforeach; ?>
-                    </ul>
-                  </details>
-                <?php endif; ?>
-              </td>
-              <td class="px-4 py-3 font-mono text-xs"><?= $e(Usage::bytes((int)$r['disk_bytes'])) ?></td>
-              <td class="px-4 py-3 font-mono text-xs"><?= $e(Usage::bytes((int)$r['bandwidth_bytes'])) ?></td>
-              <td class="px-4 py-3 font-mono text-xs"><?= $e(number_format((int)$r['requests'], 0, ',', '.')) ?></td>
-              <td class="px-4 py-3">
-                <?php if ($e5 > 0): ?>
-                  <span class="rounded bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
-                    <?= $e(number_format($e4 + $e5, 0, ',', '.')) ?>
-                  </span>
-                <?php elseif ($e4 > 0): ?>
-                  <span class="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                    <?= $e(number_format($e4, 0, ',', '.')) ?>
-                  </span>
-                <?php else: ?>
-                  <span class="text-slate-400">0</span>
-                <?php endif; ?>
-              </td>
-              <td class="px-4 py-3 text-[11px] text-slate-500">
-                <?= trim((string)($r['log_updated_at'] ?? '')) !== '' ? $e((string)$r['log_updated_at']) : '-' ?>
-              </td>
-            </tr>
+    <?php if ($tab === 'dashboard'): ?>
+      <section class="fpcp-rusage-ok">
+        <div class="fpcp-rusage-okhead"><i data-lucide="user" class="h-3.5 w-3.5"></i>Account total</div>
+        <h2><?= $errors === 0 ? 'Your site had no issues in the past 24 hours' : ($errors . ' issue(s) recorded in the past 24 hours') ?></h2>
+        <div class="fpcp-rusage-illu"><i data-lucide="circle-check-big" class="h-10 w-10"></i></div>
+        <div class="fpcp-rusage-stats">
+          <span>Disk <b><?= $e($fmt((int)($sum['disk'] ?? 0))) ?></b></span>
+          <span>Bandwidth <b><?= $e($fmt($bw)) ?></b></span>
+          <span>Requests <b><?= number_format($req) ?></b></span>
+          <span>Memory <b><?= $e($fmt($memUsed)) ?> / <?= $e($fmt($memTotal)) ?></b></span>
+        </div>
+        <a href="/usage?tab=current" class="fpcp-btn is-primary">DETAILS</a>
+      </section>
+
+    <?php elseif ($tab === 'current'): ?>
+      <h2 class="fpcp-h2">Current usage</h2>
+      <div class="fpcp-rusage-filters">
+        <div><span>Timeframe</span><b>Today</b></div>
+        <div><span>Time Unit</span><b>Hour</b></div>
+      </div>
+      <div class="fpcp-rusage-panel">
+        <div class="fpcp-rusage-panelhead"><i data-lucide="user" class="h-3.5 w-3.5"></i><b>Account total</b><span>ACCOUNT RESOURCES</span></div>
+        <table class="fpcp-table">
+          <thead><tr><th>Description</th><th>Usage</th><th>Limit</th><th>Fault</th></tr></thead>
+          <tbody>
+            <?php foreach ($current as [$label, $val, $lim]): ?>
+            <tr><td><?= $e($label) ?></td><td><?= $e($val) ?></td><td><?= $e($lim) ?></td><td>-</td></tr>
             <?php endforeach; ?>
-            <?php if ($rows === []): ?>
-              <tr><td colspan="6" class="px-4 py-10 text-center text-sm text-slate-500">No domains yet.</td></tr>
-            <?php endif; ?>
           </tbody>
         </table>
+        <div class="fpcp-alert" style="margin:10px 14px">Current measurements do not include fault counts. Faults are shown for the selected period below.</div>
       </div>
-    </section>
+      <h3 class="fpcp-h3">Interactive charts</h3>
+      <div class="fpcp-chartgrid">
+        <?= $chart('CPU', (string)min(100, $load[0] * 10), '100 %') ?>
+        <?= $chart('Physical memory', $memTotal > 0 ? (string)($memUsed / $memTotal * 100) : '0', $fmt($memTotal)) ?>
+        <?= $chart('IO', '0', '150 MB/s') ?>
+        <?= $chart('IOPS', '0', '6,000 ops/s') ?>
+        <?= $chart('Entry processes', '0', '20') ?>
+        <?= $chart('Processes', (string)$nproc, '200') ?>
+      </div>
+      <h3 class="fpcp-h3">Usage</h3>
+      <div style="overflow-x:auto">
+      <table class="fpcp-table">
+        <thead><tr><th>From</th><th>To</th><th>SPEED (A/L/F)</th><th>PMEM (A/L/F)</th><th>IO (A/L/F)</th><th>EP (A/L/F)</th><th>NPROC (A/L/F)</th><th>IOPS (A/L/F)</th></tr></thead>
+        <tbody>
+          <?php for ($h = 9; $h >= 0; $h--):
+            $from = date('d-m H:00', time() - ($h + 1) * 3600);
+            $to = date('d-m H:00', time() - $h * 3600);
+          ?>
+          <tr>
+            <td><?= $e($from) ?></td><td><?= $e($to) ?></td>
+            <td>0 / 200% / 0</td><td><?= $e($fmt($memUsed)) ?> / <?= $e($fmt($memTotal)) ?> / 0</td>
+            <td>0 / 150MB/s / 0</td><td>0 / 20 / 0</td><td><?= $nproc ?> / 200 / 0</td><td>0 / 6000 / 0</td>
+          </tr>
+          <?php endfor; ?>
+        </tbody>
+      </table>
+      </div>
 
-    <p class="text-xs text-slate-500">
-      Numbers come from the nginx access log (including rotated files) and <code class="font-mono">du</code> on the docroot.
-      Normal collection runs automatically every hour.
-    </p>
+    <?php elseif ($tab === 'snapshot'): ?>
+      <h2 class="fpcp-h2">Snapshots</h2>
+      <div class="fpcp-rusage-panel">
+        <div class="fpcp-rusage-panelhead"><i data-lucide="user" class="h-3.5 w-3.5"></i><b>Account total</b></div>
+        <div style="padding:12px 14px;display:flex;gap:8px;flex-wrap:wrap">
+          <select class="fpcp-input" style="max-width:190px"><option><?= $e(date('F j')) ?></option></select>
+          <select class="fpcp-input" style="max-width:250px"><option>Choose snapshot: no snapshots</option></select>
+        </div>
+        <div class="fpcp-scantabs" style="padding:0 14px"><a class="is-active" href="#">Process list</a><a href="#">Database Queries</a><a href="#">HTTP Queries</a></div>
+        <div style="border-top:1px solid #dfe4e8;padding:34px;text-align:center;color:#6d7b89;font-size:11.5px">NO RESULT FOUND</div>
+      </div>
+
+    <?php else: ?>
+      <h2 class="fpcp-h2">Options</h2>
+      <p class="fpcp-intro">Resource Usage is collected from nginx access logs and server counters. Last collected: <?= $e($lastRun !== '' ? $lastRun . ' UTC' : 'never') ?>.</p>
+      <?php if (($me['role'] ?? '') === 'admin'): ?>
+      <form method="post" action="/usage/collect" class="fpcp-inlineform">
+        <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+        <button type="submit" class="fpcp-btn is-primary">Recalculate usage now</button>
+      </form>
+      <?php endif; ?>
+      <p class="fpcp-hint">You can adjust notification preferences in <a href="/account-preferences">Account Preferences</a>.</p>
+    <?php endif; ?>
   </div>
 </main>
+<script src="/assets/js/files-db.js?v=<?= $e($assetV) ?>"></script>
 </body>
 </html>

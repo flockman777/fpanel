@@ -11,8 +11,12 @@ $items = [
     ['/software',  'Services',         'server'],
     ['/apps',      'Apps',             'box', 'Node.js / Python App'],
     ['/domains',   'Domains',          'globe'],
-    ['/files',     'File Manager',     'folder-open'],
-    ['/databases', 'Database',         'database'],
+    ['/files-overview',     'Files',     'folder-open'],
+    ['/databases-overview', 'Databases', 'database'],
+    ['/security-overview',  'Security',  'shield-check'],
+    ['/metrics-overview',   'Metrics',   'chart-line'],
+    ['/preferences-overview','Preferences','sliders-horizontal'],
+    ['/advanced-overview',  'Advanced',  'settings-2'],
     ['/email',     'Email',            'mail'],
     ['/wordpress', 'WP Manager',       'panels-top-left', 'WordPress Manager'],
 ];
@@ -34,10 +38,15 @@ $items = array_map(static fn (array $i): array => [$i[0], $i[1], $i[2], $i[3] ??
   <nav class="fp-nav-menu" aria-label="Main menu">
     <ul>
       <?php foreach ($items as [$href, $label, $icon, $full]):
-        $on = $active === $href; ?>
+        $on = $active === $href
+            || ($href === '/files-overview' && $active === '/files')
+            || ($href === '/databases-overview' && in_array($active, ['/databases', '/postgres'], true))
+            || ($href === '/security-overview' && $active === '/security')
+            || ($href === '/metrics-overview' && in_array($active, ['/metrics', '/usage'], true))
+            || ($href === '/preferences-overview' && $active === '/account')
+            || ($href === '/advanced-overview' && in_array($active, ['/cron', '/terminal'], true)); ?>
         <li>
           <a href="<?= htmlspecialchars($href) ?>"
-             <?= $href === '/files' ? 'target="_blank" rel="noopener"' : '' ?>
              class="fp-nav-item<?= $on ? ' is-active' : '' ?>"
              aria-label="<?= htmlspecialchars($full) ?>" title="<?= htmlspecialchars($full) ?>"
              <?= $on ? 'aria-current="page"' : '' ?>>

@@ -103,7 +103,17 @@ CREATE TABLE IF NOT EXISTS db_users (
   password_hash TEXT NOT NULL,
   host          TEXT NOT NULL DEFAULT 'localhost',
   privileges    TEXT NOT NULL DEFAULT 'ALL PRIVILEGES',
-  UNIQUE (name, host)
+  UNIQUE (database_id, name, host)
+);
+
+-- Remote Database Access hosts (per panel account) with comments.
+CREATE TABLE IF NOT EXISTS remote_db_hosts (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  host       TEXT NOT NULL,
+  comment    TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, host)
 );
 
 -- ============ SSL ============
@@ -419,6 +429,7 @@ CREATE TABLE IF NOT EXISTS dir_privacy (
   user       TEXT NOT NULL,
   hash       TEXT NOT NULL,
   file       TEXT NOT NULL,
+  label      TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (domain_id, path, user)
 );
@@ -430,9 +441,26 @@ CREATE TABLE IF NOT EXISTS ftp_accounts (
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name       TEXT NOT NULL UNIQUE,
   home       TEXT NOT NULL,
+  domain_id  INTEGER REFERENCES domains(id) ON DELETE SET NULL,
+  rel_dir    TEXT NOT NULL DEFAULT '',
+  quota_mb   INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_ftp_accounts_user ON ftp_accounts (user_id);
+
+-- Web Disk accounts (WebDAV, port 2078). The primary account is the panel
+-- user; additional accounts map a login like sales@example.com to a folder.
+CREATE TABLE IF NOT EXISTS webdisk_accounts (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL UNIQUE,
+  domain_id   INTEGER REFERENCES domains(id) ON DELETE SET NULL,
+  rel_dir     TEXT NOT NULL,
+  permissions TEXT NOT NULL DEFAULT 'rw' CHECK (permissions IN ('rw','ro')),
+  password_hash TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_webdisk_accounts_user ON webdisk_accounts (user_id);
 
 -- Authoritative DNS (NSD) — Zone Editor data. The zone file is generated
 -- from dns_records on every change.
@@ -481,8 +509,41 @@ CREATE TABLE IF NOT EXISTS api_tokens (
   name         TEXT NOT NULL,
   token_hash   TEXT NOT NULL UNIQUE,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
-  last_used_at TEXT
+  last_used_at TEXT,
+  expires_at   TEXT
 );
+
+-- Hotlink Protection per-domain settings.
+CREATE TABLE IF NOT EXISTS hotlink_settings (
+  domain_id      INTEGER PRIMARY KEY REFERENCES domains(id) ON DELETE CASCADE,
+  urls           TEXT NOT NULL DEFAULT '',
+  extensions     TEXT NOT NULL DEFAULT 'jpg,jpeg,gif,png,bmp',
+  allow_direct   INTEGER NOT NULL DEFAULT 0,
+  redirect_url   TEXT NOT NULL DEFAULT '',
+  updated_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Leech Protection rules (login rate limit + redirect) and login log.
+CREATE TABLE IF NOT EXISTS leech_rules (
+  id                 INTEGER PRIMARY KEY,
+  domain_id          INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+  path               TEXT NOT NULL DEFAULT '',
+  max_logins         INTEGER NOT NULL DEFAULT 4,
+  redirect_url       TEXT NOT NULL DEFAULT '',
+  alert_email        TEXT NOT NULL DEFAULT '',
+  disable_compromised INTEGER NOT NULL DEFAULT 0,
+  enabled            INTEGER NOT NULL DEFAULT 1,
+  created_at         TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (domain_id, path)
+);
+CREATE TABLE IF NOT EXISTS leech_logins (
+  id         INTEGER PRIMARY KEY,
+  rule_id    INTEGER NOT NULL REFERENCES leech_rules(id) ON DELETE CASCADE,
+  username   TEXT NOT NULL,
+  ip         TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_leech_login ON leech_logins (rule_id, username, created_at);
 CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens (user_id);
 
 -- PostgreSQL databases (cPanel: Databases > PostgreSQL Databases)
@@ -594,3 +655,26 @@ CREATE TABLE IF NOT EXISTS billing_requests (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS ix_billing_requests_user ON billing_requests(user_id, id DESC);
+
+-- Site Quality Monitoring projects + per-user UI/notification preferences.
+CREATE TABLE IF NOT EXISTS site_quality_projects (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  domain_id  INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+  email      TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, domain_id)
+);
+CREATE TABLE IF NOT EXISTS user_preferences (
+  user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  prefs_json TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Per-folder directory index mode (Advanced › Indexes).
+CREATE TABLE IF NOT EXISTS dir_indexes (
+  domain_id  INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+  path       TEXT NOT NULL DEFAULT '',
+  index_type TEXT NOT NULL DEFAULT 'inherit' CHECK (index_type IN ('inherit','none','name','name_desc')),
+  PRIMARY KEY (domain_id, path)
+);

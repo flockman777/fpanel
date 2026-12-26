@@ -334,7 +334,13 @@ final class DomainManager
             $aliases,
             $redirects,
             self::privacyFor((int)$d['id']),
-            (array)(Connection::one('SELECT * FROM domain_features WHERE domain_id = :i', ['i' => (int)$d['id']]) ?? [])
+            (static function (int $did): array {
+                $f = (array)(Connection::one('SELECT * FROM domain_features WHERE domain_id = :i', ['i' => $did]) ?? []);
+                $f['hotlink_cfg'] = Connection::one('SELECT * FROM hotlink_settings WHERE domain_id = :i', ['i' => $did]) ?? [];
+                $f['leech_rules'] = Connection::all('SELECT * FROM leech_rules WHERE domain_id = :i AND enabled = 1 ORDER BY length(path) DESC', ['i' => $did]);
+                try { $f['index_rules'] = Connection::all('SELECT * FROM dir_indexes WHERE domain_id = :i', ['i' => $did]); } catch (\Throwable $e) { $f['index_rules'] = []; }
+                return $f;
+            })((int)$d['id'])
         );
     }
 
@@ -479,7 +485,7 @@ final class DomainManager
     private static function privacyFor(int $domainId): array
     {
         return Connection::all(
-            'SELECT path, file FROM dir_privacy WHERE domain_id = :i ORDER BY path',
+            'SELECT path, file, label FROM dir_privacy WHERE domain_id = :i ORDER BY path',
             ['i' => $domainId]
         );
     }

@@ -1,29 +1,42 @@
 #!/bin/sh
 # fpanel-ftp — manage pure-ftpd virtual accounts. Called by www-data through sudo.
 # Usage:
-#   fpanel-ftp add <name> <paneluser>   (password on stdin, twice)
-#   fpanel-ftp pass <name>              (password on stdin, twice)
-#   fpanel-ftp del <name>
+#   fpanel-ftp add <login> <absHome> <quotaMb>   (password on stdin, twice)
+#   fpanel-ftp pass <login>                      (password on stdin, twice)
+#   fpanel-ftp quota <login> <quotaMb>
+#   fpanel-ftp del <login>
 #   fpanel-ftp list
 set -eu
 PASSWD=/etc/pure-ftpd/pureftpd.passwd
 
 valid_name() {
-  printf '%s' "$1" | grep -qE '^[a-z0-9][a-z0-9_]{2,15}$' || { echo "invalid ftp username" >&2; exit 2; }
+  printf '%s' "$1" | grep -qE '^[A-Za-z0-9][A-Za-z0-9_.@-]{1,63}$' || { echo "invalid ftp username" >&2; exit 2; }
 }
-valid_user() {
-  printf '%s' "$1" | grep -qE '^[a-z0-9][a-z0-9_.-]{0,31}$' || { echo "invalid panel user" >&2; exit 2; }
+valid_home() {
+  case "$1" in
+    /var/www/*) ;;
+    *) echo "home must be inside /var/www" >&2; exit 3;;
+  esac
+  case "$1" in *..*|*' '*|*$'\t'*) echo "invalid home directory" >&2; exit 3;; esac
+  [ -d "$1" ] || { echo "home directory does not exist" >&2; exit 3; }
+}
+valid_quota() {
+  printf '%s' "$1" | grep -qE '^[0-9]{1,6}$' || { echo "invalid quota" >&2; exit 4; }
+  [ "$1" -le 1048576 ] || { echo "quota too large" >&2; exit 4; }
 }
 
 cmd="${1:-}"
 case "$cmd" in
   add)
-    name="${2:-}"; user="${3:-}"
-    valid_name "$name"; valid_user "$user"
-    [ -d "/var/www/$user" ] || { echo "panel user has no home directory" >&2; exit 3; }
+    name="${2:-}"; home="${3:-}"; quota="${4:-0}"
+    valid_name "$name"; valid_home "$home"; valid_quota "$quota"
     read -r p1; read -r p2
     [ -n "$p1" ] && [ "$p1" = "$p2" ] || { echo "passwords do not match" >&2; exit 4; }
-    printf '%s\n%s\n' "$p1" "$p2" | pure-pw useradd "$name" -f "$PASSWD" -u 33 -g 33 -d "/var/www/$user" -m >/dev/null
+    if [ "$quota" -gt 0 ]; then
+      printf '%s\n%s\n' "$p1" "$p2" | pure-pw useradd "$name" -f "$PASSWD" -u 33 -g 33 -d "$home" -N "$quota" -m >/dev/null
+    else
+      printf '%s\n%s\n' "$p1" "$p2" | pure-pw useradd "$name" -f "$PASSWD" -u 33 -g 33 -d "$home" -m >/dev/null
+    fi
     echo "ok"
     ;;
   pass)
@@ -31,6 +44,16 @@ case "$cmd" in
     read -r p1; read -r p2
     [ -n "$p1" ] && [ "$p1" = "$p2" ] || { echo "passwords do not match" >&2; exit 4; }
     printf '%s\n%s\n' "$p1" "$p2" | pure-pw passwd "$name" -f "$PASSWD" -m >/dev/null
+    echo "ok"
+    ;;
+  quota)
+    name="${2:-}"; quota="${3:-}"
+    valid_name "$name"; valid_quota "$quota"
+    if [ "$quota" = "0" ]; then
+      pure-pw usermod "$name" -f "$PASSWD" -N "" -m >/dev/null
+    else
+      pure-pw usermod "$name" -f "$PASSWD" -N "$quota" -m >/dev/null
+    fi
     echo "ok"
     ;;
   del)
@@ -42,5 +65,5 @@ case "$cmd" in
     pure-pw list -f "$PASSWD" 2>/dev/null || true
     ;;
   *)
-    echo "usage: fpanel-ftp add|pass|del|list" >&2; exit 1 ;;
+    echo "usage: fpanel-ftp add|pass|quota|del|list" >&2; exit 1 ;;
 esac

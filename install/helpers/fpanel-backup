@@ -227,6 +227,12 @@ verify() {
   echo "RESULT  : OK"
 }
 
+# ----------------------------------------------------------------- download
+download_one() {
+  check_name "$1"
+  cat "$BACKUP_DIR/$1"
+}
+
 # ------------------------------------------------------------------ delete
 delete_one() {
   check_name "$1"
@@ -321,6 +327,7 @@ case "$cmd" in
   create) shift || true; create "${1:-$KEEP_DEFAULT}" ;;
   list)    shift || true; list ;;
   verify)  shift || true; need "${1:-}"; verify "$1" ;;
+  download) shift || true; need "${1:-}"; download_one "$1" ;;
   delete)  shift || true; need "${1:-}"; delete_one "$1" ;;
   prune)   shift || true; prune "${1:-$KEEP_DEFAULT}" ;;
   push)    shift || true; push "${1:-}" ;;
@@ -328,7 +335,7 @@ case "$cmd" in
   ping)    echo OK ;;
   *)
     echo "ERR: unknown subcommand: '$cmd'" >&2
-    echo "ERR: valid ones: create|list|verify|delete|prune|push|restore|ping" >&2
+    echo "ERR: valid ones: create|list|verify|download|delete|prune|push|restore|ping" >&2
     exit 2
     ;;
 esac

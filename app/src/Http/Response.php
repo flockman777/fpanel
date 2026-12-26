@@ -9,6 +9,7 @@ final class Response
     private string $body = '';
     private ?string $streamPath = null;
     private mixed $streamHandle = null;
+    private ?array $streamProcess = null;
 
     public static function html(string $b, int $s = 200): self
     {
@@ -91,6 +92,20 @@ final class Response
         return $r;
     }
 
+    /** Stream stdout of a command (e.g. a root helper) as a download. */
+    public static function streamCommand(array $cmd, string $filename, ?string $mime = null): self
+    {
+        $r = new self();
+        $safe = preg_replace('/[^A-Za-z0-9._-]/', '_', $filename) ?: 'download';
+        $safe = ltrim($safe, '.') ?: 'download';
+        $r->headers['Content-Type'] = $mime ?? 'application/octet-stream';
+        $r->headers['Content-Disposition'] = 'attachment; filename="' . $safe . '"';
+        $r->headers['X-Content-Type-Options'] = 'nosniff';
+        $r->headers['Cache-Control'] = 'private, no-store';
+        $r->streamProcess = $cmd;
+        return $r;
+    }
+
     public function withHeader(string $k, string $v): self
     {
         $this->headers[$k] = $v;
@@ -107,6 +122,25 @@ final class Response
             foreach ($this->headers as $k => $v) {
                 header("$k: $v");
             }
+        }
+        if ($this->streamProcess !== null) {
+            $desc = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+            $proc = @proc_open($this->streamProcess, $desc, $pipes);
+            if (is_resource($proc)) {
+                fclose($pipes[0]);
+                while (!feof($pipes[1])) {
+                    $buf = fread($pipes[1], 262144);
+                    if ($buf === false || $buf === '') {
+                        break;
+                    }
+                    echo $buf;
+                    flush();
+                }
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                proc_close($proc);
+            }
+            return;
         }
         if ($this->streamPath !== null && is_resource($this->streamHandle)) {
             // 256 KB chunks: big enough for I/O, small enough for RAM

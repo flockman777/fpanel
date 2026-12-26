@@ -6,8 +6,8 @@ use Fpanel\Database\Connection;
 use Fpanel\Support\Audit;
 
 /**
- * FTP Accounts — pure-ftpd virtual users (pure-pw), chrooted to the account's
- * document root. No Unix login is created for FTP users.
+ * FTP Accounts — pure-ftpd virtual users (pure-pw), each chrooted to a folder
+ * inside the panel account's home. No Unix login is created for FTP users.
  */
 final class Ftp
 {
@@ -32,19 +32,24 @@ final class Ftp
     public static function listing(int $userId): array
     {
         return Connection::all(
-            'SELECT id, name, home, created_at FROM ftp_accounts WHERE user_id = :u ORDER BY name',
+            'SELECT f.id, f.name, f.home, f.domain_id, f.rel_dir, f.quota_mb, f.created_at,
+                    COALESCE(d.name, \'\') AS domain
+               FROM ftp_accounts f LEFT JOIN domains d ON d.id = f.domain_id
+              WHERE f.user_id = :u ORDER BY f.name',
             ['u' => $userId]
         );
     }
 
-    /** @return array{ok:bool,error?:?string} */
-    public static function create(int $userId, string $username, string $ftpUser, string $pass, string $pass2): array
+    /** @return array{ok:bool,error?:?string,login?:string} */
+    public static function create(int $userId, string $username, string $ftpUser, string $pass, string $pass2,
+                                  int $domainId = 0, string $relDir = '', int $quotaMb = 0): array
     {
         if (!self::available()) {
             return ['ok' => false, 'error' => 'FTP support is not installed on this server.'];
         }
-        if (!preg_match('/^[a-z0-9][a-z0-9_]{2,15}$/', $ftpUser)) {
-            return ['ok' => false, 'error' => 'FTP username: 3–16 characters, lowercase letters, digits and underscore.'];
+        $ftpUser = trim($ftpUser);
+        if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9_.@-]{1,63}$/', $ftpUser)) {
+            return ['ok' => false, 'error' => 'FTP username: 2–64 characters, letters, digits, dot, dash, underscore and @.'];
         }
         if (strlen($pass) < 8) {
             return ['ok' => false, 'error' => 'Password must be at least 8 characters.'];
@@ -52,27 +57,63 @@ final class Ftp
         if ($pass !== $pass2) {
             return ['ok' => false, 'error' => 'The two passwords do not match.'];
         }
+        if ($quotaMb < 0 || $quotaMb > 1048576) {
+            return ['ok' => false, 'error' => 'Quota must be between 0 (unlimited) and 1,048,576 MB.'];
+        }
+        $domainName = '';
+        if ($domainId > 0) {
+            $d = Connection::one('SELECT id, name FROM domains WHERE id = :i AND user_id = :u', ['i' => $domainId, 'u' => $userId]);
+            if ($d === null) {
+                return ['ok' => false, 'error' => 'Select one of your domains.'];
+            }
+            $domainName = (string)$d['name'];
+        }
         if (Connection::value('SELECT id FROM ftp_accounts WHERE name = :n', ['n' => $ftpUser]) !== null) {
             return ['ok' => false, 'error' => 'That FTP username already exists.'];
         }
-        $home = FileManager::home($username);
-        if (!is_dir($home)) {
-            return ['ok' => false, 'error' => 'Your home directory does not exist yet.'];
+        $homeBase = FileManager::home($username);
+        $relDir = trim(str_replace('\\', '/', $relDir), '/');
+        if (str_contains($relDir, '..')) {
+            return ['ok' => false, 'error' => 'Directory must stay inside your home directory.'];
         }
-        [$rc, $out] = self::run(['add', $ftpUser, $username], $pass . "\n" . $pass2 . "\n");
+        $abs = FileManager::resolve($username, $relDir);
+        $homeReal = realpath($homeBase);
+        if ($abs === null || $homeReal === false) {
+            return ['ok' => false, 'error' => 'Directory must be inside your home directory.'];
+        }
+        $absReal = realpath($abs);
+        if ($absReal === false) {
+            // cPanel creates the FTP directory automatically when it does not exist yet.
+            $parentReal = realpath(dirname($abs));
+            if ($parentReal === false || !str_starts_with($parentReal, $homeReal . '/')
+                || is_link(dirname($abs)) || is_file($abs)) {
+                return ['ok' => false, 'error' => 'Directory must be inside your home directory.'];
+            }
+            if (!@mkdir($abs, 0755, false) && !is_dir($abs)) {
+                return ['ok' => false, 'error' => 'Could not create the FTP directory.'];
+            }
+            $absReal = realpath($abs) ?: $abs;
+        }
+        if (!is_dir($absReal) || ($absReal !== $homeReal && !str_starts_with($absReal, $homeReal . '/')) || $absReal === $homeReal) {
+            return ['ok' => false, 'error' => 'Directory must be a subfolder inside your home directory.'];
+        }
+        $cleanRel = trim(substr($absReal, strlen($homeReal)), '/');
+        [$rc, $out] = self::run(['add', $ftpUser, $absReal, (string)$quotaMb], $pass . "\n" . $pass2 . "\n");
         if ($rc !== 0) {
             return ['ok' => false, 'error' => trim($out) !== '' ? trim($out) : 'The FTP account could not be created.'];
         }
         try {
             Connection::insert('ftp_accounts', [
-                'user_id' => $userId, 'name' => $ftpUser, 'home' => $home,
+                'user_id' => $userId, 'name' => $ftpUser, 'home' => $absReal,
+                'domain_id' => $domainId > 0 ? $domainId : null,
+                'rel_dir' => $cleanRel, 'quota_mb' => $quotaMb,
             ]);
         } catch (\Throwable $e) {
             self::run(['del', $ftpUser], '');
             return ['ok' => false, 'error' => $e->getMessage()];
         }
-        Audit::log('ftp.create', $userId, $username, 'ftp', 0, '', 'ok', ['name' => $ftpUser]);
-        return ['ok' => true, 'error' => null];
+        Audit::log('ftp.create', $userId, $username, 'ftp', 0, '', 'ok', ['name' => $ftpUser, 'dir' => $cleanRel, 'quota' => $quotaMb, 'domain' => $domainName]);
+        return ['ok' => true, 'error' => null, 'login' => $ftpUser];
     }
 
     public static function setPassword(int $userId, int $ftpId, string $pass, string $pass2): array
@@ -94,6 +135,24 @@ final class Ftp
         return ['ok' => true, 'error' => null];
     }
 
+    public static function setQuota(int $userId, int $ftpId, int $quotaMb): array
+    {
+        $row = Connection::one('SELECT * FROM ftp_accounts WHERE id = :i AND user_id = :u', ['i' => $ftpId, 'u' => $userId]);
+        if ($row === null) {
+            return ['ok' => false, 'error' => 'FTP account not found.'];
+        }
+        if ($quotaMb < 0 || $quotaMb > 1048576) {
+            return ['ok' => false, 'error' => 'Quota must be between 0 (unlimited) and 1,048,576 MB.'];
+        }
+        [$rc, $out] = self::run(['quota', (string)$row['name'], (string)$quotaMb], '');
+        if ($rc !== 0) {
+            return ['ok' => false, 'error' => trim($out) ?: 'Failed to change the quota.'];
+        }
+        Connection::run('UPDATE ftp_accounts SET quota_mb = :q WHERE id = :i', ['q' => $quotaMb, 'i' => $ftpId]);
+        Audit::log('ftp.quota', $userId, '', 'ftp', (string)$row['name'], '', 'ok', ['quota_mb' => $quotaMb]);
+        return ['ok' => true, 'error' => null];
+    }
+
     public static function delete(int $userId, int $ftpId): array
     {
         $row = Connection::one('SELECT * FROM ftp_accounts WHERE id = :i AND user_id = :u', ['i' => $ftpId, 'u' => $userId]);
@@ -101,22 +160,23 @@ final class Ftp
             return ['ok' => false, 'error' => 'FTP account not found.'];
         }
         [$rc, $out] = self::run(['del', (string)$row['name']], '');
-        if ($rc !== 0) {
+        if ($rc !== 0 && !str_contains(strtolower($out), 'unable to find')) {
             return ['ok' => false, 'error' => trim($out) ?: 'Failed to delete the FTP account.'];
         }
         Connection::run('DELETE FROM ftp_accounts WHERE id = :i', ['i' => $ftpId]);
+        Audit::log('ftp.delete', $userId, '', 'ftp', (string)$row['name'], '', 'ok', []);
         return ['ok' => true, 'error' => null];
     }
 
     /** @return array{0:int,1:string} */
     private static function run(array $args, string $stdin): array
     {
-        $cmd = 'sudo -n ' . escapeshellarg(self::HELPER);
+        $cmd = ['sudo', '-n', self::HELPER];
         foreach ($args as $a) {
-            $cmd .= ' ' . escapeshellarg($a);
+            $cmd[] = (string)$a;
         }
         $desc = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-        $proc = proc_open($cmd, $desc, $pipes);
+        $proc = @proc_open($cmd, $desc, $pipes);
         if (!is_resource($proc)) {
             return [1, 'Failed to start the FTP helper.'];
         }
@@ -127,6 +187,8 @@ final class Ftp
         fclose($pipes[1]);
         fclose($pipes[2]);
         $rc = (int)proc_close($proc);
-        return [$rc, trim($out . "\n" . $err)];
+        $msg = trim($out . "\n" . $err);
+        $msg = trim(preg_replace('/^Password:\s*$/m', '', $msg) ?? $msg);
+        return [$rc, $msg];
     }
 }

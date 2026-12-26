@@ -5,7 +5,7 @@ namespace Fpanel\Service;
 /** Custom error pages per domain (cPanel: Advanced > Error Pages). */
 final class ErrorPages
 {
-    public const PAGES = ['404' => '404.html', '403' => '403.html', '50x' => '50x.html'];
+    public const PAGES = ['400' => '400.html', '401' => '401.html', '403' => '403.html', '404' => '404.html', '500' => '500.html', '50x' => '50x.html'];
 
     public static function read(string $username, array $domain, string $key): ?string
     {
@@ -39,8 +39,8 @@ final class ErrorPages
 
     public static function defaultHtml(string $domain, string $key): string
     {
-        $title = $key === '50x' ? 'Server error' : ('Error ' . $key);
-        $msg   = $key === '404' ? 'The page you requested was not found.' : ($key === '403' ? 'You do not have permission to view this page.' : 'Something went wrong on the server.');
+        $title = in_array($key, ['50x', '500'], true) ? 'Server error' : ('Error ' . $key);
+        $msg   = $key === '404' ? 'The page you requested was not found.' : ($key === '403' ? 'You do not have permission to view this page.' : ($key === '400' ? 'Bad request.' : ($key === '401' ? 'Authorization required.' : 'Something went wrong on the server.')));
         $d = htmlspecialchars($domain, ENT_QUOTES);
         return "<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>{$title} — {$d}</title>\n"
              . "<style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f8fa;color:#22303c}"

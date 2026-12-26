@@ -205,16 +205,16 @@ foreach ($wpItems as $it) { if (!empty($it['m']['id'])) { $firstSiteId = (int)$i
             <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
             <button class="wps-btn wps-btn-outline">Backup</button>
           </form>
-          <form method="post" action="/wordpress/<?= $sid ?>/restore" style="display:inline" data-wps-confirm="Restore the latest backup? Files and database will be replaced.">
+          <form method="post" action="/wordpress/<?= $sid ?>/restore" style="display:inline" data-confirm="Restore the latest backup? Files and database will be replaced." data-confirm-title="Restore backup" data-confirm-ok="Restore" data-confirm-danger="1">
             <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
             <button class="wps-btn wps-btn-outline">Restore</button>
           </form>
-          <form method="post" action="/wordpress/forget" style="display:inline" data-wps-confirm="Remove <?= $e($m['domain']) ?> from the list? Files and database are kept.">
+          <form method="post" action="/wordpress/forget" style="display:inline" data-confirm="Remove <?= $e($m['domain']) ?> from the list? Files and database are kept." data-confirm-title="Remove installation" data-confirm-ok="Remove" data-confirm-danger="1">
             <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
             <input type="hidden" name="id" value="<?= $sid ?>">
             <button class="wps-btn wps-btn-danger">Remove</button>
           </form>
-          <form method="post" action="/wordpress/uninstall" style="display:inline" data-wps-confirm="Uninstall WordPress? All files in the document root and its database will be deleted. This cannot be undone.">
+          <form method="post" action="/wordpress/uninstall" style="display:inline" data-confirm="Uninstall WordPress? All files in the document root and its database will be deleted. This cannot be undone." data-confirm-title="Uninstall WordPress" data-confirm-ok="Uninstall" data-confirm-danger="1">
             <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
             <input type="hidden" name="id" value="<?= $sid ?>">
             <button class="wps-btn wps-btn-danger">Uninstall</button>

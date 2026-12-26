@@ -207,18 +207,6 @@
       });
     });
 
-    // ---- confirmations ---------------------------------------------------
-    document.querySelectorAll('[data-wps-confirm]').forEach(function (form) {
-      form.addEventListener('submit', function (ev) {
-        if (!window.confirm(form.getAttribute('data-wps-confirm'))) ev.preventDefault();
-      });
-    });
-    document.querySelectorAll('button[data-wps-confirm-btn]').forEach(function (btn) {
-      btn.addEventListener('click', function (ev) {
-        if (!window.confirm(btn.getAttribute('data-wps-confirm-btn'))) ev.preventDefault();
-      });
-    });
-
     // ---- modal upload dropzone ------------------------------------------
     document.querySelectorAll('.wps-dropzone').forEach(function (zone) {
       var input = zone.querySelector('input[type="file"]');

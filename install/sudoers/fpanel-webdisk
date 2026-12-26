@@ -1,4 +1,4 @@
-# FPanel: Web Disk (WebDAV on port 2078) on/off.
 www-data ALL=(root) NOPASSWD: /usr/local/sbin/fpanel-webdisk enable, \
     /usr/local/sbin/fpanel-webdisk disable, \
-    /usr/local/sbin/fpanel-webdisk status
+    /usr/local/sbin/fpanel-webdisk status, \
+    /usr/local/sbin/fpanel-webdisk apply

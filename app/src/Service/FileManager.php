@@ -594,21 +594,31 @@ final class FileManager
                 @unlink($zipPath);
                 return ['ok' => false, 'error' => 'The target cannot be read.'];
             }
-            $it = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
-                \RecursiveIteratorIterator::SELF_FIRST
-            );
-            foreach ($it as $f) {
-                if ($f->isLink()) {
-                    continue;
+            try {
+                $dir = new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS);
+                $filter = new \RecursiveCallbackFilterIterator($dir, function ($cur) {
+                    if ($cur->isLink()) {
+                        return false;
+                    }
+                    if ($cur->isDir() && !$cur->isReadable()) {
+                        return false;
+                    }
+                    return true;
+                });
+                $it = new \RecursiveIteratorIterator($filter, \RecursiveIteratorIterator::SELF_FIRST);
+                foreach ($it as $f) {
+                    $rel = $name . '/' . substr($f->getPathname(), strlen($root) + 1);
+                    if ($f->isDir()) {
+                        $zip->addEmptyDir($rel);
+                    } elseif ($f->isReadable()) {
+                        $zip->addFile($f->getPathname(), $rel);
+                        $files++;
+                    }
                 }
-                $rel = $name . '/' . substr($f->getPathname(), strlen($root) + 1);
-                if ($f->isDir()) {
-                    $zip->addEmptyDir($rel);
-                } else {
-                    $zip->addFile($f->getPathname(), $rel);
-                    $files++;
-                }
+            } catch (\UnexpectedValueException $e) {
+                $zip->close();
+                @unlink($zipPath);
+                return ['ok' => false, 'error' => 'Cannot read directory while creating archive.'];
             }
         }
         $zip->close();

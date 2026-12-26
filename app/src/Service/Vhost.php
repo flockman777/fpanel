@@ -187,16 +187,111 @@ final class Vhost
         // Directory privacy (cPanel "Directory Privacy"): one nginx location per
         // protected folder. "^~" wins over the global \.php$ regex, so PHP files
         // inside the folder are handled here with the same FPM socket.
+        $leechByPath = [];
+        foreach ((array)($features['leech_rules'] ?? []) as $lr) {
+            $leechByPath[trim((string)($lr['path'] ?? ''), '/')] = $lr;
+        }
         foreach ($privacy as $pr) {
             $rel  = '/' . trim((string)($pr['path'] ?? ''), '/') . '/';
             $file = (string)($pr['file'] ?? '');
             if ($rel === '//' || $file === '') {
                 continue;
             }
+            if (isset($leechByPath[trim((string)($pr['path'] ?? ''), '/')])) {
+                continue; // Leech Protection handles authentication for this folder.
+            }
             $common .= "    # directory privacy {$rel}\n";
             $common .= "    location ^~ {$rel} {\n";
-            $common .= "        auth_basic \"Restricted Area\";\n";
+            $label = trim((string)($pr['label'] ?? ''));
+            if ($label === '') {
+                $label = 'Restricted Area';
+            }
+            $label = str_replace(["\\", "\"", "\r", "\n"], ["\\\\", '\\"', ' ', ' '], $label);
+            $common .= "        auth_basic \"{$label}\";\n";
             $common .= "        auth_basic_user_file {$file};\n";
+            if ($isPhp) {
+                $common .= "        location ~ \\.php$ {\n";
+                $common .= "            include snippets/fastcgi-php.conf;\n";
+                $common .= "            fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;\n";
+                $common .= "            fastcgi_pass unix:" . self::fpmSock((string)$php) . ";\n";
+                $common .= "        }\n";
+                $common .= "        try_files \$uri \$uri/ /index.php?\$query_string;\n";
+            } else {
+                $common .= "        try_files \$uri \$uri/ =404;\n";
+            }
+            $common .= "    }\n\n";
+        }
+
+        // Leech Protection: auth_request validates credentials + login limit.
+        if ($leechByPath !== []) {
+            $hasLeech = false;
+            foreach ($leechByPath as $lr) {
+                $rawPath = trim((string)($lr['path'] ?? ''), '/');
+                $loc = $rawPath === '' ? '/' : '/' . $rawPath;
+                $pathForQuery = $rawPath === '' ? '' : '/' . $rawPath . '/';
+                $domainId = (int)($lr['domain_id'] ?? 0);
+                $redirect = trim((string)($lr['redirect_url'] ?? ''));
+                $hasLeech = true;
+                $common .= "    # leech protection {$loc}\n";
+                $common .= "    location ^~ {$loc} {\n";
+                $common .= "        auth_request /_fpanel_leech_{$lr['id']};\n";
+                if ($redirect !== '' && filter_var($redirect, FILTER_VALIDATE_URL)) {
+                    $safeRedir = str_replace(['\\', '"', "\r", "\n"], ['', '', '', ''], $redirect);
+                    $common .= "        error_page 403 = @fpanel_leech_redirect_{$domainId}_{$lr['id']};\n";
+                }
+                $common .= "        add_header WWW-Authenticate 'Basic realm=\"Leech Protection\"' always;\n";
+                if ($isPhp) {
+                    $common .= "        location ~ \\.php$ {\n";
+                    $common .= "            include snippets/fastcgi-php.conf;\n";
+                    $common .= "            fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;\n";
+                    $common .= "            fastcgi_pass unix:" . self::fpmSock((string)$php) . ";\n";
+                    $common .= "        }\n";
+                    $common .= "        try_files \$uri \$uri/ /index.php?\$query_string;\n";
+                } else {
+                    $common .= "        try_files \$uri \$uri/ =404;\n";
+                }
+                $common .= "    }\n";
+                if ($redirect !== '' && filter_var($redirect, FILTER_VALIDATE_URL)) {
+                    $safeRedir = str_replace(['\\', '"', "\r", "\n"], ['', '', '', ''], $redirect);
+                    $common .= "    location @fpanel_leech_redirect_{$domainId}_{$lr['id']} {\n";
+                    $common .= "        return 302 \"{$safeRedir}\";\n";
+                    $common .= "    }\n";
+                }
+                $common .= "\n";
+            }
+            if ($hasLeech) {
+                foreach ($leechByPath as $lr) {
+                    $rawPath = trim((string)($lr['path'] ?? ''), '/');
+                    $domainId = (int)($lr['domain_id'] ?? 0);
+                    $q = '/_leech-check?domain=' . $domainId . '&path=' . rawurlencode($rawPath === '' ? '' : '/' . $rawPath . '/');
+                    $common .= "    location = /_fpanel_leech_{$lr['id']} {\n";
+                    $common .= "        internal;\n";
+                    $common .= "        proxy_pass http://127.0.0.1:8090{$q};\n";
+                    $common .= "        proxy_pass_request_body off;\n";
+                    $common .= "        proxy_set_header Content-Length \"\";\n";
+                    $common .= "        proxy_set_header X-FP-Auth \$http_authorization;\n";
+                    $common .= "        proxy_set_header X-FP-IP \$remote_addr;\n";
+                    $common .= "    }\n";
+                }
+                $common .= "\n";
+            }
+        }
+
+        // Per-folder directory index modes (Advanced › Indexes).
+        foreach ((array)($features['index_rules'] ?? []) as $ir) {
+            $ipath = trim((string)($ir['path'] ?? ''), '/');
+            $itype = (string)($ir['index_type'] ?? 'inherit');
+            if ($ipath === '' || $itype === 'inherit') { continue; }
+            $loc = '/' . $ipath;
+            $common .= "    # directory index mode ({$itype}) for {$loc}\n";
+            $common .= "    location ^~ {$loc} {\n";
+            if ($itype === 'none') {
+                $common .= "        autoindex off;\n";
+            } elseif ($itype === 'name') {
+                $common .= "        autoindex on;\n        autoindex_exact_size off;\n";
+            } else {
+                $common .= "        autoindex on;\n";
+            }
             if ($isPhp) {
                 $common .= "        location ~ \\.php$ {\n";
                 $common .= "            include snippets/fastcgi-php.conf;\n";
@@ -310,10 +405,31 @@ final class Vhost
         // is re-fetched on every visit (WordPress ships dozens of them).
         $staticCache = "        expires 30d;\n";
         if (!empty($features['hotlink'])) {
+            $hcfg = (array)($features['hotlink_cfg'] ?? []);
+            $exts = [];
+            foreach (preg_split('/[\s,]+/', strtolower((string)($hcfg['extensions'] ?? 'jpg,jpeg,gif,png,bmp'))) ?: [] as $ex) {
+                $ex = ltrim(trim($ex), '.');
+                if (preg_match('/^[a-z0-9]{1,12}$/', $ex)) { $exts[$ex] = true; }
+            }
+            if ($exts === []) { $exts = ['jpg' => true, 'jpeg' => true, 'gif' => true, 'png' => true, 'bmp' => true]; }
+            $extRe = implode('|', array_map(static fn (string $e): string => preg_quote($e, '/'), array_keys($exts)));
+            $refs = [];
+            if (!empty($hcfg['allow_direct'])) { $refs[] = 'none'; }
+            $refs[] = 'blocked';
+            $refs[] = 'server_names';
+            foreach (Hotlink::refererHosts((string)($hcfg['urls'] ?? '')) as $h) { $refs[] = $h; }
+            $refLine = implode(' ', array_unique($refs));
+            $redir = trim((string)($hcfg['redirect_url'] ?? ''));
+            $redirOk = $redir !== '' && filter_var($redir, FILTER_VALIDATE_URL);
             $common .= "    # hotlink protection for static files\n";
-            $common .= "    location ~* \\.(jpe?g|png|gif|webp|avif|svg|ico|css|js|mjs|woff2?|ttf|otf|map)\$ {\n";
-            $common .= "        valid_referers none blocked server_names;\n";
-            $common .= "        if (\$invalid_referer) { return 403; }\n";
+            $common .= "    location ~* \\.({$extRe})\$ {\n";
+            $common .= "        valid_referers {$refLine};\n";
+            if ($redirOk) {
+                $safeRedir = str_replace(['\\', '"', "\r", "\n"], ['', '', '', ''], $redir);
+                $common .= "        if (\$invalid_referer) { return 302 \"{$safeRedir}\"; }\n";
+            } else {
+                $common .= "        if (\$invalid_referer) { return 403; }\n";
+            }
             $common .= $staticCache;
             $common .= "        access_log off;\n";
             $common .= "        try_files \$uri =404;\n";

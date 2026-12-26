@@ -44,6 +44,53 @@ final class DomainLogs
         return ['ok' => true, 'error' => null, 'lines' => array_slice($all, -$lines)];
     }
 
+    /**
+     * Detailed latest visitor rows from the nginx access log (cPanel Visitors).
+     * @return array{ok:bool,error:?string,rows:array<int,array<string,mixed>>,total:int,bytes:int,first?:string,last?:string}
+     */
+    public static function visitorRows(string $domain, int $limit = 1000): array
+    {
+        $p = self::logPath($domain, 'access');
+        if ($p === null) {
+            return ['ok' => false, 'error' => 'No access log for this domain yet.', 'rows' => [], 'total' => 0, 'bytes' => 0];
+        }
+        $lines = (array)(self::tail($domain, 'access', max(1, min(5000, $limit * 3)))['lines'] ?? []);
+        $rows = []; $total = 0; $bytes = 0; $first = null; $last = null;
+        foreach ($lines as $ln) {
+            $re = '/^(\S+) \S+ \S+ \[([^\]]+)\] "([^"]*)" (\d{3}) (\S+) "([^"]*)" "([^"]*)"/';
+            if (!preg_match($re, $ln, $m)) {
+                continue;
+            }
+            $req = $m[3];
+            $url = $req;
+            if (preg_match('#^(?:GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH) (\S+)#', $req, $rm)) {
+                $url = $rm[1];
+            }
+            $dt = \DateTimeImmutable::createFromFormat('d/M/Y:H:i:s O', $m[2]) ?: null;
+            $ts = $dt ? $dt->getTimestamp() : 0;
+            $shown = $dt ? $dt->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('m/d/y, g:i A') : $m[2];
+            $size = $m[5] === '-' ? 0 : (int)$m[5];
+            $bytes += $size;
+            $total++;
+            if ($ts > 0) {
+                if ($first === null || $ts < $first) { $first = $ts; }
+                if ($last === null || $ts > $last) { $last = $ts; }
+            }
+            $rows[] = [
+                'ip' => $m[1], 'url' => $url, 'time' => $shown, 'ts' => $ts,
+                'size' => $size, 'referer' => $m[6], 'agent' => $m[7], 'status' => (int)$m[4],
+            ];
+        }
+        // newest first, up to limit
+        usort($rows, static fn (array $a, array $b): int => $b['ts'] <=> $a['ts']);
+        $rows = array_slice($rows, 0, $limit);
+        return [
+            'ok' => true, 'error' => null, 'rows' => $rows, 'total' => $total, 'bytes' => $bytes,
+            'first' => $first ? date('m/d/y, g:i A', $first) : '',
+            'last'  => $last ? date('m/d/y, g:i A', $last) : '',
+        ];
+    }
+
     /** Simple visitor summary from the access log (top IPs, paths, status codes). */
     public static function visitors(string $domain, int $scan = 5000): array
     {

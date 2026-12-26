@@ -83,23 +83,23 @@ final class Catalog
 
         // ---- 6. Databases ----------------------------------------------
         ['key' => 'cat.databases', 'icon' => 'database', 'tiles' => [
-            ['tile' => 'tile.phpmyadmin',   'icon' => 'table',        'href' => '/databases', 'requires' => 'database'],
+            ['tile' => 'tile.phpmyadmin',   'icon' => 'table',        'href' => '/phpmyadmin', 'requires' => 'database'],
             ['tile' => 'tile.manageDb',     'icon' => 'database',     'href' => '/databases', 'requires' => 'database'],
-            ['tile' => 'tile.dbWizard',     'icon' => 'wand-sparkles','href' => '/databases', 'requires' => 'database'],
+            ['tile' => 'tile.dbWizard',     'icon' => 'wand-sparkles','href' => '/databases/wizard', 'requires' => 'database'],
             ['tile' => 'tile.remoteMysql',  'icon' => 'globe-lock',   'href' => '/remote-mysql', 'requires' => 'database'],
             ['tile' => 'tile.pgDatabases',  'icon' => 'database',     'href' => '/postgres',  'requires' => null],
             ['tile' => 'tile.pgWizard',     'icon' => 'wand-sparkles','href' => '/postgres',  'requires' => null],
-            ['tile' => 'tile.phppgadmin',   'icon' => 'table',        'href' => '/adminer/',  'requires' => null],
+            ['tile' => 'tile.phppgadmin',   'icon' => 'table',        'href' => '/phppgadmin/',  'requires' => null],
         ]],
 
         // ---- 7. Security -----------------------------------------------
         ['key' => 'cat.security', 'icon' => 'shield', 'tiles' => [
-            ['tile' => 'tile.sshAccess',        'icon' => 'terminal',     'href' => '/how-to-ssh', 'requires' => null],
+            ['tile' => 'tile.sshAccess',        'icon' => 'terminal',     'href' => '/ssh-access', 'requires' => null],
             ['tile' => 'tile.ipBlocker',        'icon' => 'ban',          'href' => '/ip-blocker', 'requires' => null],
             ['tile' => 'tile.sslTls',           'icon' => 'lock',         'href' => '/ssl',       'requires' => 'domain'],
             ['tile' => 'tile.apiTokens',        'icon' => 'key-round',    'href' => '/api-tokens', 'requires' => null],
             ['tile' => 'tile.hotlink',          'icon' => 'link',         'href' => '/hotlink',   'requires' => null],
-            ['tile' => 'tile.leech',            'icon' => 'shield-off',   'href' => '/directory-privacy', 'requires' => null],
+            ['tile' => 'tile.leech',            'icon' => 'shield-off',   'href' => '/leech-protection', 'requires' => null],
             ['tile' => 'tile.modsec',           'icon' => 'shield-half',  'href' => '/modsecurity', 'requires' => null],
             ['tile' => 'tile.twoFa',            'icon' => 'smartphone',   'href' => '/security',  'requires' => null],
             ['tile' => 'tile.securityScanner',  'icon' => 'scan',         'href' => '/security-scanner', 'requires' => null],
@@ -118,10 +118,10 @@ final class Catalog
 
         // ---- 9. Preferences --------------------------------------------
         ['key' => 'cat.preferences', 'icon' => 'settings', 'tiles' => [
-            ['tile' => 'tile.accountPrefs', 'icon' => 'settings',     'href' => '/account',   'requires' => null],
-            ['tile' => 'tile.password',     'icon' => 'key-round',    'href' => '/account',   'requires' => null],
-            ['tile' => 'tile.changeLang',   'icon' => 'languages',    'href' => '/preferences', 'requires' => null],
-            ['tile' => 'tile.contact',      'icon' => 'mail',         'href' => '/preferences', 'requires' => null],
+            ['tile' => 'tile.accountPrefs', 'icon' => 'settings',     'href' => '/account-preferences',   'requires' => null],
+            ['tile' => 'tile.password',     'icon' => 'key-round',    'href' => '/password-security',   'requires' => null],
+            ['tile' => 'tile.changeLang',   'icon' => 'languages',    'href' => '/change-language', 'requires' => null],
+            ['tile' => 'tile.contact',      'icon' => 'mail',         'href' => '/contact-information', 'requires' => null],
             ['tile' => 'tile.userManager',  'icon' => 'users',        'href' => '/user-manager', 'requires' => null],
         ]],
 
@@ -130,7 +130,7 @@ final class Catalog
             ['tile' => 'tile.terminal',       'icon' => 'terminal',     'href' => '/terminal',  'requires' => null],
             ['tile' => 'tile.cronJobs',       'icon' => 'timer',        'href' => '/cron',      'requires' => 'cron'],
             ['tile' => 'tile.trackDns',       'icon' => 'search',       'href' => '/track-dns', 'requires' => null],
-            ['tile' => 'tile.indexes',        'icon' => 'list',         'href' => '/autoindex', 'requires' => null],
+            ['tile' => 'tile.indexes',        'icon' => 'list',         'href' => '/indexes', 'requires' => null],
             ['tile' => 'tile.errorPages',     'icon' => 'file-x',       'href' => '/error-pages', 'requires' => null],
             ['tile' => 'tile.apacheHandlers', 'icon' => 'file-cog',     'href' => '/apache-handlers', 'requires' => null],
             ['tile' => 'tile.mimeTypes',      'icon' => 'file-type',    'href' => '/mime-types', 'requires' => null],

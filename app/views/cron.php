@@ -1,216 +1,164 @@
 <?php
 /**
- * Cron Jobs — list of the user's cron jobs.
- *
- * @var string $csrf
- * @var array $me, array $s
- * @var array $jobs       the user's jobs
- * @var array $presets    ready-made schedules
- * @var int $logJobId     job whose log is shown, 0 = none
- * @var string $logText
- * @var array|null $edit  job currently being edited
+ * Advanced › Cron Jobs.
+ * @var array $me, string $csrf
+ * @var array $jobs, $presets
+ * @var array|null $edit
+ * @var int $logJobId, string $logText
  * @var string|null $error, string|null $ok
  */
-use Fpanel\Service\Cron;
-
 $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-
-$jobs      = (array)($jobs ?? []);
-$presets   = (array)($presets ?? []);
-$logJobId  = (int)($logJobId ?? 0);
-$logText   = (string)($logText ?? '');
-$edit      = (array)($edit ?? []);
-$editId    = (int)($edit['id'] ?? 0);
-$isEdit    = $editId > 0;
-
-$form = [
-    'name'     => $e((string)($edit['name'] ?? '')),
-    'command'  => $e((string)($edit['command'] ?? '')),
-    'schedule' => $e((string)($edit['schedule'] ?? '*/5 * * * *')),
-];
+$assetV = trim((string)@file_get_contents(FPANEL_ROOT . '/app/public/assets/VERSION') ?: '') ?: '1';
+$jobs = (array)($jobs ?? []);
+$presets = (array)($presets ?? []);
+$edit = (array)($edit ?? []);
+$isEdit = !empty($edit['id']);
+$sched = $isEdit ? (string)($edit['schedule'] ?? '* * * * *') : (string)($_GET['prefill'] ?? '* * * * *');
+$parts = array_pad(preg_split('/\s+/', trim($sched)) ?: [], 5, '*');
+$username = (string)$me['username'];
+$formAction = $isEdit ? '/cron/update' : '/cron/create';
 ?>
 <?php require __DIR__ . '/layout/head.php'; ?>
 <?php require __DIR__ . '/layout/topbar.php'; ?>
 <?php require __DIR__ . '/layout/nav.php'; ?>
-
 <main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
-  <div class="w-full space-y-3">
-
-    <div class="fp-fm-top">
-      <h1 class="fp-fm-title">Cron Jobs</h1>
-      <span class="fp-du-total"><?= $e(count($jobs)) ?>/<?= $e(Cron::MAX_JOBS) ?> job</span>
-      <span class="ml-auto text-[11.5px] text-slate-500">Schedule commands to run automatically. Every command runs as the web user.</span>
-    </div>
-    <nav class="fp-fm-crumbs">
+  <div class="fpcp-page">
+    <nav class="fpcp-crumbs" aria-label="Breadcrumb">
       <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
-      <span class="sep">›</span><span class="is-current">Cron Jobs</span>
+      <span>›</span><a href="/advanced-overview">Advanced</a>
+      <span>›</span><span class="is-current">Cron Jobs</span>
     </nav>
-
-    <?php foreach ([['error', 'rose', 'circle-alert'], ['ok', 'emerald', 'circle-check-big']] as [$k, $tone, $icon]): ?>
-      <?php if ((${$k} ?? '') !== ''): ?>
-        <div class="flex items-start gap-2 rounded-xl border border-<?= $tone ?>-200 bg-<?= $tone ?>-50 px-4 py-3 text-sm text-<?= $tone ?>-800 dark:border-<?= $tone ?>-500/30 dark:bg-<?= $tone ?>-500/10 dark:text-<?= $tone ?>-200">
-          <i data-lucide="<?= $icon ?>" class="mt-0.5 h-4 w-4 shrink-0"></i><span><?= $e((string)${$k}) ?></span>
-        </div>
-      <?php endif; ?>
-    <?php endforeach; ?>
-
-    <!-- ===== add / edit form ===== -->
-    <section class="fp-fm-pane p-4">
-      <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
-        <?= $isEdit ? 'Edit Cron Job' : 'Add Cron Job' ?>
-      </h2>
-      <form method="post" action="<?= $isEdit ? '/cron/update' : '/cron/create' ?>" class="space-y-3">
-        <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-        <?php if ($isEdit): ?>
-          <input type="hidden" name="id" value="<?= $e($editId) ?>">
-        <?php endif; ?>
-
-        <label class="block">
-          <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Job name</span>
-          <input name="name" value="<?= $form['name'] ?>" required maxlength="100" placeholder="Example: clear cache"
-                 class="input h-9 w-full text-sm">
-        </label>
-
-        <label class="block">
-          <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Command</span>
-          <input name="command" value="<?= $form['command'] ?>" required maxlength="1000"
-                 placeholder="Example: php /var/www/user/domain/public/artisan schedule:run"
-                 class="input h-9 w-full font-mono text-xs">
-          <span class="mt-1 block text-[11px] text-slate-500">
-            Runs as <code class="font-mono">www-data</code>. Output and the exit code go to each job's log.
-          </span>
-        </label>
-
-        <label class="block">
-          <span class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Jadwal</span>
-          <div class="flex flex-wrap items-center gap-2">
-            <input name="schedule" value="<?= $form['schedule'] ?>" required
-                   class="input h-9 w-48 font-mono text-xs">
-            <?php if ($presets !== []): ?>
-              <select class="input h-9 w-48 text-xs" onchange="if(this.value){this.form.schedule.value=this.value;this.value='';}">
-                <option value="">Preset…</option>
-                <?php foreach ($presets as $label => $expr): ?>
-                  <option value="<?= $e((string)$expr) ?>"><?= $e((string)$label) ?></option>
-                <?php endforeach; ?>
-              </select>
-            <?php endif; ?>
-          </div>
-          <span class="mt-1 block text-[11px] text-slate-500">Format: minute hour day-of-month month day-of-week (UTC).</span>
-        </label>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <button class="btn-primary h-9 px-4 text-sm">
-            <i data-lucide="<?= $isEdit ? 'save' : 'plus' ?>" class="h-4 w-4"></i>
-            <span><?= $isEdit ? 'Save Changes' : 'Add Cron Job' ?></span>
-          </button>
-          <?php if ($isEdit): ?>
-            <a href="/cron" class="btn-icon" title="Cancel"><i data-lucide="x" class="h-4 w-4"></i></a>
-          <?php endif; ?>
-        </div>
-      </form>
-    </section>
-
-    <!-- ===== job list ===== -->
-    <section class="fp-fm-pane overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800">
-              <th class="px-4 py-2.5 font-semibold">Job</th>
-              <th class="px-4 py-2.5 font-semibold">Schedule</th>
-              <th class="px-4 py-2.5 font-semibold">Last run</th>
-              <th class="px-4 py-2.5 font-semibold">Status</th>
-              <th class="px-4 py-2.5 text-right font-semibold">Actions</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-            <?php foreach ($jobs as $j):
-              $id   = (int)$j['id'];
-              $on   = (int)$j['enabled'] === 1;
-              $next = Cron::nextRun((string)$j['schedule'], (string)($j['last_run'] ?? null) ?: null);
-              $last = trim((string)($j['last_run'] ?? ''));
-              $exit = $j['last_exit'] === null ? '' : (int)$j['last_exit'];
-            ?>
-            <tr class="align-top hover:bg-slate-50 dark:hover:bg-slate-800/50">
-              <td class="px-4 py-3">
-                <div class="font-medium text-slate-900 dark:text-slate-100"><?= $e((string)$j['name']) ?></div>
-                <code class="mt-0.5 block max-w-[26rem] truncate font-mono text-[11px] text-slate-500"><?= $e((string)$j['command']) ?></code>
-              </td>
-              <td class="px-4 py-3">
-                <code class="font-mono text-xs"><?= $e((string)$j['schedule']) ?></code>
-                <?php if ($on && $next !== null): ?>
-                  <div class="mt-0.5 text-[11px] text-slate-500">next <?= $e($next) ?> UTC</div>
-                <?php endif; ?>
-              </td>
-              <td class="px-4 py-3 text-xs">
-                <?= $last === '' ? '<span class="text-slate-400">never</span>' : $e($last) . ' UTC' ?>
-              </td>
-              <td class="px-4 py-3">
-                <?php if (!$on): ?>
-                  <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-300">inactive</span>
-                <?php elseif ($exit !== ''): ?>
-                  <span class="rounded <?= $exit === 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' ?> px-1.5 py-0.5 text-[11px] font-medium">
-                    exit <?= $e($exit) ?>
-                  </span>
-                <?php else: ?>
-                  <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">active</span>
-                <?php endif; ?>
-              </td>
-              <td class="px-4 py-3">
-                <div class="flex items-center justify-end gap-1">
-                  <form method="post" action="/cron/run" class="inline">
-                    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                    <input type="hidden" name="id" value="<?= $e($id) ?>">
-                    <button class="btn-icon" title="Run now"><i data-lucide="play" class="h-4 w-4"></i></button>
-                  </form>
-                  <a href="/cron?log=<?= $e($id) ?>#log" class="btn-icon" title="View log"><i data-lucide="scroll-text" class="h-4 w-4"></i></a>
-                  <a href="/cron?edit=<?= $e($id) ?>" class="btn-icon" title="Edit"><i data-lucide="pencil" class="h-4 w-4"></i></a>
-                  <form method="post" action="/cron/toggle" class="inline">
-                    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                    <input type="hidden" name="id" value="<?= $e($id) ?>">
-                    <button class="btn-icon" title="<?= $on ? 'Disable' : 'Enable' ?>">
-                      <i data-lucide="<?= $on ? 'minus' : 'play' ?>" class="h-4 w-4"></i>
-                    </button>
-                  </form>
-                  <form method="post" action="/cron/delete" class="inline" data-confirm="Delete this cron job?" data-confirm-ok="Delete" data-confirm-danger="1">
-                    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                    <input type="hidden" name="id" value="<?= $e($id) ?>">
-                    <button class="btn-icon text-rose-600 hover:text-rose-700 dark:text-rose-400" title="Delete">
-                      <i data-lucide="trash" class="h-4 w-4"></i>
-                    </button>
-                  </form>
-                </div>
-              </td>
-            </tr>
-            <?php endforeach; ?>
-            <?php if ($jobs === []): ?>
-              <tr><td colspan="5" class="px-4 py-10 text-center text-sm text-slate-500">No cron jobs yet.</td></tr>
-            <?php endif; ?>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- ===== log ===== -->
-    <?php if ($logJobId > 0): ?>
-      <section class="fp-fm-pane overflow-hidden" id="log">
-        <div class="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-          <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Job log #<?= $e($logJobId) ?></h2>
-          <a href="/cron" class="btn-icon ml-auto" title="Close"><i data-lucide="x" class="h-4 w-4"></i></a>
-        </div>
-        <?php if ($logText === ''): ?>
-          <p class="p-8 text-center text-sm text-slate-500">No output for this job yet.</p>
-        <?php else: ?>
-          <pre class="max-h-96 overflow-auto p-4 text-[11px] leading-relaxed text-slate-700 dark:text-slate-300"><?= $e($logText) ?></pre>
-        <?php endif; ?>
-      </section>
-    <?php endif; ?>
-
-    <p class="text-xs text-slate-500">
-      The command runs as <code class="font-mono">www-data</code> with a 5-minute timeout.
-      Each job is limited to 50 lines; logs are truncated to 256 KB per job.
+    <h1 class="fpcp-h1">Cron Jobs</h1>
+    <p class="fpcp-intro">
+      Cron jobs allow you to automate certain commands or scripts on your site. You can set a command or script to run
+      at a specific time every day, week, etc. For example, you could set a cron job to delete temporary files every
+      week to free up disk space.
     </p>
+    <div class="fpcp-alert is-warn" style="background:#fcf6df;border-color:#ecdaa3;color:#5e4c11;display:flex;gap:8px">
+      <b>!</b><span><b>Warning:</b> You need to have a good knowledge of Linux commands before you can use cron jobs effectively. Check your script with your hosting administrator before adding a cron job.</span>
+    </div>
+    <?php if (($error ?? '') !== ''): ?><div class="fpcp-alert is-error" role="alert"><?= $e($error) ?></div><?php endif; ?>
+    <?php if (($ok ?? '') !== ''): ?><div class="fpcp-alert is-ok" role="status"><?= $e($ok) ?></div><?php endif; ?>
+
+    <h2 class="fpcp-h2">Cron Email</h2>
+    <p class="fpcp-intro">Send an email with the output every time the cron job runs. <a href="/contact-information">more »</a></p>
+    <h2 class="fpcp-h2"><?= $isEdit ? 'Edit Cron Job' : 'Add New Cron Job' ?></h2>
+    <div class="fpcp-codebox">
+      <b>PHP command examples:</b><br>
+      <span class="fpcp-muted">General example:</span><br>
+      <code style="color:#b23b3b;background:none">/usr/local/bin/php /var/www/<?= $e($username) ?>/public_html/path/to/cron/script</code>
+    </div>
+    <form method="post" action="<?= $e($formAction) ?>" class="fpcp-form" style="max-width:640px" data-cron-form>
+      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+      <?php if ($isEdit): ?><input type="hidden" name="id" value="<?= (int)$edit['id'] ?>"><?php endif; ?>
+      <input type="hidden" name="name" value="<?= $e((string)($edit['name'] ?? '')) ?>" data-cron-name>
+      <input type="hidden" name="schedule" value="<?= $e($sched) ?>" data-cron-schedule>
+      <div class="fpcp-field" style="max-width:520px">
+        <label for="cron-common">Common Settings</label>
+        <select id="cron-common" class="fpcp-input" data-cron-preset>
+          <option value="">-- Common Settings --</option>
+          <?php foreach ($presets as $label => $expr): ?><option value="<?= $e((string)$expr) ?>"><?= $e((string)$label) ?></option><?php endforeach; ?>
+        </select>
+      </div>
+      <?php
+      $fields = [
+          'minute' => ['Minute:', 0, ['*' => '*', '0' => '0', '*/5' => '*/5', '*/15' => '*/15', '30' => '30']],
+          'hour' => ['Hour:', 1, ['*' => '*', '0' => '0', '1' => '1', '3' => '3', '12' => '12']],
+          'day' => ['Day:', 2, ['*' => '*', '1' => '1', '15' => '15']],
+          'month' => ['Month:', 3, ['*' => '*', '1' => '1', '6' => '6', '12' => '12']],
+          'weekday' => ['Weekday:', 4, ['*' => '*', '0' => '0 (Sun)', '1' => '1 (Mon)', '5' => '5 (Fri)']],
+      ];
+      foreach ($fields as $key => [$label, $idx, $opts]): ?>
+      <div class="fpcp-field">
+        <label><?= $e($label) ?></label>
+        <div class="fpcp-cronrow">
+          <input type="text" class="fpcp-input" value="<?= $e((string)($parts[$idx] ?? '*')) ?>" data-cron-part="<?= $idx ?>" aria-label="<?= $e($label) ?>" style="max-width:110px">
+          <select class="fpcp-input" data-cron-part-select="<?= $idx ?>" style="max-width:280px">
+            <option value="">-- Common Settings --</option>
+            <?php foreach ($opts as $val => $lab): ?><option value="<?= $e((string)$val) ?>"><?= $e((string)$lab) ?></option><?php endforeach; ?>
+          </select>
+        </div>
+      </div>
+      <?php endforeach; ?>
+      <div class="fpcp-field">
+        <label for="cron-command">Command:</label>
+        <input id="cron-command" type="text" name="command" class="fpcp-input" style="max-width:520px" required
+               value="<?= $e((string)($edit['command'] ?? '')) ?>" placeholder="echo hello" data-cron-command>
+      </div>
+      <button type="submit" class="fpcp-btn is-primary"><?= $isEdit ? 'Save Changes' : 'Add New Cron Job' ?></button>
+      <?php if ($isEdit): ?><a href="/cron" class="fpcp-back">Cancel</a><?php endif; ?>
+    </form>
+
+    <h2 class="fpcp-h2">Current Cron Jobs</h2>
+    <table class="fpcp-table">
+      <thead><tr><th>Minute</th><th>Hour</th><th>Day</th><th>Month</th><th>Weekday</th><th>Command</th><th>Actions</th></tr></thead>
+      <tbody>
+        <?php if ($jobs === []): ?><tr class="fpcp-emptyrow"><td colspan="7">No cron jobs are configured.</td></tr><?php endif; ?>
+        <?php foreach ($jobs as $j):
+          $sp = array_pad(preg_split('/\s+/', (string)$j['schedule']) ?: [], 5, '*');
+        ?>
+        <tr>
+          <td><code><?= $e((string)$sp[0]) ?></code></td>
+          <td><code><?= $e((string)$sp[1]) ?></code></td>
+          <td><code><?= $e((string)$sp[2]) ?></code></td>
+          <td><code><?= $e((string)$sp[3]) ?></code></td>
+          <td><code><?= $e((string)$sp[4]) ?></code></td>
+          <td><code style="color:#b23b3b;background:none"><?= $e((string)$j['command']) ?></code></td>
+          <td class="fpcp-actions-cell">
+            <a href="/cron?edit=<?= (int)$j['id'] ?>" class="fpcp-action"><i data-lucide="pencil" class="h-3.5 w-3.5"></i>Edit</a>
+            <form method="post" action="/cron/delete" class="fpcp-inlineform"
+                  data-confirm="Delete cron job <?= $e(addslashes((string)$j['name'])) ?>?" data-confirm-title="Delete cron job" data-confirm-ok="Delete" data-confirm-danger="1">
+              <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+              <input type="hidden" name="id" value="<?= (int)$j['id'] ?>">
+              <button type="submit" class="fpcp-action is-danger"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i>Delete</button>
+            </form>
+          </td>
+        </tr>
+        <?php endforeach; ?>
+      </tbody>
+    </table>
+    <?php if ((int)($logJobId ?? 0) > 0): ?>
+      <h3 class="fpcp-h3">Log — job #<?= (int)$logJobId ?></h3>
+      <pre class="fpcp-pre"><?= $e((string)($logText ?? '')) ?></pre>
+    <?php endif; ?>
   </div>
 </main>
+<script src="/assets/js/files-db.js?v=<?= $e($assetV) ?>"></script>
+<script>
+(function(){
+  var form=document.querySelector('[data-cron-form]'); if(!form) return;
+  var sched=form.querySelector('[data-cron-schedule]');
+  var parts=Array.prototype.slice.call(form.querySelectorAll('[data-cron-part]'));
+  var name=form.querySelector('[data-cron-name]');
+  var cmd=form.querySelector('[data-cron-command]');
+  function sync(){
+    sched.value=parts.map(function(p){return (p.value||'*').trim()||'*';}).join(' ');
+    if(name && !name.dataset.keep && cmd && cmd.value.trim()){
+      name.value=cmd.value.trim().split(/\s+/).slice(0,3).join(' ').slice(0,60);
+    }
+  }
+  parts.forEach(function(p){p.addEventListener('input',sync);});
+  form.querySelectorAll('[data-cron-part-select]').forEach(function(sel){
+    sel.addEventListener('change',function(){
+      if(!sel.value) return;
+      var idx=sel.getAttribute('data-cron-part-select');
+      var inp=form.querySelector('[data-cron-part="'+idx+'"]'); if(inp){inp.value=sel.value; sync();}
+    });
+  });
+  var preset=form.querySelector('[data-cron-preset]');
+  if(preset) preset.addEventListener('change',function(){
+    if(!preset.value) return;
+    var ps=preset.value.split(/\s+/);
+    parts.forEach(function(p,i){p.value=ps[i]||'*';});
+    sync();
+  });
+  form.addEventListener('submit',function(){
+    sync();
+    if(!name.value.trim() && cmd.value.trim()) name.value=('cron-'+cmd.value.trim()).slice(0,60);
+  });
+  if(name){name.dataset.keep='1';}
+  sync();
+})();
+</script>
 </body>
 </html>

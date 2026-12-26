@@ -1,297 +1,307 @@
 <?php
 /**
- * Databases — arranged like cPanel's "MySQL Databases":
- *   1. Create New Database
- *   2. Modify Databases (add an existing user to a database)
- *   3. Current Databases (one table)
- *   4. Current Users (one table)
+ * Databases › Manage My Databases (cPanel-style: databases + users).
  *
- * @var string $csrf
- * @var array $me, array $s
- * @var array $data   MariaDb::listing()
- * @var array $health MariaDb::health()
+ * @var array  $me, $s, string $csrf
+ * @var array  $data    MariaDb::listing()
+ * @var array  $health  MariaDb::health()
  * @var array|null $newCred
  * @var string|null $error, string|null $ok
  */
 use Fpanel\Service\MariaDb;
-use Fpanel\Service\PhpMyAdmin;
 
-$e     = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$assetV = trim((string)@file_get_contents(FPANEL_ROOT . '/app/public/assets/VERSION') ?: '') ?: '1';
 $dbs   = (array)($data['databases'] ?? []);
 $q     = (array)($data['quota'] ?? []);
-$privs = MariaDb::PRIV_CHOICES;
-$pmaReady  = PhpMyAdmin::available();
-$privLabel = static fn (string $g): string => array_flip(MariaDb::PRIV_CHOICES)[$g] ?? $g;
+$username = (string)$me['username'];
 $maxDb = (int)($q['max_db'] ?? 0);
 $maxUs = (int)($q['max_users'] ?? 0);
 $dbFull   = $maxDb > 0 && (int)($q['used_db'] ?? 0) >= $maxDb;
 $userFull = $maxUs > 0 && (int)($q['used_users'] ?? 0) >= $maxUs;
 
-// Flatten the table for the "Current Users" list.
-$allUsers = [];
-$allDbs   = $dbs;
-$username = (string)($me['username'] ?? '');
+// Group database users by logical name (a user can be granted on several DBs).
+$grouped = [];
+$attachSources = [];
 foreach ($dbs as $d) {
     foreach ((array)($d['users'] ?? []) as $u) {
-        $key = (int)$u['id'];
-        if (!isset($allUsers[$key])) {
-            $allUsers[$key] = $u + ['databases' => []];
+        $name = (string)$u['name'];
+        if (!isset($grouped[$name])) {
+            $grouped[$name] = ['name' => $name, 'rows' => [], 'first' => $u, 'dbs' => []];
+            $attachSources[$name] = ['id' => (int)$u['id'], 'name' => $name, 'db' => (string)$d['name'], 'db_id' => (int)$d['id']];
         }
-        $allUsers[$key]['databases'][] = MariaDb::physDb($username, (string)$d['name']);
+        $grouped[$name]['rows'][] = ['user' => $u, 'db' => $d];
+        $grouped[$name]['dbs'][] = (string)$d['name'];
     }
 }
+$privTotal = count(MariaDb::PRIV_LIST);
+$privLabel = static function (string $raw) use ($privTotal): string {
+    $raw = trim($raw);
+    if ($raw === 'ALL PRIVILEGES') {
+        return 'All Privileges';
+    }
+    $parts = array_values(array_filter(array_map('trim', explode(',', $raw))));
+    if ($parts === []) {
+        return 'None';
+    }
+    if (count($parts) >= $privTotal) {
+        return 'All Privileges';
+    }
+    if (count($parts) <= 3) {
+        return implode(', ', $parts);
+    }
+    return count($parts) . ' privileges';
+};
 ?>
 <?php require __DIR__ . '/layout/head.php'; ?>
 <?php require __DIR__ . '/layout/topbar.php'; ?>
 <?php require __DIR__ . '/layout/nav.php'; ?>
 
-<main class="px-4 py-5 sm:px-6 lg:pl-[264px]">
-  <div class="mx-auto max-w-6xl space-y-4">
+<main class="px-4 py-4 sm:px-6 lg:pl-[264px]">
+  <div class="fpcp-page">
+    <nav class="fpcp-crumbs" aria-label="Breadcrumb">
+      <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
+      <span>›</span><a href="/databases-overview">Databases</a>
+      <span>›</span><span class="is-current">Manage My Databases</span>
+    </nav>
 
-    <div class="flex flex-wrap items-start gap-3">
-      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
-        <i data-lucide="database" class="h-5 w-5"></i>
-      </span>
-      <div class="min-w-0 flex-1">
-        <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">MySQL Databases</h1>
-        <p class="mt-0.5 text-sm text-slate-500">
-          <?= count($dbs) ?> database<?= count($dbs) === 1 ? '' : 's' ?> ·
-          <?= count($allUsers) ?> user<?= count($allUsers) === 1 ? '' : 's' ?>
-          <?php if ($maxDb > 0): ?>(quota <?= (int)($q['used_db'] ?? 0) ?>/<?= $maxDb ?>)<?php endif; ?>
-        </p>
-      </div>
-      <a href="/databases" class="btn-icon" title="Reload"><i data-lucide="refresh-cw" class="h-4 w-4"></i></a>
-    </div>
+    <h1 class="fpcp-h1">Manage My Databases</h1>
+    <p class="fpcp-intro">
+      Manage large amounts of information over the web easily. Databases are necessary to run many web-based
+      applications, such as bulletin boards, content management systems, and online shopping carts. For more
+      information, read the <a href="/documentation">documentation</a>.
+    </p>
+    <p class="fpcp-intro"><a href="#database-users">↓ Jump to Database Users</a></p>
 
     <?php if (($health['ok'] ?? true) === false): ?>
-      <div class="flex items-start gap-2 rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-        <i data-lucide="triangle-alert" class="mt-0.5 h-4 w-4 shrink-0"></i>
-        <span><?= $e((string)($health['error'] ?? 'MariaDB cannot be reached.')) ?></span>
-      </div>
+      <div class="fpcp-alert is-error"><?= $e((string)($health['error'] ?? 'MariaDB cannot be reached.')) ?></div>
     <?php endif; ?>
-    <?php if (($error ?? '') !== ''): ?>
-      <div class="rounded border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-        <i data-lucide="triangle-alert" class="mr-1 inline h-4 w-4"></i><?= $e($error) ?>
-      </div>
-    <?php endif; ?>
-    <?php if (($ok ?? '') !== ''): ?>
-      <div class="rounded border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
-        <i data-lucide="circle-check-big" class="mr-1 inline h-4 w-4"></i><?= $e($ok) ?>
-      </div>
-    <?php endif; ?>
-
+    <?php if (($error ?? '') !== ''): ?><div class="fpcp-alert is-error" role="alert"><?= $e($error) ?></div><?php endif; ?>
+    <?php if (($ok ?? '') !== ''): ?><div class="fpcp-alert is-ok" role="status"><?= $e($ok) ?></div><?php endif; ?>
     <?php if (!empty($newCred)): ?>
-      <section class="card border-emerald-300 dark:border-emerald-500/40">
-        <div class="border-b border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-100">
-          <i data-lucide="key-round" class="mr-1 inline h-4 w-4"></i>Save these credentials — the password is not shown again automatically.
+      <div class="fpcp-alert is-ok">
+        <b>Save these credentials:</b>
+        Database <code><?= $e((string)($newCred['db'] ?? '')) ?></code> ·
+        User <code><?= $e((string)($newCred['user'] ?? '')) ?></code> ·
+        Password <code><?= $e((string)($newCred['password'] ?? '')) ?></code> ·
+        Host <code>localhost</code>
+      </div>
+    <?php endif; ?>
+
+    <h2 class="fpcp-h2" id="manage-databases">Create New Database</h2>
+    <form method="post" action="/databases/create" class="fpcp-form">
+      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+      <input type="hidden" name="user" value="">
+      <div class="fpcp-field">
+        <label for="db-new-name">New Database:</label>
+        <div class="fpcp-dirinput" style="max-width:430px">
+          <span><?= $e($username) ?>_</span>
+          <input id="db-new-name" name="db" class="fpcp-input" placeholder="" required pattern="[a-z0-9_]{1,32}"
+                 maxlength="32" autocomplete="off" <?= $dbFull ? 'disabled' : '' ?>>
         </div>
-        <dl class="grid gap-x-6 gap-y-1 px-4 py-3 text-sm sm:grid-cols-2">
-          <div class="flex gap-2"><dt class="w-24 shrink-0 text-slate-500">Database</dt><dd class="font-mono font-semibold text-slate-900 dark:text-slate-100"><?= $e($newCred['db'] ?? '') ?></dd></div>
-          <div class="flex gap-2"><dt class="w-24 shrink-0 text-slate-500">User</dt><dd class="font-mono text-slate-700 dark:text-slate-300"><?= $e($newCred['user'] ?? '') ?></dd></div>
-          <div class="flex gap-2"><dt class="w-24 shrink-0 text-slate-500">Host</dt><dd class="font-mono text-slate-700 dark:text-slate-300">localhost</dd></div>
-          <div class="flex min-w-0 gap-2"><dt class="w-24 shrink-0 text-slate-500">Password</dt>
-            <dd class="flex min-w-0 items-center gap-2">
-              <code class="select-all break-all font-mono font-semibold text-slate-900 dark:text-slate-100"><?= $e($newCred['password'] ?? '') ?></code>
-              <button type="button" class="btn-icon shrink-0" data-copy="<?= $e($newCred['password'] ?? '') ?>" title="Copy"><i data-lucide="copy" class="h-4 w-4"></i></button>
-            </dd>
-          </div>
-        </dl>
-      </section>
-    <?php endif; ?>
-
-    <!-- 1. Create New Database -->
-    <section class="card">
-      <div class="border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
-        <h2 class="text-[13.5px] font-bold text-slate-800 dark:text-slate-100">Create New Database</h2>
       </div>
-      <form method="post" action="/databases/create" class="flex flex-wrap items-end gap-2 px-4 py-3.5"
-            onsubmit="var n=this.querySelector('[name=db]');this.querySelector('[name=user]').value=n.value;">
+      <button type="submit" class="fpcp-btn is-primary" <?= $dbFull ? 'disabled' : '' ?>>Create Database</button>
+      <?php if ($dbFull): ?><p class="fpcp-hint">Database quota is full (<?= (int)($q['used_db'] ?? 0) ?>/<?= $maxDb ?>).</p><?php endif; ?>
+    </form>
+
+    <h2 class="fpcp-h2">Modify Databases</h2>
+    <div class="fpcp-modblock">
+      <form method="post" action="/databases/check" class="fpcp-modrow">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-        <input type="hidden" name="user" value="">
-        <label class="min-w-0 flex-1">
-          <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">New Database</span>
-          <div class="flex items-stretch">
-            <span class="inline-flex items-center rounded-l border border-r-0 border-slate-300 bg-slate-50 px-2 font-mono text-[12px] text-slate-500 dark:border-slate-600 dark:bg-slate-800"><?= $e($me['username']) ?>_</span>
-            <input name="db" placeholder="shop" pattern="[a-z0-9_]{1,32}" maxlength="32" required
-                   class="input rounded-l-none font-mono" <?= $dbFull ? 'disabled' : '' ?>>
-          </div>
-        </label>
-        <button class="btn-primary h-9" <?= $dbFull ? 'disabled' : '' ?>>
-          <i data-lucide="database" class="h-4 w-4"></i>Create Database
-        </button>
-        <p class="w-full text-[11.5px] text-slate-500">
-          The database and its user are prefixed with <span class="font-mono"><?= $e($me['username']) ?>_</span>;
-          the password is generated automatically.
-          <?php if ($pmaReady): ?>
-            Manage with <a href="/databases" class="font-medium text-brand-600 hover:underline">phpMyAdmin</a> from the table below.
-          <?php endif; ?>
-        </p>
+        <input type="hidden" name="action" value="check">
+        <label for="db-check">Check Database</label>
+        <select id="db-check" name="db" class="fpcp-input" <?= $dbs === [] ? 'disabled' : '' ?>>
+          <?php foreach ($dbs as $d): ?>
+            <option value="<?= (int)$d['id'] ?>"><?= $e(MariaDb::physDb($username, (string)$d['name'])) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <button type="submit" class="fpcp-btn is-primary" <?= $dbs === [] ? 'disabled' : '' ?>>Check Database</button>
       </form>
-    </section>
-
-    <!-- 2. Modify Databases -->
-    <?php if ($dbs !== []): ?>
-    <section class="card">
-      <div class="border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
-        <h2 class="text-[13.5px] font-bold text-slate-800 dark:text-slate-100">Modify Databases</h2>
-      </div>
-      <form method="post" action="/databases/user-add" class="flex flex-wrap items-end gap-2 px-4 py-3.5">
+      <form method="post" action="/databases/check" class="fpcp-modrow">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-        <label>
-          <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">User</span>
-          <input name="user" placeholder="app_user" pattern="[a-z0-9_]{1,16}" maxlength="16" required
-                 class="input font-mono" <?= $userFull ? 'disabled' : '' ?>>
-        </label>
-        <label>
-          <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Database</span>
-          <select name="db" class="input font-mono">
-            <?php foreach ($dbs as $d): ?>
-              <option value="<?= (int)$d['id'] ?>"><?= $e(MariaDb::physDb($username, (string)$d['name'])) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </label>
-        <label>
-          <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Privileges</span>
-          <select name="priv" class="input">
-            <?php foreach ($privs as $label => $_): ?>
-              <option value="<?= $e($label) ?>"><?= $e($label) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </label>
-        <button class="btn-primary h-9" <?= $userFull ? 'disabled' : '' ?>>
-          <i data-lucide="user-plus" class="h-4 w-4"></i>Add User To Database
-        </button>
+        <input type="hidden" name="action" value="repair">
+        <label for="db-repair">Repair Database</label>
+        <select id="db-repair" name="db" class="fpcp-input" <?= $dbs === [] ? 'disabled' : '' ?>>
+          <?php foreach ($dbs as $d): ?>
+            <option value="<?= (int)$d['id'] ?>"><?= $e(MariaDb::physDb($username, (string)$d['name'])) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <button type="submit" class="fpcp-btn is-primary" <?= $dbs === [] ? 'disabled' : '' ?>>Repair Database</button>
       </form>
-    </section>
-    <?php endif; ?>
+    </div>
 
-    <!-- 3. Current Databases -->
-    <section class="card overflow-hidden">
-      <div class="border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
-        <h2 class="text-[13.5px] font-bold text-slate-800 dark:text-slate-100">Current Databases</h2>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-slate-100 text-left dark:border-slate-800">
-              <th class="px-4 py-2">Database</th>
-              <th class="px-4 py-2">Size</th>
-              <th class="px-4 py-2">Users</th>
-              <th class="px-4 py-2 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-            <?php if ($dbs === []): ?>
-              <tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">No databases yet.</td></tr>
-            <?php endif; ?>
-            <?php foreach ($dbs as $d):
-              $dbId = (int)$d['id'];
-              $users = (array)($d['users'] ?? []);
+    <h2 class="fpcp-h2">Current Databases</h2>
+    <div class="fpcp-searchrow">
+      <input type="search" class="fpcp-input" placeholder="Search" data-table-filter="#db-table" aria-label="Search databases">
+      <button type="button" class="fpcp-btn is-primary" data-table-filter-go="#db-table">Go</button>
+    </div>
+    <table class="fpcp-table" id="db-table">
+      <thead><tr><th>Database</th><th>Size</th><th>Privileged Users</th><th>Actions</th></tr></thead>
+      <tbody>
+        <?php if ($dbs === []): ?>
+          <tr class="fpcp-emptyrow"><td colspan="4">There are no databases associated with your account.</td></tr>
+        <?php endif; ?>
+        <?php foreach ($dbs as $d):
+          $dbId = (int)$d['id'];
+          $physDb = MariaDb::physDb($username, (string)$d['name']);
+          $users = (array)($d['users'] ?? []);
+          $size = (float)$d['used_mb'];
+          $sizeTxt = $size >= 1 ? number_format($size, 2) . ' MB' : number_format($size * 1024, 2) . ' KB';
+        ?>
+        <tr data-search="<?= $e(strtolower($physDb)) ?>">
+          <td><?= $e($physDb) ?></td>
+          <td><?= $e($sizeTxt) ?></td>
+          <td>
+            <?php if ($users === []): ?>
+              <span class="fpcp-muted">—</span>
+            <?php else: foreach ($users as $u):
+              $uId = (int)$u['id'];
+              $uLink = '/databases?privileges=1&db=' . $dbId . '&user=' . $uId;
             ?>
-            <tr class="odd:bg-white even:bg-slate-50/60 hover:bg-brand-50/40 dark:odd:bg-transparent dark:even:bg-slate-800/30">
-              <td class="px-4 py-2.5">
-                <div class="flex items-center gap-1.5">
-                  <i data-lucide="database" class="h-4 w-4 shrink-0 text-slate-400"></i>
-                  <span class="font-mono font-semibold text-slate-800 dark:text-slate-100"><?= $e(MariaDb::physDb($username, (string)$d['name'])) ?></span>
-                </div>
-              </td>
-              <td class="px-4 py-2.5 tabular-nums text-slate-600 dark:text-slate-300"><?= number_format((int)$d['used_mb'], 2) ?> MB</td>
-              <td class="px-4 py-2.5 font-mono text-[12px] text-slate-600 dark:text-slate-300">
-                <?= $users === [] ? '<span class="text-slate-400">—</span>' : implode('<br>', array_map(static fn (array $u): string => htmlspecialchars(MariaDb::physUser($username, (string)$u['name'])), $users)) ?>
-              </td>
-              <td class="px-4 py-2.5">
-                <div class="flex items-center justify-end gap-0.5">
-                  <?php if ($pmaReady): foreach (array_slice($users, 0, 1) as $u): ?>
-                    <form method="post" action="/databases/phpmyadmin" class="inline">
-                      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                      <input type="hidden" name="db" value="<?= $e($dbId) ?>">
-                      <input type="hidden" name="dbuser" value="<?= (int)$u['id'] ?>">
-                      <button class="btn-icon" title="phpMyAdmin"><i data-lucide="table-2" class="h-4 w-4"></i></button>
-                    </form>
-                  <?php endforeach; endif; ?>
-                  <form method="post" action="/databases/delete" class="inline"
-                        data-confirm="Delete database <?= $e(MariaDb::physDb($username, (string)$d['name'])) ?>? All its contents are lost.">
-                    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                    <input type="hidden" name="db" value="<?= $e($dbId) ?>">
-                    <button class="btn-icon text-rose-600" title="Delete database"><i data-lucide="trash" class="h-4 w-4"></i></button>
-                  </form>
-                </div>
-              </td>
-            </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-    </section>
+              <span class="fpcp-dbuser">
+                <a href="<?= $e($uLink) ?>" title="Manage user privileges"><?= $e(MariaDb::physUser($username, (string)$u['name'])) ?></a>
+                <span class="fpcp-muted" title="<?= $e($privLabel((string)$u['privileges'])) ?>">(<?= $e($privLabel((string)$u['privileges'])) ?>)</span>
+              </span>
+            <?php endforeach; endif; ?>
+          </td>
+          <td class="fpcp-actions-cell">
+            <details class="fpcp-inline-details">
+              <summary class="fpcp-action"><i data-lucide="pencil" class="h-3.5 w-3.5"></i>Rename</summary>
+              <form method="post" action="/databases/rename" class="fpcp-miniform">
+                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                <input type="hidden" name="db" value="<?= $dbId ?>">
+                <input type="text" name="name" class="fpcp-input" required pattern="[a-z0-9_]{1,32}" maxlength="32"
+                       value="<?= $e((string)$d['name']) ?>" aria-label="New database name">
+                <button type="submit" class="fpcp-btn is-primary is-sm">Rename</button>
+              </form>
+            </details>
+            <form method="post" action="/databases/delete" class="fpcp-inlineform"
+                  data-confirm="Delete database <?= $e($physDb) ?>? All its contents are lost."
+                  data-confirm-title="Delete database" data-confirm-ok="Delete" data-confirm-danger="1">
+              <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+              <input type="hidden" name="db" value="<?= $dbId ?>">
+              <button type="submit" class="fpcp-action is-danger"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i>Delete</button>
+            </form>
+          </td>
+        </tr>
+        <?php endforeach; ?>
+      </tbody>
+    </table>
 
-    <!-- 4. Current Users -->
-    <section class="card overflow-hidden">
-      <div class="border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
-        <h2 class="text-[13.5px] font-bold text-slate-800 dark:text-slate-100">Current Users</h2>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-slate-100 text-left dark:border-slate-800">
-              <th class="px-4 py-2">User</th>
-              <th class="px-4 py-2">Database</th>
-              <th class="px-4 py-2">Privileges</th>
-              <th class="px-4 py-2 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-            <?php if ($allUsers === []): ?>
-              <tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">No database users yet.</td></tr>
-            <?php endif; ?>
-            <?php foreach ($dbs as $d): foreach ((array)($d['users'] ?? []) as $u):
-              $duId = (int)$u['id']; $dbId = (int)$d['id']; ?>
-              <tr class="odd:bg-white even:bg-slate-50/60 hover:bg-brand-50/40 dark:odd:bg-transparent dark:even:bg-slate-800/30">
-                <td class="px-4 py-2.5 font-mono font-semibold text-slate-800 dark:text-slate-100"><?= $e(MariaDb::physUser($username, (string)$u['name'])) ?></td>
-                <td class="px-4 py-2.5 font-mono text-[12px] text-slate-600 dark:text-slate-300"><?= $e(MariaDb::physDb($username, (string)$d['name'])) ?></td>
-                <td class="px-4 py-2.5">
-                  <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300"><?= $e($privLabel((string)$u['privileges'])) ?></span>
-                </td>
-                <td class="px-4 py-2.5">
-                  <div class="flex items-center justify-end gap-0.5">
-                    <form method="post" action="/databases/reveal" class="inline">
-                      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                      <input type="hidden" name="db" value="<?= $e($dbId) ?>">
-                      <input type="hidden" name="dbuser" value="<?= $duId ?>">
-                      <button class="btn-icon" title="Show password"><i data-lucide="eye" class="h-4 w-4"></i></button>
-                    </form>
-                    <?php if (count((array)$d['users']) > 1): ?>
-                    <form method="post" action="/databases/user-delete" class="inline"
-                          data-confirm="Delete user <?= $e($u['name']) ?>?">
-                      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-                      <input type="hidden" name="db" value="<?= $e($dbId) ?>">
-                      <input type="hidden" name="dbuser" value="<?= $duId ?>">
-                      <button class="btn-icon text-rose-600" title="Delete user"><i data-lucide="user-x" class="h-4 w-4"></i></button>
-                    </form>
-                    <?php endif; ?>
-                  </div>
-                </td>
-              </tr>
-            <?php endforeach; endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <h2 class="fpcp-h2" id="database-users">Database Users</h2>
+    <p class="fpcp-intro"><a href="#manage-databases">↑ Jump to Databases</a></p>
 
-    <p class="text-[11.5px] text-slate-500">
-      Remote access: MySQL listens on <span class="font-mono">127.0.0.1</span> only. Ask the admin to allow a
-      host before connecting from outside the server.
-    </p>
+    <h3 class="fpcp-h3">Add New User</h3>
+    <form method="post" action="/databases/user-create" class="fpcp-form" data-pw>
+      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+      <div class="fpcp-field">
+        <label for="db-u-name">Username</label>
+        <div class="fpcp-dirinput" style="max-width:430px">
+          <span><?= $e($username) ?>_</span>
+          <input id="db-u-name" type="text" name="user" class="fpcp-input" required pattern="[a-z0-9_]{1,16}"
+                 maxlength="16" autocomplete="off" <?= ($dbFull || $dbs === [] || $userFull) ? 'disabled' : '' ?>>
+        </div>
+      </div>
+      <div class="fpcp-field">
+        <label for="db-u-pass">Password</label>
+        <input id="db-u-pass" type="password" name="pass" class="fpcp-input" required minlength="8" autocomplete="new-password" data-pw-input <?= ($dbs === [] || $userFull) ? 'disabled' : '' ?>>
+      </div>
+      <div class="fpcp-field">
+        <label for="db-u-pass2">Password (Again)</label>
+        <input id="db-u-pass2" type="password" name="pass2" class="fpcp-input" required minlength="8" autocomplete="new-password" data-pw-again <?= ($dbs === [] || $userFull) ? 'disabled' : '' ?>>
+      </div>
+      <div class="fpcp-strengthrow">
+        <div class="fpcp-meter"><span data-pw-meter></span></div>
+        <div class="fpcp-metertext" data-pw-text>Very Weak (0/100)</div>
+        <button type="button" class="fpcp-btn is-soft" data-pw-btn>Password Generator</button>
+      </div>
+      <div class="fpcp-field">
+        <label for="db-u-db">Database</label>
+        <select id="db-u-db" name="db" class="fpcp-input" style="max-width:430px" required <?= ($dbs === [] || $userFull) ? 'disabled' : '' ?>>
+          <?php foreach ($dbs as $d): ?>
+            <option value="<?= (int)$d['id'] ?>"><?= $e(MariaDb::physDb($username, (string)$d['name'])) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <button type="submit" class="fpcp-btn is-primary" <?= ($dbs === [] || $userFull) ? 'disabled' : '' ?>>Create User</button>
+      <?php if ($dbs === []): ?><p class="fpcp-hint">Create a database first to add a user.</p><?php endif; ?>
+      <?php if ($userFull): ?><p class="fpcp-hint">Database user quota is full (<?= (int)($q['used_users'] ?? 0) ?>/<?= $maxUs ?>).</p><?php endif; ?>
+    </form>
+
+    <h3 class="fpcp-h3">Add User To Database</h3>
+    <form method="post" action="/databases/user-attach" class="fpcp-form">
+      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+      <div class="fpcp-field">
+        <label for="db-attach-user">User</label>
+        <select id="db-attach-user" name="source" class="fpcp-input" style="max-width:430px" required <?= ($grouped === [] || $dbs === []) ? 'disabled' : '' ?>>
+          <?php foreach ($attachSources as $src): ?>
+            <option value="<?= (int)$src['id'] ?>"><?= $e(MariaDb::physUser($username, (string)$src['name'])) ?> (<?= $e((string)$src['db']) ?>)</option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <div class="fpcp-field">
+        <label for="db-attach-db">Database</label>
+        <select id="db-attach-db" name="db" class="fpcp-input" style="max-width:430px" required <?= ($grouped === [] || $dbs === []) ? 'disabled' : '' ?>>
+          <?php foreach ($dbs as $d): ?>
+            <option value="<?= (int)$d['id'] ?>"><?= $e(MariaDb::physDb($username, (string)$d['name'])) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <button type="submit" class="fpcp-btn is-primary" <?= ($grouped === [] || $dbs === []) ? 'disabled' : '' ?>>Add</button>
+    </form>
+
+    <h3 class="fpcp-h3">Current Users</h3>
+    <table class="fpcp-table">
+      <thead><tr><th>Users</th><th>Actions</th></tr></thead>
+      <tbody>
+        <?php if ($grouped === []): ?>
+          <tr class="fpcp-emptyrow"><td colspan="2">There are no database users yet.</td></tr>
+        <?php endif; ?>
+        <?php foreach ($grouped as $g):
+          $physUser = MariaDb::physUser($username, (string)$g['name']);
+        ?>
+        <tr>
+          <td>
+            <b><?= $e($physUser) ?></b>
+            <span class="fpcp-muted">(<?= $e(implode(', ', $g['dbs'])) ?>)</span>
+          </td>
+          <td class="fpcp-actions-cell">
+            <details class="fpcp-inline-details">
+              <summary class="fpcp-action"><i data-lucide="key-round" class="h-3.5 w-3.5"></i>Change Password</summary>
+              <form method="post" action="/databases/user-pass" class="fpcp-miniform">
+                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                <input type="hidden" name="user" value="<?= $e((string)$g['name']) ?>">
+                <input type="password" name="pass" class="fpcp-input" required minlength="8" placeholder="New password" autocomplete="new-password">
+                <input type="password" name="pass2" class="fpcp-input" required minlength="8" placeholder="Repeat password" autocomplete="new-password">
+                <button type="submit" class="fpcp-btn is-primary is-sm">Save</button>
+              </form>
+            </details>
+            <details class="fpcp-inline-details">
+              <summary class="fpcp-action"><i data-lucide="pencil" class="h-3.5 w-3.5"></i>Rename</summary>
+              <form method="post" action="/databases/user-rename" class="fpcp-miniform">
+                <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+                <input type="hidden" name="old" value="<?= $e((string)$g['name']) ?>">
+                <input type="text" name="new" class="fpcp-input" required pattern="[a-z0-9_]{1,16}" maxlength="16"
+                       placeholder="new_user" autocomplete="off">
+                <button type="submit" class="fpcp-btn is-primary is-sm">Rename</button>
+              </form>
+            </details>
+            <form method="post" action="/databases/user-delete-account" class="fpcp-inlineform"
+                  data-confirm="Delete database user <?= $e(addslashes($physUser)) ?> from all databases?"
+                  data-confirm-title="Delete database user" data-confirm-ok="Delete" data-confirm-danger="1">
+              <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+              <input type="hidden" name="user" value="<?= $e((string)$g['name']) ?>">
+              <button type="submit" class="fpcp-action is-danger"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i>Delete</button>
+            </form>
+          </td>
+        </tr>
+        <?php endforeach; ?>
+      </tbody>
+    </table>
+
+    <p class="fpcp-hint">Database names and users are prefixed with <code><?= $e($username) ?>_</code>. Passwords are encrypted and can be revealed from a user's row on the database list.</p>
   </div>
 </main>
-<script>
-  document.querySelectorAll('[data-copy]').forEach(function (b) {
-    b.addEventListener('click', async function () {
-      try {
-        await navigator.clipboard.writeText(b.getAttribute('data-copy'));
-        b.classList.add('text-emerald-600');
-        setTimeout(function () { b.classList.remove('text-emerald-600'); }, 1200);
-      } catch (e) {}
-    });
-  });
-</script>
+<script src="/assets/js/files-db.js?v=<?= $e($assetV) ?>"></script>
 </body>
+</html>
