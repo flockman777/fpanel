@@ -459,6 +459,14 @@ CREATE TABLE IF NOT EXISTS domain_features (
 );
 
 -- API tokens (used by Dynamic DNS and future integrations). Only hashes stored.
+-- Per-domain security headers configured from the Security Headers page.
+CREATE TABLE IF NOT EXISTS domain_security_headers (
+  domain_id    INTEGER PRIMARY KEY REFERENCES domains(id) ON DELETE CASCADE,
+  enabled_json TEXT NOT NULL DEFAULT '[]',
+  values_json  TEXT NOT NULL DEFAULT '{}',
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS api_tokens (
   id           INTEGER PRIMARY KEY,
   user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -488,6 +496,9 @@ CREATE TABLE IF NOT EXISTS git_deploys (
   branch         TEXT NOT NULL DEFAULT 'main',
   last_deploy_at TEXT,
   last_status    TEXT,
+  last_log       TEXT,
+  ci_enabled     INTEGER NOT NULL DEFAULT 0,
+  webhook_token  TEXT,
   created_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

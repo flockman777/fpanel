@@ -1,26 +1,148 @@
 #!/bin/sh
-# fpanel-pg — start/stop PostgreSQL and run validated SQL for the panel's
-# PostgreSQL Databases page. Called by www-data through sudo.
-#   fpanel-pg start | stop | status
-#   fpanel-pg sql '<single SQL statement>'
+# fpanel-pg — manage PostgreSQL for the panel's PostgreSQL Manager page.
+# Called by www-data through sudo. Every identifier is validated here so the
+# PHP side can never smuggle SQL through an argument.
+#   fpanel-pg start | stop | status | info
+#   fpanel-pg dbs <prefix> | users <prefix> | grants <prefix>
+#   fpanel-pg create-db <db> <role> <password>
+#   fpanel-pg drop-db <db>
+#   fpanel-pg create-user <role> <password> | drop-user <role> | set-password <role> <password>
+#   fpanel-pg grant <db> <role> <CONNECT|CREATE|TEMP|ALL>
+#   fpanel-pg revoke <db> <role> <CONNECT|CREATE|TEMP|ALL>
+#   fpanel-pg query <db> <role> <sql>
+#   fpanel-pg sql '<single statement>'   (legacy, limited)
 set -eu
-case "${1:-}" in
-  start)  systemctl enable --now postgresql >/dev/null 2>&1 || systemctl start postgresql >/dev/null; echo ok;;
-  stop)   systemctl stop postgresql >/dev/null; echo ok;;
-  status) systemctl is-active postgresql || true;;
-  sql)
-    sql="${2:-}"
-    [ -n "$sql" ] || { echo "missing sql" >&2; exit 2; }
-    # No multi-statement payloads and no psql meta-commands.
-    printf '%s' "$sql" | grep -qE ";" && { echo "semicolon not allowed" >&2; exit 3; }
-    case "$sql" in
-      \\*) echo "meta-commands not allowed" >&2; exit 3 ;;
+
+ident() { # ^[a-z][a-z0-9_]{0,62}$
+  printf '%s' "$1" | grep -qE '^[a-z][a-z0-9_]{0,62}$'
+}
+prefix() { # ^[a-z0-9_]{1,40}$
+  printf '%s' "$1" | grep -qE '^[a-z0-9_]{1,40}$'
+}
+passok() { # 8-128 chars, no quotes/backslashes/spaces
+  printf '%s' "$1" | grep -qE '^[A-Za-z0-9._@#%+=:-]{8,128}$'
+}
+psql_run() {
+  runuser -u postgres -- timeout 20 psql -X -qAt -v ON_ERROR_STOP=1 -c "$1"
+}
+psql_db() { # db sql
+  runuser -u postgres -- timeout 20 psql -X -qAt -v ON_ERROR_STOP=1 -d "$1" -c "$2"
+}
+
+cmd="${1:-status}"
+shift || true
+
+case "$cmd" in
+  start)
+    systemctl enable --now postgresql >/dev/null 2>&1 || systemctl start postgresql >/dev/null
+    echo ok
+    ;;
+  stop)
+    systemctl stop postgresql >/dev/null
+    echo ok
+    ;;
+  status)
+    systemctl is-active postgresql || true
+    ;;
+  info)
+    systemctl is-active postgresql >/dev/null 2>&1 || { echo "service stopped" >&2; exit 4; }
+    psql_run "SHOW server_version"
+    ;;
+  dbs)
+    p="${1:-}"; prefix "$p" || { echo "bad prefix" >&2; exit 3; }
+    systemctl is-active postgresql >/dev/null 2>&1 || { echo "service stopped" >&2; exit 4; }
+    psql_run "SELECT d.datname || '|' || pg_get_userbyid(d.datdba) || '|' || pg_size_pretty(pg_database_size(d.datname)) FROM pg_database d WHERE left(d.datname, length('$p')) = '$p' ORDER BY d.datname"
+    ;;
+  users)
+    p="${1:-}"; prefix "$p" || { echo "bad prefix" >&2; exit 3; }
+    systemctl is-active postgresql >/dev/null 2>&1 || { echo "service stopped" >&2; exit 4; }
+    psql_run "SELECT r.rolname || '|' || r.rolcanlogin || '|' || (SELECT count(*) FROM pg_database d WHERE d.datdba = r.oid) FROM pg_roles r WHERE left(r.rolname, length('$p')) = '$p' AND r.rolname <> 'postgres' ORDER BY r.rolname"
+    ;;
+  grants)
+    p="${1:-}"; prefix "$p" || { echo "bad prefix" >&2; exit 3; }
+    systemctl is-active postgresql >/dev/null 2>&1 || { echo "service stopped" >&2; exit 4; }
+    psql_run "SELECT d.datname || '|' || CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || '|' || a.privilege_type FROM pg_database d, aclexplode(d.datacl) a WHERE left(d.datname, length('$p')) = '$p' ORDER BY d.datname, pg_get_userbyid(a.grantee), a.privilege_type"
+    ;;
+  create-db)
+    db="${1:-}"; role="${2:-}"; pass="${3:-}"
+    ident "$db" || { echo "bad database name" >&2; exit 3; }
+    ident "$role" || { echo "bad role name" >&2; exit 3; }
+    passok "$pass" || { echo "bad password" >&2; exit 3; }
+    if [ -n "$(psql_run "SELECT 1 FROM pg_roles WHERE rolname='$role'")" ]; then
+      psql_run "ALTER ROLE $role WITH LOGIN PASSWORD '$pass'" >/dev/null
+    else
+      psql_run "CREATE ROLE $role LOGIN PASSWORD '$pass'" >/dev/null
+    fi
+    psql_run "CREATE DATABASE $db OWNER $role" >/dev/null
+    echo ok
+    ;;
+  drop-db)
+    db="${1:-}"; ident "$db" || { echo "bad database name" >&2; exit 3; }
+    psql_run "DROP DATABASE IF EXISTS $db" >/dev/null
+    echo ok
+    ;;
+  create-user)
+    role="${1:-}"; pass="${2:-}"
+    ident "$role" || { echo "bad role name" >&2; exit 3; }
+    passok "$pass" || { echo "bad password" >&2; exit 3; }
+    [ -z "$(psql_run "SELECT 1 FROM pg_roles WHERE rolname='$role'")" ] || { echo "role already exists" >&2; exit 5; }
+    psql_run "CREATE ROLE $role LOGIN PASSWORD '$pass'" >/dev/null
+    echo ok
+    ;;
+  drop-user)
+    role="${1:-}"; ident "$role" || { echo "bad role name" >&2; exit 3; }
+    psql_run "DROP ROLE IF EXISTS $role" >/dev/null
+    echo ok
+    ;;
+  set-password)
+    role="${1:-}"; pass="${2:-}"
+    ident "$role" || { echo "bad role name" >&2; exit 3; }
+    passok "$pass" || { echo "bad password" >&2; exit 3; }
+    psql_run "ALTER ROLE $role WITH PASSWORD '$pass'" >/dev/null
+    echo ok
+    ;;
+  grant|revoke)
+    db="${1:-}"; role="${2:-}"; priv="${3:-}"
+    ident "$db" || { echo "bad database name" >&2; exit 3; }
+    ident "$role" || { echo "bad role name" >&2; exit 3; }
+    case "$priv" in
+      CONNECT|CREATE|TEMP) sqlpriv="$priv" ;;
+      ALL) sqlpriv="ALL PRIVILEGES" ;;
+      *) echo "bad privilege" >&2; exit 3 ;;
     esac
-    # Only the statements the PostgreSQL Databases page issues.
+    if [ "$cmd" = grant ]; then
+      psql_run "GRANT $sqlpriv ON DATABASE $db TO $role" >/dev/null
+    else
+      psql_run "REVOKE $sqlpriv ON DATABASE $db FROM $role" >/dev/null
+    fi
+    echo ok
+    ;;
+  query)
+    db="${1:-}"; role="${2:-}"; sql="${3:-}"
+    ident "$db" || { echo "bad database name" >&2; exit 3; }
+    ident "$role" || { echo "bad role name" >&2; exit 3; }
+    [ -n "$sql" ] || { echo "empty query" >&2; exit 3; }
+    [ "${#sql}" -le 8000 ] || { echo "query too long" >&2; exit 3; }
+    case "$sql" in
+      *";"*|*"\\"*) echo "single statement only (no semicolons or backslashes)" >&2; exit 3 ;;
+    esac
+    printf '%s' "$sql" | grep -qiE '^[[:space:]]*(select|with|insert|update|delete|create[[:space:]]+table|alter[[:space:]]+table|drop[[:space:]]+table|truncate|explain|show|values|table)[[:space:](]' \
+      || { echo "allowed statements: SELECT, WITH, INSERT, UPDATE, DELETE, CREATE/ALTER/DROP TABLE, TRUNCATE, EXPLAIN, SHOW" >&2; exit 3; }
+    printf '%s' "$sql" | grep -qiE 'pg_authid|pg_shadow|pg_hba_file_rules|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|pg_execute_server_program|pg_write_file|dblink|lo_import|lo_export' \
+      && { echo "statement not allowed" >&2; exit 3; }
+    runuser -u postgres -- timeout 20 psql -X -q -P pager=off -v ON_ERROR_STOP=1 -d "$db" \
+      -c "SET ROLE \"$role\"" -c "$sql"
+    ;;
+  sql)
+    sql="${1:-}"
+    [ -n "$sql" ] || { echo "missing sql" >&2; exit 2; }
+    case "$sql" in *";"*|\\*) echo "semicolon/meta-command not allowed" >&2; exit 3 ;; esac
     printf '%s' "$sql" | grep -qiE "^(SELECT 1 FROM pg_(roles|database)|CREATE (ROLE|DATABASE) [a-z0-9_]+|ALTER ROLE [a-z0-9_]+|DROP (DATABASE|ROLE) IF EXISTS [a-z0-9_]+)" \
       || { echo "statement not allowed" >&2; exit 4; }
-    exec runuser -u postgres -- psql -At -v ON_ERROR_STOP=1 -c "$sql"
+    runuser -u postgres -- timeout 20 psql -X -qAt -v ON_ERROR_STOP=1 -c "$sql"
     ;;
   *)
-    echo "usage: fpanel-pg start|stop|status|sql <statement>" >&2; exit 1;;
+    echo "usage: fpanel-pg start|stop|status|info|dbs|users|grants|create-db|drop-db|create-user|drop-user|set-password|grant|revoke|query <args>" >&2
+    exit 1
+    ;;
 esac

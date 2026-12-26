@@ -194,6 +194,23 @@ switch ($cmd) {
 
     case 'db:migrate':
         Connection::pdo()->exec((string)file_get_contents(FPANEL_ROOT . '/config/schema.sql'));
+        // Idempotent upgrades for tables that already existed before a column
+        // was introduced (CREATE TABLE IF NOT EXISTS does not add columns).
+        Connection::pdo()->exec(
+            "CREATE TABLE IF NOT EXISTS domain_security_headers ("
+            . "domain_id INTEGER PRIMARY KEY REFERENCES domains(id) ON DELETE CASCADE,"
+            . "enabled_json TEXT NOT NULL DEFAULT '[]',"
+            . "values_json TEXT NOT NULL DEFAULT '{}',"
+            . "updated_at TEXT NOT NULL DEFAULT (datetime('now')))"
+        );
+        $gdCols = array_column(Connection::all('PRAGMA table_info(git_deploys)'), 'name');
+        if ($gdCols !== []) {
+            foreach (['last_log' => 'TEXT', 'ci_enabled' => 'INTEGER NOT NULL DEFAULT 0', 'webhook_token' => 'TEXT'] as $col => $def) {
+                if (!in_array($col, $gdCols, true)) {
+                    Connection::pdo()->exec("ALTER TABLE git_deploys ADD COLUMN {$col} {$def}");
+                }
+            }
+        }
         out("OK schema applied");
         break;
 

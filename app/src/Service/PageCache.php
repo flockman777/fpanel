@@ -32,6 +32,48 @@ final class PageCache
     }
 
     /**
+     * Cached response counts grouped by host name (lowercase).
+     * @return array<string,int>
+     */
+    public static function countsByDomain(): array
+    {
+        $counts = [];
+        if (!is_dir(self::DIR)) {
+            return $counts;
+        }
+        $it = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator(self::DIR, \FilesystemIterator::SKIP_DOTS)
+        );
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if ($fh === false) {
+                continue;
+            }
+            $head = (string)fread($fh, 2048);
+            fclose($fh);
+            if (preg_match('/^KEY:\s*https?(?:GET|HEAD|POST|PUT|DELETE|OPTIONS|PATCH|TRACE|CONNECT)?([a-z0-9.-]+)/mi', $head, $m)) {
+                $host = strtolower($m[1]);
+                $counts[$host] = ($counts[$host] ?? 0) + 1;
+            }
+        }
+        return $counts;
+    }
+
+    /** Purge several domains in one call (only the caller's own domains). */
+    public static function purgeMany(array $domains): int
+    {
+        $removed = 0;
+        foreach ($domains as $d) {
+            $r = self::purge((string)$d);
+            $removed += (int)$r['removed'];
+        }
+        return $removed;
+    }
+
+    /**
      * Delete cached responses. $domain = host name to purge only that site,
      * null/'' = purge everything.
      *
@@ -69,7 +111,7 @@ final class PageCache
             if ($fh === false) {
                 continue;
             }
-            $head = (string)fread($fh, 512);
+            $head = (string)fread($fh, 2048);
             fclose($fh);
             if (stripos($head, $needle) !== false) {
                 if (@unlink($path)) {

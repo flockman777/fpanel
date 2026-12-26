@@ -15,7 +15,7 @@ $hostname  = $hostname ?? ($s['server']['hostname'] ?? 'fpanel');
     <form data-search class="fp-search" role="search" onsubmit="return false">
       <i data-lucide="search" class="fp-search-icon"></i>
       <input data-search-input type="search" autocomplete="off" aria-label="Search tools and domains"
-             placeholder="Search" class="fp-search-input">
+             placeholder="Search Tools (/)" class="fp-search-input">
       <div data-search-menu hidden class="fp-search-menu">
         <ul data-search-results class="max-h-80 overflow-y-auto py-1"></ul>
         <p data-search-empty hidden class="px-3 py-6 text-center text-sm text-slate-500">No results.</p>

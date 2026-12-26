@@ -325,8 +325,22 @@ final class Vhost
             $common .= "    modsecurity_rules_file /etc/modsecurity/fpanel-modsec.conf;\n\n";
         }
 
-        if (!empty($features['csp'])) {
+        $secHeaders = SecurityHeaders::enabledHeaders(SecurityHeaders::forDomainName($domain));
+        if (!empty($features['csp']) && !isset($secHeaders['content_security_policy'])) {
             $common .= "    add_header Content-Security-Policy \"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'\" always;\n\n";
+        }
+        $secCommon = '';
+        $secHsts = '';
+        foreach ($secHeaders as $secKey => $secH) {
+            $line = '    ' . SecurityHeaders::nginxLine($secH['header'], $secH['value']) . "\n";
+            if ($secKey === 'strict_transport_security') {
+                $secHsts = $line; // HTTPS server block only
+                continue;
+            }
+            $secCommon .= $line;
+        }
+        if ($secCommon !== '') {
+            $common .= "    # Security headers configured in the panel\n" . $secCommon . "\n";
         }
 
         $head  = "# FPanel :: {$domain} (user: {$username})\n";
@@ -367,10 +381,23 @@ final class Vhost
         $out .= "    ssl_certificate     " . $tls['cert'] . ";\n";
         $out .= "    ssl_certificate_key " . $tls['key'] . ";\n";
         $out .= "    include /etc/nginx/snippets/fpanel-ssl.conf;\n\n";
-        $out .= "    add_header Strict-Transport-Security \"max-age=31536000\" always;\n";
-        $out .= "    add_header X-Content-Type-Options \"nosniff\" always;\n";
-        $out .= "    add_header X-Frame-Options \"SAMEORIGIN\" always;\n";
-        $out .= "    add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;\n\n";
+        // Baseline headers on HTTPS stay unless the panel has an explicit value
+        // for that header (so a configured header is never sent twice).
+        if (!isset($secHeaders['strict_transport_security'])) {
+            $out .= "    add_header Strict-Transport-Security \"max-age=31536000\" always;\n";
+        } elseif ($secHsts !== '') {
+            $out .= $secHsts;
+        }
+        if (!isset($secHeaders['x_content_type_options'])) {
+            $out .= "    add_header X-Content-Type-Options \"nosniff\" always;\n";
+        }
+        if (!isset($secHeaders['x_frame_options'])) {
+            $out .= "    add_header X-Frame-Options \"SAMEORIGIN\" always;\n";
+        }
+        if (!isset($secHeaders['referrer_policy'])) {
+            $out .= "    add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;\n";
+        }
+        $out .= "\n";
         $out .= $common;
         $out .= "}\n";
         return $out;

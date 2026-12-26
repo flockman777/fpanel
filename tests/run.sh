@@ -2651,6 +2651,371 @@ has "billing: history lists status" "$BILL2" 'Open'
 sudo -u www-data php /tmp/q.php "DELETE FROM billing_requests WHERE id=$BID" >/dev/null 2>&1
 eq "billing: cleanup request row" "$(SQ "SELECT COUNT(*) FROM billing_requests WHERE id=$BID")" "0"
 
+echo "== 27. Exclusive pages (Redis/Valkey/Memcached, MongoDB, PostgreSQL, WP Accelerator, Nginx Cache, cP Cleaner, XML-RPC, Security Headers, Force HTTPS, Git Deploy) =="
+EXJ=excl27
+curl -s -b "$(jar "$EXJ")" -c "$(jar "$EXJ")" -o /dev/null "$BASE/login"
+curl -s -b "$(jar "$EXJ")" -c "$(jar "$EXJ")" -o /dev/null \
+  --data-urlencode "_csrf=$(csrf "$EXJ")" --data-urlencode "username=admin" \
+  --data-urlencode "password=$ADMIN_PW" "$BASE/login"
+eq "exclusive: admin session ready" "$(getc "$EXJ" "$BASE/api/me")" 200
+exget(){ body "$EXJ" "$@"; }
+expost(){ local u="$1"; shift; curl -s -b "$(jar "$EXJ")" -c "$(jar "$EXJ")" -o /dev/null -w '%{redirect_url}' --data-urlencode "_csrf=$(csrf "$EXJ")" "$@" "$u"; }
+expostbody(){ local u="$1"; shift; curl -s -b "$(jar "$EXJ")" -c "$(jar "$EXJ")" --data-urlencode "_csrf=$(csrf "$EXJ")" "$@" "$u"; }
+excode_nocsrf(){ curl -s -b "$(jar "$EXJ")" -c "$(jar "$EXJ")" -o /dev/null -w '%{http_code}' "$@"; }
+exmkdom(){ curl -s -L -o "$TMP/exdom.out" -b "$(jar "$EXJ")" -c "$(jar "$EXJ")" \
+  --data-urlencode "_csrf=$(csrf "$EXJ")" --data-urlencode "name=$1" \
+  --data-urlencode "type=php" --data-urlencode "php_version=8.3" "$BASE/domains"; }
+exdeld(){ local id; id=$(SQ "SELECT id FROM domains WHERE name='$1'"); [ -n "$id" ] || return 0
+  curl -s -b "$(jar "$EXJ")" -c "$(jar "$EXJ")" -o /dev/null \
+    --data-urlencode "_csrf=$(csrf "$EXJ")" --data-urlencode "id=$id" "$BASE/domains/delete"; }
+
+# ---- pages render + dashboard links ----
+for p in /wordpress-accelerator /redis /valkey /memcached /mongodb /postgres /nginx-cache /panel-cleaner /xmlrpc-block /security-headers /force-https /git-deploy; do
+  eq "exclusive: GET $p -> 200" "$(getc "$EXJ" "$BASE$p")" 200
+done
+exmkdom ex27.test
+eq "exclusive: temp domain ex27.test created" "$(SQ "SELECT COUNT(*) FROM domains WHERE name='ex27.test'")" 1
+EX27ID=$(SQ "SELECT id FROM domains WHERE name='ex27.test'")
+has "wpacc: hero title" "$(exget "$BASE/wordpress-accelerator")" '>WordPress Accelerator<'
+has "wpacc: enable all button" "$(exget "$BASE/wordpress-accelerator")" 'Enable All WP Sites'
+has "wpacc: cache backend strip" "$(exget "$BASE/wordpress-accelerator")" 'Cache backends:'
+has "wpacc: wp-cli status" "$(exget "$BASE/wordpress-accelerator")" 'WP-CLI'
+has "wpacc: refresh button" "$(exget "$BASE/wordpress-accelerator")" 'Refresh'
+has "redis: hero title" "$(exget "$BASE/redis")" '>Redis Server<'
+has "redis: socket path" "$(exget "$BASE/redis")" '/var/www/admin/.local/apps/run/redis.sock'
+has "redis: danger zone" "$(exget "$BASE/redis")" '>Danger zone<'
+has "valkey: hero title" "$(exget "$BASE/valkey")" '>Valkey Server<'
+has "valkey: socket path" "$(exget "$BASE/valkey")" '/var/www/admin/.local/apps/run/valkey.sock'
+has "memcached: hero title" "$(exget "$BASE/memcached")" '>Memcached Server<'
+has "mongodb: hero title" "$(exget "$BASE/mongodb")" '>MongoDB Server<'
+has "mongodb: activate card" "$(exget "$BASE/mongodb")" 'Activate MongoDB'
+PG=$(exget "$BASE/postgres")
+has "pg: hero title" "$PG" '>PostgreSQL Manager<'
+has "pg: refresh" "$PG" 'Refresh'
+has "nginxcache: hero title" "$(exget "$BASE/nginx-cache")" '>Nginx Cache<'
+has "nginxcache: purge all" "$(exget "$BASE/nginx-cache")" 'Purge All'
+has "cleaner: hero title" "$(exget "$BASE/panel-cleaner")" '>cP Cleaner<'
+has "cleaner: trash row" "$(exget "$BASE/panel-cleaner")" '.trash'
+has "cleaner: return to home" "$(exget "$BASE/panel-cleaner")" 'Return to Home'
+has "xmlrpc: hero title" "$(exget "$BASE/xmlrpc-block")" '>XML-RPC Access<'
+has "xmlrpc: domain row" "$(exget "$BASE/xmlrpc-block")" 'ex27.test'
+has "sechdr: hero title" "$(exget "$BASE/security-headers")" '>Security Headers<'
+has "sechdr: configure action" "$(exget "$BASE/security-headers")" 'Configure'
+has "forcehttps: hero title" "$(exget "$BASE/force-https")" '>Force to HTTPS<'
+GIT=$(exget "$BASE/git-deploy")
+has "git: hero title" "$GIT" '>Git Deploy Manager<'
+has "git: how to use guide" "$GIT" 'How to use Git Deploy'
+has "git: add deployment button" "$GIT" 'Add Deployment'
+has "git: add form validation fields" "$(exget "$BASE/git-deploy?add=1")" 'Repository URL'
+DASH27=$(exget "$BASE/dashboard")
+has "dash: WP Accelerator tile links new page" "$DASH27" 'href="/wordpress-accelerator"'
+has "dash: Redis tile links new page" "$DASH27" 'href="/redis"'
+has "dash: Valkey tile links new page" "$DASH27" 'href="/valkey"'
+has "dash: Memcached tile links new page" "$DASH27" 'href="/memcached"'
+has "dash: Nginx Cache tile links new page" "$DASH27" 'href="/nginx-cache"'
+has "dash: CSP tile links Security Headers" "$DASH27" 'href="/security-headers"'
+has "topbar: search tools placeholder" "$DASH27" 'Search Tools (/)'
+
+# ---- CSRF protection on new POST routes ----
+eq "csrf: POST /redis -> 419" "$(excode_nocsrf -d 'action=start' "$BASE/redis")" 419
+eq "csrf: POST /memcached -> 419" "$(excode_nocsrf -d 'action=install' "$BASE/memcached")" 419
+eq "csrf: POST /mongodb -> 419" "$(excode_nocsrf -d 'action=activate' "$BASE/mongodb")" 419
+eq "csrf: POST /wordpress-accelerator -> 419" "$(excode_nocsrf -d 'action=enable_all' "$BASE/wordpress-accelerator")" 419
+eq "csrf: POST /nginx-cache/purge -> 419" "$(excode_nocsrf -d 'action=all' "$BASE/nginx-cache/purge")" 419
+eq "csrf: POST /security-headers/save -> 419" "$(excode_nocsrf -d 'domain_id=1' "$BASE/security-headers/save")" 419
+eq "csrf: POST /panel-cleaner -> 419" "$(excode_nocsrf -d 'action=clean' "$BASE/panel-cleaner")" 419
+eq "csrf: POST /git-deploy -> 419" "$(excode_nocsrf -d 'action=add' "$BASE/git-deploy")" 419
+eq "csrf: POST /postgres/user -> 419" "$(excode_nocsrf -d 'act=create' "$BASE/postgres/user")" 419
+
+# ---- per-account Redis / Valkey / Memcached ----
+RS=/var/www/admin/.local/apps/run/redis.sock
+LOC=$(expost "$BASE/redis" --data-urlencode "action=start")
+has "redis: start redirect ok" "$LOC" 'ok='
+eq "redis: socket created" "$([ -S "$RS" ] && echo yes || echo no)" yes
+redis-cli -s "$RS" set ex27 val27 >/dev/null 2>&1
+eq "redis: key stored via unix socket" "$(redis-cli -s "$RS" get ex27 2>/dev/null)" "val27"
+LOC=$(expost "$BASE/redis" --data-urlencode "action=memory" --data-urlencode "memory_mb=256")
+has "redis: memory apply redirect" "$LOC" '256'
+has "redis: page shows 256 MB" "$(exget "$BASE/redis")" '>256 MB<'
+LOC=$(expost "$BASE/redis" --data-urlencode "action=stop")
+has "redis: stop redirect ok" "$LOC" 'ok='
+eq "redis: socket gone after stop" "$([ -e "$RS" ] && echo yes || echo no)" no
+eq "redis: data kept on disk" "$([ -f /var/www/admin/.local/apps/redis/data/dump.rdb ] && echo yes || echo no)" yes
+LOC=$(expost "$BASE/redis" --data-urlencode "action=start")
+has "redis: restart ok" "$LOC" 'ok='
+eq "redis: key persisted across restart" "$(redis-cli -s "$RS" get ex27 2>/dev/null)" "val27"
+has "redis: new memory limit applied on start" "$(cat /var/www/admin/.local/apps/redis/redis.conf)" 'maxmemory 256mb'
+LOC=$(expost "$BASE/redis" --data-urlencode "action=flush")
+has "redis: flush redirect ok" "$LOC" 'ok='
+eq "redis: key removed after flush" "$(redis-cli -s "$RS" exists ex27 2>/dev/null)" "0"
+LOC=$(expost "$BASE/redis" --data-urlencode "action=stop"); has "redis: final stop ok" "$LOC" 'ok='
+LOC=$(expost "$BASE/redis" --data-urlencode "action=uninstall"); has "redis: uninstall ok" "$LOC" 'ok='
+eq "redis: uninstall removes config, keeps data" "$([ ! -f /var/www/admin/.local/apps/redis/redis.conf ] && [ -d /var/www/admin/.local/apps/redis/data ] && echo yes || echo no)" yes
+expost "$BASE/redis" --data-urlencode "action=memory" --data-urlencode "memory_mb=128" >/dev/null
+
+VS=/var/www/admin/.local/apps/run/valkey.sock
+LOC=$(expost "$BASE/valkey" --data-urlencode "action=start")
+has "valkey: start redirect ok" "$LOC" 'ok='
+eq "valkey: socket created" "$([ -S "$VS" ] && echo yes || echo no)" yes
+eq "valkey: ping via unix socket" "$(valkey-cli -s "$VS" ping 2>/dev/null)" "PONG"
+LOC=$(expost "$BASE/valkey" --data-urlencode "action=stop"); has "valkey: stop ok" "$LOC" 'ok='
+LOC=$(expost "$BASE/valkey" --data-urlencode "action=uninstall"); has "valkey: uninstall ok" "$LOC" 'ok='
+eq "valkey: config removed after uninstall" "$([ ! -f /var/www/admin/.local/apps/valkey/valkey.conf ] && echo yes || echo no)" yes
+
+MS=/var/www/admin/.local/apps/run/memcached.sock
+LOC=$(expost "$BASE/memcached" --data-urlencode "action=install" --data-urlencode "memory_mb=64")
+has "memcached: install redirect ok" "$LOC" 'ok='
+eq "memcached: socket created" "$([ -S "$MS" ] && echo yes || echo no)" yes
+eq "memcached: php client works on unix socket" "$(sudo -u www-data php -r '$m=new Memcached(); $m->addServer("/var/www/admin/.local/apps/run/memcached.sock",0); echo ($m->set("ex27","v27",60) && $m->get("ex27")==="v27") ? "yes" : "no";')" yes
+LOC=$(expost "$BASE/memcached" --data-urlencode "action=flush"); has "memcached: flush ok" "$LOC" 'ok='
+eq "memcached: key flushed" "$(sudo -u www-data php -r '$m=new Memcached(); $m->addServer("/var/www/admin/.local/apps/run/memcached.sock",0); echo $m->get("ex27") === false ? "gone" : "present";')" gone
+LOC=$(expost "$BASE/memcached" --data-urlencode "action=memory" --data-urlencode "memory_mb=128"); has "memcached: memory applied setting" "$LOC" '128'
+LOC=$(expost "$BASE/memcached" --data-urlencode "action=stop"); has "memcached: stop ok" "$LOC" 'ok='
+LOC=$(expost "$BASE/memcached" --data-urlencode "action=start"); has "memcached: restart ok" "$LOC" 'ok='
+eq "memcached: new memory limit used on start" "$(pgrep -af 'memcached -d -s /var/www/admin/.local/apps/run/memcached.sock' | grep -c ' -m 128 ')" 1
+expost "$BASE/memcached" --data-urlencode "action=stop" >/dev/null
+LOC=$(expost "$BASE/memcached" --data-urlencode "action=uninstall"); has "memcached: uninstall ok" "$LOC" 'ok='
+has "memcached: back to install card after uninstall" "$(exget "$BASE/memcached")" 'Install Memcached'
+
+# ---- WordPress Accelerator toggle on a fake WP install ----
+sudo -u www-data mkdir -p /var/www/admin/ex27.test/public/wp-includes
+printf '<?php $wp_version = %s;\n' "'7.2'" | sudo -u www-data tee /var/www/admin/ex27.test/public/wp-includes/version.php >/dev/null
+WP=$(exget "$BASE/wordpress-accelerator")
+has "wpacc: detects fake WordPress" "$WP" 'Installed 7.2'
+has "wpacc: shows non-WP domain Not found" "$WP" 'Not found'
+LOC=$(expost "$BASE/wordpress-accelerator" --data-urlencode "action=toggle" --data-urlencode "id=$EX27ID" --data-urlencode "on=1")
+has "wpacc: enable on WP domain ok" "$LOC" 'ok='
+has "wpacc: vhost gets fastcgi cache" "$(cat /etc/nginx/sites-available/fpanel-domains/ex27.test.conf)" 'fastcgi_cache fpcache'
+eq "wpacc: feature stored" "$(SQ "SELECT page_cache FROM domain_features WHERE domain_id=$EX27ID")" "1"
+LOC=$(expost "$BASE/wordpress-accelerator" --data-urlencode "action=toggle" --data-urlencode "id=$EX27ID" --data-urlencode "on=0")
+has "wpacc: disable ok" "$LOC" 'ok='
+eq "wpacc: feature removed" "$(SQ "SELECT page_cache FROM domain_features WHERE domain_id=$EX27ID")" "0"
+sudo -u www-data rm -rf /var/www/admin/ex27.test/public/wp-includes
+LOC=$(expost "$BASE/wordpress-accelerator" --data-urlencode "action=toggle" --data-urlencode "id=$EX27ID" --data-urlencode "on=1")
+has "wpacc: non-WP domain rejected" "$(URLDEC "$LOC")" 'WordPress was not found'
+
+# ---- Nginx Cache ----
+mkdir -p /var/cache/nginx/fpanel/7/ex27
+printf 'KEY: httpsGETex27.test/\nContent-Type: text/html\n\nex27 fake cache entry\n' > /var/cache/nginx/fpanel/7/ex27/fake
+chown -R www-data:www-data /var/cache/nginx/fpanel/7/ex27
+NC=$(exget "$BASE/nginx-cache")
+has "nginxcache: counts fake cache file for domain" "$NC" '1 file'
+LOC=$(expost "$BASE/nginx-cache/purge" --data-urlencode "domain=ex27.test")
+has "nginxcache: purge own domain ok" "$LOC" 'ok='
+has "nginxcache: purge reports removed files" "$(URLDEC "$LOC")" 'purged ('
+eq "nginxcache: fake cache file removed" "$([ ! -f /var/cache/nginx/fpanel/7/ex27/fake ] && echo yes || echo no)" yes
+LOC=$(expost "$BASE/nginx-cache/purge" --data-urlencode "domain=not-owned.example")
+has "nginxcache: purge foreign domain rejected" "$LOC" 'err='
+rmdir /var/cache/nginx/fpanel/7/ex27 2>/dev/null || true
+
+# ---- Security Headers ----
+SH=$(exget "$BASE/security-headers?configure=ex27.test")
+has "sechdr: editor open for domain" "$SH" 'Security Headers for ex27.test'
+for h in 'X-Frame-Options' 'X-Content-Type-Options' 'X-XSS-Protection' 'Referrer-Policy' 'Permissions-Policy' 'Content-Security-Policy' 'Strict-Transport-Security (HSTS)'; do
+  has "sechdr: field $h" "$SH" "$h"
+done
+has "sechdr: helper buttons" "$SH" 'data-ex-hdr-rec'
+has "sechdr: enable all button" "$SH" 'data-ex-hdr-all'
+has "sechdr: disable all button" "$SH" 'data-ex-hdr-none'
+has "sechdr: remove all button" "$SH" 'Remove All'
+LOC=$(expost "$BASE/security-headers/save" \
+  --data-urlencode "domain_id=$EX27ID" \
+  --data-urlencode "enabled[x_frame_options]=1" --data-urlencode "value[x_frame_options]=DENY" \
+  --data-urlencode "enabled[x_content_type_options]=1" --data-urlencode "value[x_content_type_options]=nosniff" \
+  --data-urlencode "enabled[referrer_policy]=1" --data-urlencode "value[referrer_policy]=no-referrer" \
+  --data-urlencode "enabled[content_security_policy]=1" --data-urlencode "value[content_security_policy]=default-src 'self'" \
+  --data-urlencode "enabled[strict_transport_security]=1" --data-urlencode "value[strict_transport_security]=max-age=31536000")
+has "sechdr: save redirect ok" "$LOC" 'ok='
+has "sechdr: db stores enabled headers" "$(SQ "SELECT enabled_json FROM domain_security_headers WHERE domain_id=$EX27ID")" 'x_frame_options'
+has "sechdr: page shows active count" "$(exget "$BASE/security-headers")" '5 headers active'
+VH=/etc/nginx/sites-available/fpanel-domains/ex27.test.conf
+has "sechdr: vhost has X-Frame-Options" "$(cat "$VH")" 'add_header X-Frame-Options "DENY" always;'
+has "sechdr: vhost has Referrer-Policy" "$(cat "$VH")" 'add_header Referrer-Policy "no-referrer" always;'
+eq "sechdr: vhost has CSP" "$(grep -cF "add_header Content-Security-Policy \"default-src 'self'\" always;" "$VH")" 1
+hasnt "sechdr: HSTS not emitted on HTTP-only domain" "$(cat "$VH")" 'Strict-Transport-Security'
+nginx -t >/dev/null 2>&1
+eq "sechdr: nginx config valid" "$?" 0
+HD=""
+for i in 1 2 3 4 5 6 7 8 9 10; do HD=$(curl -s -D- -o /dev/null -H 'Host: ex27.test' http://127.0.0.1/); echo "$HD" | grep -q 'X-Frame-Options: DENY' && break; sleep 0.3; done
+has "sechdr: HTTP response X-Frame-Options DENY" "$HD" 'X-Frame-Options: DENY'
+has "sechdr: HTTP response Referrer-Policy" "$HD" 'Referrer-Policy: no-referrer'
+has "sechdr: HTTP response CSP" "$HD" "Content-Security-Policy: default-src 'self'"
+has "sechdr: HTTP response X-Content-Type-Options" "$HD" 'X-Content-Type-Options: nosniff'
+LOC=$(expost "$BASE/security-headers/save" --data-urlencode "domain_id=$EX27ID" \
+  --data-urlencode "enabled[permissions_policy]=1" --data-urlencode "value[permissions_policy]=<script>")
+has "sechdr: invalid value rejected" "$(URLDEC "$LOC")" 'not allowed'
+LOC=$(expost "$BASE/security-headers/remove" --data-urlencode "domain_id=$EX27ID")
+has "sechdr: remove all redirect ok" "$LOC" 'ok='
+eq "sechdr: db row removed" "$(SQ "SELECT COUNT(*) FROM domain_security_headers WHERE domain_id=$EX27ID")" "0"
+eq "sechdr: vhost headers removed" "$(grep -c 'add_header X-Frame-Options "DENY"' "$VH")" "0"
+
+# ---- XML-RPC Access ----
+XR=$(exget "$BASE/xmlrpc-block")
+has "xmlrpc: ex27.test listed" "$XR" 'ex27.test'
+LOC=$(expost "$BASE/feature/toggle" --data-urlencode "id=$EX27ID" --data-urlencode "feature=xmlrpc_block" --data-urlencode "on=1")
+has "xmlrpc: block toggle ok" "$LOC" 'ok='
+has "xmlrpc: vhost deny rule" "$(cat "$VH")" 'location = /xmlrpc.php { deny all; access_log off; }'
+XR=$(exget "$BASE/xmlrpc-block")
+has "xmlrpc: page shows Blocked" "$XR" 'Blocked'
+has "xmlrpc: allow button shown" "$XR" '>Allow<'
+XC=000
+for i in 1 2 3 4 5 6 7 8 9 10; do XC=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: ex27.test' http://127.0.0.1/xmlrpc.php); [ "$XC" = "403" ] && break; sleep 0.3; done
+eq "xmlrpc: blocked request returns 403" "$XC" "403"
+LOC=$(expost "$BASE/feature/toggle" --data-urlencode "id=$EX27ID" --data-urlencode "feature=xmlrpc_block" --data-urlencode "on=0")
+has "xmlrpc: allow toggle ok" "$LOC" 'ok='
+eq "xmlrpc: deny rule removed from vhost" "$(grep -c 'location = /xmlrpc.php' "$VH")" "0"
+XC=000
+for i in 1 2 3 4 5 6 7 8 9 10; do XC=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: ex27.test' http://127.0.0.1/xmlrpc.php); [ "$XC" != "403" ] && break; sleep 0.3; done
+eq "xmlrpc: allowed request not 403" "$XC" "404"
+has "xmlrpc: page shows Allowed again" "$(exget "$BASE/xmlrpc-block")" 'Allowed'
+
+# ---- Force to HTTPS ----
+FH=$(exget "$BASE/force-https")
+has "forcehttps: ex27.test listed" "$FH" 'ex27.test'
+has "forcehttps: no cert shows needs SSL" "$FH" 'Inactive — needs SSL'
+LOC=$(expost "$BASE/feature/toggle" --data-urlencode "id=$EX27ID" --data-urlencode "feature=force_https" --data-urlencode "on=0")
+has "forcehttps: deactivate ok" "$LOC" 'ok='
+eq "forcehttps: flag off stored" "$(SQ "SELECT force_https FROM domain_features WHERE domain_id=$EX27ID")" "0"
+LOC=$(expost "$BASE/feature/toggle" --data-urlencode "id=$EX27ID" --data-urlencode "feature=force_https" --data-urlencode "on=1")
+has "forcehttps: activate without SSL rejected" "$(URLDEC "$LOC")" 'SSL certificate is required'
+eq "forcehttps: flag stays off" "$(SQ "SELECT force_https FROM domain_features WHERE domain_id=$EX27ID")" "0"
+eq "forcehttps: nginx config still valid" "$(nginx -t >/dev/null 2>&1; echo $?)" 0
+
+# ---- cP Cleaner ----
+sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; file_put_contents("/var/www/admin/zz_cleaner27.txt", "junk"); \Fpanel\Service\FileManager::trashDelete("admin", "", ["zz_cleaner27.txt"]);'
+has "cleaner: trash item counted on page" "$(exget "$BASE/panel-cleaner")" '1 item'
+LOC=$(expost "$BASE/panel-cleaner" --data-urlencode "action=clean")
+has "cleaner: clean redirect ok" "$LOC" 'ok='
+eq "cleaner: trash emptied" "$(sudo -u www-data php -r 'require "/srv/fpanel/app/bootstrap.php"; echo \Fpanel\Service\FileManager::trashCount("admin");')" "0"
+eq "cleaner: test file gone from home" "$([ -e /var/www/admin/zz_cleaner27.txt ] && echo yes || echo no)" no
+
+# ---- MongoDB Server ----
+LOC=$(expost "$BASE/mongodb" --data-urlencode "action=activate")
+has "mongodb: activate redirect ok" "$LOC" 'ok='
+eq "mongodb: private socket created" "$([ -S /var/www/admin/.local/apps/run/mongodb.sock ] && echo yes || echo no)" yes
+MG=$(exget "$BASE/mongodb")
+has "mongodb: page shows running" "$MG" '>Running<'
+has "mongodb: connection string shown" "$MG" 'mongodb://'
+LOC=$(expost "$BASE/mongodb" --data-urlencode "action=stop"); has "mongodb: stop ok" "$LOC" 'ok='
+eq "mongodb: process stopped" "$(pgrep -af 'ferretdb1 --handler=sqlite --sqlite-url=file:/var/www/admin/.local/apps/mongodb' | wc -l | tr -d ' ')" "0"
+LOC=$(expost "$BASE/mongodb" --data-urlencode "action=start"); has "mongodb: start ok" "$LOC" 'ok='
+eq "mongodb: socket back after start" "$([ -S /var/www/admin/.local/apps/run/mongodb.sock ] && echo yes || echo no)" yes
+LOC=$(expost "$BASE/mongodb" --data-urlencode "action=deactivate"); has "mongodb: deactivate ok" "$LOC" 'ok='
+has "mongodb: back to activate card" "$(exget "$BASE/mongodb")" 'Activate MongoDB'
+eq "mongodb: data directory kept after deactivate" "$([ -d /var/www/admin/.local/apps/mongodb/data ] && echo yes || echo no)" yes
+
+# ---- PostgreSQL Manager ----
+PG_WAS=$(systemctl is-active postgresql 2>/dev/null || true)
+PGP=$(exget "$BASE/postgres")
+if [ "$PG_WAS" != "active" ]; then
+  has "pg: stopped page shown" "$PGP" 'PostgreSQL is stopped'
+  has "pg: start button shown" "$PGP" 'Start PostgreSQL'
+  LOC=$(expost "$BASE/postgres/service" --data-urlencode "act=start")
+  eq "pg: service started via POST (200 page)" "$LOC" ""
+  eq "pg: postgresql now active" "$(systemctl is-active postgresql 2>/dev/null || true)" "active"
+fi
+PGP=$(exget "$BASE/postgres")
+has "pg: real version shown" "$PGP" 'v16'
+has "pg: tabs shown when active" "$PGP" 'SQL Query'
+for t in databases users privileges sql; do
+  eq "pg: tab $t -> 200" "$(getc "$EXJ" "$BASE/postgres?tab=$t")" 200
+done
+PGSQL="sudo -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -c"
+# cleanup any leftovers from an aborted run first
+$PGSQL "DROP DATABASE IF EXISTS admin_ex27db" >/dev/null 2>&1 || true
+$PGSQL "DROP ROLE IF EXISTS admin_ex27db" >/dev/null 2>&1 || true
+$PGSQL "DROP ROLE IF EXISTS admin_ex27user" >/dev/null 2>&1 || true
+LOC=$(expost "$BASE/postgres/create" --data-urlencode "name=ex27db" --data-urlencode "pass=Passw0rd27")
+has "pg: create database page ok" "$(URLDEC "$LOC")" 'created'
+eq "pg: database row stored" "$(SQ "SELECT COUNT(*) FROM pg_databases WHERE name='ex27db'")" "1"
+eq "pg: postgres database exists" "$($PGSQL "SELECT 1 FROM pg_database WHERE datname='admin_ex27db'")" "1"
+PGDBID=$(SQ "SELECT id FROM pg_databases WHERE name='ex27db'")
+LOC=$(expost "$BASE/postgres/user" --data-urlencode "act=create" --data-urlencode "name=ex27user" --data-urlencode "pass=AppPass27x")
+has "pg: create user ok" "$LOC" 'ok='
+eq "pg: role exists in postgres" "$($PGSQL "SELECT 1 FROM pg_roles WHERE rolname='admin_ex27user'")" "1"
+has "pg: users tab lists created user" "$(exget "$BASE/postgres?tab=users")" 'admin_ex27user'
+LOC=$(expost "$BASE/postgres/privilege" --data-urlencode "act=grant" --data-urlencode "db_id=$PGDBID" --data-urlencode "role=admin_ex27user" --data-urlencode "priv=CONNECT")
+has "pg: grant ok" "$LOC" 'ok='
+has "pg: privilege stored" "$(sudo -u www-data bash -c 'sudo -n /usr/local/sbin/fpanel-pg grants admin_')" 'admin_ex27db|admin_ex27user|CONNECT'
+has "pg: privileges tab lists grant" "$(exget "$BASE/postgres?tab=privileges")" 'admin_ex27user'
+LOC=$(expostbody "$BASE/postgres/query" --data-urlencode "db_id=$PGDBID" --data-urlencode "sql=CREATE TABLE t27 (id serial primary key, name text)")
+has "pg: SQL create table result" "$LOC" 'Result'
+LOC=$(expostbody "$BASE/postgres/query" --data-urlencode "db_id=$PGDBID" --data-urlencode "sql=INSERT INTO t27 (name) VALUES ('hello27')")
+has "pg: SQL insert result" "$LOC" 'Result'
+QLOC=$(expostbody "$BASE/postgres/query" --data-urlencode "db_id=$PGDBID" --data-urlencode "sql=SELECT name FROM t27")
+has "pg: SQL select returns row" "$QLOC" 'hello27'
+LOC=$(expostbody "$BASE/postgres/query" --data-urlencode "db_id=$PGDBID" --data-urlencode "sql=RESET ROLE; DROP DATABASE postgres")
+has "pg: multi-statement query blocked" "$(URLDEC "$LOC")" 'single statement only'
+LOC=$(expostbody "$BASE/postgres/query" --data-urlencode "db_id=$PGDBID" --data-urlencode "sql=SELECT pg_read_file('/etc/passwd')")
+has "pg: forbidden function blocked" "$(URLDEC "$LOC")" 'statement not allowed'
+LOC=$(expost "$BASE/postgres/user" --data-urlencode "act=password" --data-urlencode "role=admin_ex27user" --data-urlencode "pass=NewPass27x")
+has "pg: reset password ok" "$LOC" 'ok='
+LOC=$(expost "$BASE/postgres/privilege" --data-urlencode "act=revoke" --data-urlencode "db_id=$PGDBID" --data-urlencode "role=admin_ex27user" --data-urlencode "priv=CONNECT")
+has "pg: revoke ok" "$LOC" 'ok='
+eq "pg: grant revoked" "$(sudo -u www-data bash -c 'sudo -n /usr/local/sbin/fpanel-pg grants admin_' | grep -c 'admin_ex27user|CONNECT')" "0"
+LOC=$(expost "$BASE/postgres/delete" --data-urlencode "id=$PGDBID")
+has "pg: delete database ok" "$LOC" 'deleted'
+eq "pg: database row removed" "$(SQ "SELECT COUNT(*) FROM pg_databases WHERE id=$PGDBID")" "0"
+eq "pg: postgres database dropped" "$($PGSQL "SELECT COUNT(*) FROM pg_database WHERE datname='admin_ex27db'")" "0"
+LOC=$(expost "$BASE/postgres/user" --data-urlencode "act=delete" --data-urlencode "role=admin_ex27user")
+has "pg: delete user ok" "$LOC" 'ok='
+eq "pg: role dropped" "$($PGSQL "SELECT COUNT(*) FROM pg_roles WHERE rolname='admin_ex27user'")" "0"
+if [ "$PG_WAS" != "active" ]; then
+  expost "$BASE/postgres/service" --data-urlencode "act=stop" >/dev/null
+  eq "pg: service restored to stopped" "$(systemctl is-active postgresql 2>/dev/null || true)" "inactive"
+fi
+
+# ---- Git Deploy Manager ----
+exmkdom ex27git.test
+GITID=$(SQ "SELECT id FROM domains WHERE name='ex27git.test'")
+eq "git: temp domain created" "$([ -n "$GITID" ] && echo yes || echo no)" yes
+GL=$(exget "$BASE/git-deploy?add=1")
+has "git: add form lists temp domain" "$GL" 'ex27git.test'
+BAD=$(curl -s -b "$(jar "$EXJ")" -c "$(jar "$EXJ")" \
+  --data-urlencode "_csrf=$(csrf "$EXJ")" --data-urlencode "action=add" --data-urlencode "domain_id=$GITID" \
+  --data-urlencode "repo=ftp://invalid.example/repo.git" --data-urlencode "branch=main" "$BASE/git-deploy")
+has "git: invalid repo rejected" "$BAD" 'Only a public https:// repository URL is supported'
+LOC=$(expost "$BASE/git-deploy" --data-urlencode "action=add" --data-urlencode "domain_id=$GITID" \
+  --data-urlencode "repo=https://github.com/octocat/Hello-World.git" --data-urlencode "branch=master")
+has "git: add+deploy redirect ok" "$LOC" 'ok='
+eq "git: docroot has repository files" "$([ -f /var/www/admin/ex27git.test/public/README ] && echo yes || echo no)" yes
+eq "git: deployment stored with ok status" "$(SQ "SELECT last_status FROM git_deploys WHERE domain_id=$GITID")" "ok"
+eq "git: deployment log recorded" "$(SQ "SELECT CASE WHEN length(COALESCE(last_log,'')) > 0 THEN 'yes' ELSE 'no' END FROM git_deploys WHERE domain_id=$GITID")" "yes"
+GP=$(exget "$BASE/git-deploy")
+has "git: card lists domain" "$GP" 'ex27git.test'
+has "git: card lists repo" "$GP" 'octocat/Hello-World.git'
+has "git: card shows success" "$GP" 'Success'
+has "git: card shows manual note" "$GP" 'Manual deployment only'
+LOC=$(expost "$BASE/git-deploy" --data-urlencode "action=enable_ci" --data-urlencode "domain_id=$GITID")
+has "git: enable CI/CD ok" "$LOC" 'ok='
+eq "git: CI enabled stored" "$(SQ "SELECT ci_enabled FROM git_deploys WHERE domain_id=$GITID")" "1"
+GTOKEN=$(SQ "SELECT webhook_token FROM git_deploys WHERE domain_id=$GITID")
+eq "git: webhook token is 32 hex chars" "$(printf '%s' "$GTOKEN" | grep -cE '^[a-f0-9]{32}$')" "1"
+GP=$(exget "$BASE/git-deploy")
+has "git: webhook URL shown" "$GP" "/git-deploy/hook/$GTOKEN"
+eq "git: webhook unknown token -> 404" "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/git-deploy/hook/00000000000000000000000000000000")" "404"
+WH=$(curl -s -w '\n%{http_code}' -X POST "$BASE/git-deploy/hook/$GTOKEN")
+eq "git: webhook POST -> 200" "$(printf '%s' "$WH" | tail -1)" "200"
+has "git: webhook response ok json" "$(printf '%s' "$WH" | head -1)" '"ok":true'
+WHSKIP=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"ref":"refs/heads/not-deployed"}' "$BASE/git-deploy/hook/$GTOKEN")
+has "git: webhook other branch skipped" "$WHSKIP" '"skipped":true'
+WHPING=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"zen":"test"}' "$BASE/git-deploy/hook/$GTOKEN")
+has "git: webhook ping acknowledged" "$WHPING" '"pong":true'
+LOC=$(expost "$BASE/git-deploy" --data-urlencode "action=deploy" --data-urlencode "domain_id=$GITID")
+has "git: manual redeploy ok" "$LOC" 'ok='
+LOC=$(expost "$BASE/git-deploy" --data-urlencode "action=disable_ci" --data-urlencode "domain_id=$GITID")
+has "git: disable CI/CD ok" "$LOC" 'ok='
+eq "git: webhook rejected after disable" "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/git-deploy/hook/$GTOKEN")" "404"
+LOC=$(expost "$BASE/git-deploy" --data-urlencode "action=remove" --data-urlencode "domain_id=$GITID")
+has "git: remove deployment ok" "$LOC" 'ok='
+eq "git: deployment row gone" "$(SQ "SELECT COUNT(*) FROM git_deploys WHERE domain_id=$GITID")" "0"
+eq "git: files remain after remove" "$([ -f /var/www/admin/ex27git.test/public/README ] && echo yes || echo no)" yes
+exdeld ex27git.test
+eq "git: temp domain removed" "$(SQ "SELECT COUNT(*) FROM domains WHERE name='ex27git.test'")" "0"
+
+exdeld ex27.test
+eq "exclusive: temp domain ex27.test removed" "$(SQ "SELECT COUNT(*) FROM domains WHERE name='ex27.test'")" "0"
+
 $FP user:delete "$U3" >/dev/null 2>&1
 
 restore_quota

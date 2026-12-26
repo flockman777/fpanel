@@ -13,6 +13,7 @@ use Fpanel\Http\Request;
 use Fpanel\Http\Response;
 use Fpanel\Http\Router;
 use Fpanel\Http\Session;
+use Fpanel\Service\AccountDomains;
 use Fpanel\Service\AppRuntime;
 use Fpanel\Service\Backup;
 use Fpanel\Service\Billing;
@@ -30,6 +31,7 @@ use Fpanel\Service\ApiToken;
 use Fpanel\Service\DirectoryPrivacy;
 use Fpanel\Service\Ferret;
 use Fpanel\Service\IpBlocker;
+use Fpanel\Service\SecurityHeaders;
 use Fpanel\Service\ServerStatus;
 use Fpanel\Service\WebDisk;
 use Fpanel\Service\GitDeploy;
@@ -46,6 +48,7 @@ use Fpanel\Service\DomainManager;
 use Fpanel\Service\FileManager;
 use Fpanel\Service\LetsEncrypt;
 use Fpanel\Service\SslManager;
+use Fpanel\Service\UserCache;
 use Fpanel\Service\MariaDb;
 use Fpanel\Service\Panel;
 use Fpanel\Service\PhpExtensions;
@@ -2146,34 +2149,40 @@ $router->post('/security-scanner', function (Request $req) use ($page, $auth): R
     ]);
 });
 
-// Panel Cleaner (Exclusive)
-$router->get('/panel-cleaner', function (Request $req) use ($page, $auth): Response {
+// Panel Cleaner / cP Cleaner (Exclusive)
+$cleanerView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
-    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+    $items = FileManager::trashList((string)$me['username']);
+    $bytes = 0;
+    foreach ($items as $it) { $bytes += (int)($it['size'] ?? 0); }
     return $page('panel-cleaner', [
-        'active' => '/dashboard', 'title' => 'Panel Cleaner',
-        'result' => null,
-        'error' => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
-        'ok'    => $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null,
+        'active' => '/dashboard', 'title' => 'cP Cleaner',
+        'trashCount' => count($items), 'trashBytes' => $bytes,
+        'error' => $err, 'ok' => $ok,
     ]);
-});
+};
+$router->get('/panel-cleaner', fn (Request $req) => $cleanerView($req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null));
 
-$router->post('/panel-cleaner', function (Request $req) use ($page, $auth): Response {
+$router->post('/panel-cleaner', function (Request $req) use ($auth, $cleanerView): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
     if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
-    if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
-    $act = (string)$req->post_('act', 'clean');
-    $r = $act === 'dry' ? PanelCleaner::dryRun() : PanelCleaner::clean();
-    return $page('panel-cleaner', [
-        'active' => '/dashboard', 'title' => 'Panel Cleaner',
-        'result' => $r,
-        'error' => $r['ok'] ? null : (string)($r['error'] ?? 'Cleanup failed.'),
-        'ok' => $r['ok'] ? ($act === 'dry' ? 'Preview (nothing was deleted).' : 'Cleanup finished.') : null,
-    ]);
+    $act = (string)$req->post_('action', $req->post_('act', 'clean'));
+    if ($act === 'panel') {
+        if (($me['role'] ?? '') !== 'admin') { return Response::text('403 admins only', 403); }
+        $r = PanelCleaner::clean();
+        Audit::log('panel.clean', (int)$me['id'], (string)$me['username'], 'panel', 'all', $req->ip(), $r['ok'] ? 'ok' : 'error', []);
+        return Response::redirect('/panel-cleaner?' . ($r['ok'] ? 'ok=' . rawurlencode('Panel housekeeping finished.') : 'err=' . rawurlencode((string)($r['error'] ?? 'Cleanup failed.'))));
+    }
+    $r = FileManager::emptyTrash((string)$me['username']);
+    Audit::log('cleaner.trash', (int)$me['id'], (string)$me['username'], 'trash', (string)$me['username'], $req->ip(), $r['ok'] ? 'ok' : 'error', ['purged' => $r['purged']]);
+    return Response::redirect('/panel-cleaner?' . ($r['ok'] ? 'ok=' . rawurlencode('Trash cleaned (' . (int)$r['purged'] . ' item(s) permanently deleted).') : 'err=' . rawurlencode((string)$r['error'])));
 });
 
+// Awstats (GoAccess on demand)
 // Awstats (GoAccess on demand)
 $router->get('/awstats', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();
@@ -2193,19 +2202,28 @@ $router->get('/awstats', function (Request $req) use ($page, $auth): Response {
     ]);
 });
 
-// PostgreSQL Databases (optional service)
-$pgView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth) {
+// PostgreSQL Manager (optional service): Databases / Users / Privileges / SQL Query
+$pgView = static function (Request $req, ?string $err = null, ?string $ok = null, ?array $queryResult = null, string $querySql = '', int $queryDbId = 0, ?string $tabIn = null) use ($page, $auth): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
     $u = (string)$me['username'];
+    $tab = $tabIn ?? (string)$req->query('tab', 'databases');
+    if (!in_array($tab, ['databases', 'users', 'privileges', 'sql'], true)) { $tab = 'databases'; }
+    $active = Postgres::serviceActive();
     return $page('postgres', [
-        'active' => '/databases', 'title' => 'PostgreSQL Databases',
-        'active_service' => Postgres::serviceActive(),
-        'dbs' => Postgres::listing($u),
-        'prefix' => strtolower(preg_replace('/[^a-z0-9]/i', '', $u) ?? 'user') . '_',
+        'active' => '/dashboard', 'title' => 'PostgreSQL Manager',
+        'active_service' => $active,
+        'version' => $active ? Postgres::serverVersion() : '',
+        'tab' => $tab,
+        'dbs' => $active ? Postgres::listing($u) : [],
+        'roles' => $active ? Postgres::roles($u) : [],
+        'grants' => $active ? Postgres::grants($u) : [],
+        'prefix' => Postgres::prefix($u),
+        'queryResult' => $queryResult, 'querySql' => $querySql, 'queryDbId' => $queryDbId,
         'error' => $err, 'ok' => $ok,
     ]);
 };
+$pgRedirect = static fn (string $tab, bool $ok, string $msg): Response => Response::redirect('/postgres?tab=' . $tab . '&' . ($ok ? 'ok=' : 'err=') . rawurlencode($msg));
 $router->get('/postgres', fn (Request $req) => $pgView($req,
     $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
     $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null));
@@ -2219,23 +2237,66 @@ $router->post('/postgres/service', function (Request $req) use ($pgView, $auth):
     return $pgView($req, $r['ok'] ? null : (string)$r['error'], $r['ok'] ? 'PostgreSQL service updated.' : null);
 });
 
-$router->post('/postgres/create', function (Request $req) use ($pgView, $auth): Response {
+$router->post('/postgres/create', function (Request $req) use ($auth, $pgRedirect): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
     if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
     $r = Postgres::create((int)$me['id'], (string)$me['username'], (string)$req->post_('name', ''), (string)$req->post_('pass', ''));
-    return $pgView($req, $r['ok'] ? null : (string)$r['error'],
-        $r['ok'] ? 'Database ' . $r['db'] . ' created (user ' . $r['user'] . ').' : null);
+    return $pgRedirect('databases', $r['ok'], $r['ok'] ? 'Database ' . $r['db'] . ' created (user ' . $r['user'] . ').' : (string)$r['error']);
 });
 
-$router->post('/postgres/delete', function (Request $req) use ($pgView, $auth): Response {
+$router->post('/postgres/delete', function (Request $req) use ($auth, $pgRedirect): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
     if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
     $r = Postgres::delete((int)$me['id'], (int)$req->post_('id', '0'));
-    return $pgView($req, $r['ok'] ? null : (string)$r['error'], $r['ok'] ? 'PostgreSQL database deleted.' : null);
+    return $pgRedirect('databases', $r['ok'], $r['ok'] ? 'PostgreSQL database deleted.' : (string)$r['error']);
 });
 
+$router->post('/postgres/user', function (Request $req) use ($auth, $pgRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $uid = (int)$me['id']; $u = (string)$me['username'];
+    $act = (string)$req->post_('act', 'create');
+    if ($act === 'password') {
+        $role = (string)$req->post_('role', '');
+        $r = Postgres::setPassword($uid, $u, $role, (string)$req->post_('pass', ''));
+        return $pgRedirect('users', $r['ok'], $r['ok'] ? 'Password updated for ' . $role . '.' : (string)$r['error']);
+    }
+    if ($act === 'delete') {
+        $role = (string)$req->post_('role', '');
+        $r = Postgres::dropUser($uid, $u, $role);
+        return $pgRedirect('users', $r['ok'], $r['ok'] ? 'User ' . $role . ' deleted.' : (string)$r['error']);
+    }
+    $r = Postgres::createUser($uid, $u, (string)$req->post_('name', ''), (string)$req->post_('pass', ''));
+    return $pgRedirect('users', $r['ok'], $r['ok'] ? 'User ' . (string)$r['role'] . ' created.' : (string)$r['error']);
+});
+
+$router->post('/postgres/privilege', function (Request $req) use ($auth, $pgRedirect): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $grant = (string)$req->post_('act', 'grant') !== 'revoke';
+    $r = Postgres::privilege((int)$me['id'], (string)$me['username'], $grant, (int)$req->post_('db_id', '0'),
+        (string)$req->post_('role', ''), (string)$req->post_('priv', ''));
+    if ($r['ok']) {
+        Audit::log('pg.privilege', (int)$me['id'], (string)$me['username'], 'pg', (string)$req->post_('db_id', ''), $req->ip(), 'ok', ['grant' => $grant, 'priv' => (string)$req->post_('priv', '')]);
+    }
+    return $pgRedirect('privileges', $r['ok'], $r['ok'] ? ($grant ? 'Privilege granted.' : 'Privilege revoked.') : (string)$r['error']);
+});
+
+$router->post('/postgres/query', function (Request $req) use ($pgView, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $dbId = (int)$req->post_('db_id', '0');
+    $sql = (string)$req->post_('sql', '');
+    $r = Postgres::query((int)$me['id'], (string)$me['username'], $dbId, $sql);
+    return $pgView($req, null, null, $r, $sql, $dbId, 'sql');
+});
+
+// Cache Services (Exclusive: Redis / Valkey / Memcached, off by default)
 // Cache Services (Exclusive: Redis / Valkey / Memcached, off by default)
 $router->get('/cache', function (Request $req) use ($page, $auth): Response {
     $me = $auth->user();
@@ -2259,6 +2320,172 @@ $router->post('/cache', function (Request $req) use ($auth): Response {
     $r   = CacheService::set($svc, $on);
     Audit::log('cache.toggle', (int)$me['id'], (string)$me['username'], 'cache', $svc, $req->ip(), $r['ok'] ? 'ok' : 'error', ['on' => $on]);
     return Response::redirect('/cache?' . ($r['ok'] ? 'ok=' . rawurlencode($svc . ($on ? ' started.' : ' stopped.')) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// ---- Exclusive: per-account Redis / Valkey / Memcached --------------------
+$userCacheView = static function (Request $req, string $svc, ?string $err = null, ?string $ok = null) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!isset(UserCache::SVCS[$svc])) { return Response::redirect('/dashboard'); }
+    return $page('usercache', [
+        'active' => '/dashboard', 'title' => UserCache::SVCS[$svc]['label'] . ' Server',
+        'svc' => $svc,
+        'st' => UserCache::status((string)$me['username'], $svc),
+        'memOptions' => UserCache::MEM_OPTIONS,
+        'error' => $err, 'ok' => $ok,
+    ]);
+};
+foreach (['redis', 'valkey', 'memcached'] as $usvc) {
+    $router->get('/' . $usvc, fn (Request $req) => $userCacheView($req, $usvc,
+        $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null));
+    $router->post('/' . $usvc, function (Request $req) use ($auth, $usvc): Response {
+        $me = $auth->user();
+        if ($me === null) { return Response::redirect('/login'); }
+        if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+        $u = (string)$me['username'];
+        $act = (string)$req->post_('action', '');
+        $mb = (int)$req->post_('memory_mb', '0');
+        $label = UserCache::SVCS[$usvc]['label'];
+        $msg = 'Done.';
+        switch ($act) {
+            case 'install':
+                $r = $usvc === 'memcached' ? UserCache::installMemcached($u, $mb) : ['ok' => false, 'error' => 'Already available.'];
+                $msg = $label . ' installed and started.';
+                break;
+            case 'start':
+                $r = UserCache::start($u, $usvc);
+                $msg = $label . ' started.';
+                break;
+            case 'stop':
+                $r = UserCache::stop($u, $usvc);
+                $msg = $label . ' stopped. Your data is kept.';
+                break;
+            case 'memory':
+                $r = UserCache::setMemory($u, $usvc, $mb);
+                $msg = 'Memory limit set to ' . $mb . ' MB (used the next time ' . $label . ' starts).';
+                break;
+            case 'flush':
+                $r = UserCache::flush($u, $usvc);
+                $msg = 'All ' . $label . ' data flushed.';
+                break;
+            case 'uninstall':
+                $r = UserCache::uninstall($u, $usvc);
+                $msg = $label . ' uninstalled. Configuration removed; your saved data stays.';
+                break;
+            default:
+                $r = ['ok' => false, 'error' => 'Unknown action.'];
+        }
+        Audit::log('cache.account.' . $act, (int)$me['id'], $u, 'usercache', $usvc, $req->ip(), $r['ok'] ? 'ok' : 'error', ['memory_mb' => $mb]);
+        return Response::redirect('/' . $usvc . '?' . ($r['ok'] ? 'ok=' . rawurlencode($msg) : 'err=' . rawurlencode((string)$r['error'])));
+    });
+}
+
+// ---- Exclusive: WordPress Accelerator -------------------------------------
+$wpAccView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $u = (string)$me['username'];
+    $domains = AccountDomains::forUser((int)$me['id']);
+    foreach ($domains as &$d) {
+        $d['wp_version'] = Wp::installedCore((string)$d['docroot']);
+    }
+    unset($d);
+    $backends = [
+        'valkey' => !empty(UserCache::status($u, 'valkey')['running']),
+        'memcached' => !empty(UserCache::status($u, 'memcached')['running']),
+    ];
+    return $page('wordpress-accelerator', [
+        'active' => '/dashboard', 'title' => 'WordPress Accelerator',
+        'domains' => $domains,
+        'backends' => $backends,
+        'wpcli' => is_executable('/usr/local/bin/wp'),
+        'error' => $err, 'ok' => $ok,
+    ]);
+};
+$router->get('/wordpress-accelerator', fn (Request $req) => $wpAccView($req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null));
+
+$router->post('/wordpress-accelerator', function (Request $req) use ($auth, $wpAccView): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $uid = (int)$me['id'];
+    $act = (string)$req->post_('action', 'toggle');
+    $domains = AccountDomains::forUser($uid);
+    if ($act === 'enable_all') {
+        $done = 0; $failed = 0;
+        foreach ($domains as $d) {
+            if (Wp::installedCore((string)$d['docroot']) === null) { continue; }
+            if (!empty($d['page_cache'])) { continue; }
+            $f = DomainManager::features((int)$d['id']);
+            $f['page_cache'] = '1';
+            $r = DomainManager::saveFeatures($uid, (int)$d['id'], $f);
+            if ($r['ok']) { $done++; } else { $failed++; }
+        }
+        Audit::log('wordpress.accelerator.enable_all', $uid, (string)$me['username'], 'domain', 'all', $req->ip(), $failed === 0 ? 'ok' : 'error', ['enabled' => $done, 'failed' => $failed]);
+        return Response::redirect('/wordpress-accelerator?' . ($failed === 0 ? 'ok=' . rawurlencode('Accelerator enabled on ' . $done . ' WordPress site(s).') : 'err=' . rawurlencode($done . ' enabled, ' . $failed . ' failed.')));
+    }
+    $id = (int)$req->post_('id', '0');
+    $on = (string)$req->post_('on', '') === '1';
+    $domain = null;
+    foreach ($domains as $d) { if ((int)$d['id'] === $id) { $domain = $d; break; } }
+    if ($domain === null) {
+        return Response::redirect('/wordpress-accelerator?err=' . rawurlencode('Domain not found.'));
+    }
+    if (Wp::installedCore((string)$domain['docroot']) === null) {
+        return Response::redirect('/wordpress-accelerator?err=' . rawurlencode('WordPress was not found in this domain\'s document root.'));
+    }
+    $f = DomainManager::features($id);
+    $f['page_cache'] = $on ? '1' : '';
+    $r = DomainManager::saveFeatures($uid, $id, $f);
+    Audit::log('wordpress.accelerator.toggle', $uid, (string)$me['username'], 'domain', $id, $req->ip(), $r['ok'] ? 'ok' : 'error', ['on' => $on]);
+    return Response::redirect('/wordpress-accelerator?' . ($r['ok'] ? 'ok=' . rawurlencode((string)$domain['name'] . ': accelerator ' . ($on ? 'enabled.' : 'disabled.')) : 'err=' . rawurlencode((string)$r['error'])));
+});
+
+// ---- Exclusive: Nginx Cache ----------------------------------------------
+$nginxCacheView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $counts = PageCache::countsByDomain();
+    $domains = AccountDomains::forUser((int)$me['id']);
+    $total = 0;
+    foreach ($domains as &$d) {
+        $n = (int)($counts[strtolower((string)$d['name'])] ?? 0);
+        $d['cache_files'] = $n;
+        $total += $n;
+    }
+    unset($d);
+    $stats = PageCache::stats();
+    return $page('nginx-cache', [
+        'active' => '/dashboard', 'title' => 'Nginx Cache',
+        'domains' => $domains, 'totals' => ['files' => $total, 'bytes' => (int)$stats['bytes']],
+        'error' => $err, 'ok' => $ok,
+    ]);
+};
+$router->get('/nginx-cache', fn (Request $req) => $nginxCacheView($req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null));
+
+$router->post('/nginx-cache/purge', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $domains = array_column(AccountDomains::forUser((int)$me['id']), 'name');
+    $action = (string)$req->post_('action', '');
+    if ($action === 'all') {
+        $removed = PageCache::purgeMany($domains);
+        Audit::log('nginx_cache.purge', (int)$me['id'], (string)$me['username'], 'domain', 'all', $req->ip(), 'ok', ['removed' => $removed]);
+        return Response::redirect('/nginx-cache?ok=' . rawurlencode('All cached pages for your domains were purged (' . $removed . ' files).'));
+    }
+    $domain = trim((string)$req->post_('domain', ''));
+    if ($domain === '' || !in_array($domain, $domains, true)) {
+        return Response::redirect('/nginx-cache?err=' . rawurlencode('Domain not found.'));
+    }
+    $r = PageCache::purge($domain);
+    Audit::log('nginx_cache.purge', (int)$me['id'], (string)$me['username'], 'domain', $domain, $req->ip(), 'ok', ['removed' => $r['removed']]);
+    return Response::redirect('/nginx-cache?ok=' . rawurlencode('Cached pages for ' . $domain . ' purged (' . (int)$r['removed'] . ' files).'));
 });
 
 // IP Blocker (ufw deny, server-wide)
@@ -2414,15 +2641,44 @@ $router->post('/webdisk/password', function (Request $req) use ($auth): Response
     $r = WebDisk::setUser((string)$me['username'], (string)$req->post_('pass', ''));
     return Response::redirect('/webdisk?' . ($r['ok'] ? 'ok=' . rawurlencode('Web Disk password saved.') : 'err=' . rawurlencode((string)$r['error'])));
 });
-$router->get('/mongodb', function (Request $req) use ($page, $auth): Response {
+// MongoDB Server (Exclusive): per-account FerretDB on a private unix socket
+$mongoView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
     return $page('mongodb', [
-        'active' => '/databases', 'title' => 'MongoDB (FerretDB)',
-        'running' => Ferret::running(), 'version' => Ferret::version(),
-        'uri' => 'mongodb://127.0.0.1:27017/',
-        'error' => $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+        'active' => '/dashboard', 'title' => 'MongoDB Server',
+        'st' => Ferret::status((string)$me['username']),
+        'error' => $err ?? ($req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null),
+        'ok' => $ok ?? ($req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null),
     ]);
+};
+$router->get('/mongodb', fn (Request $req) => $mongoView($req));
+
+$router->post('/mongodb', function (Request $req) use ($auth, $mongoView): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $u = (string)$me['username'];
+    $act = (string)$req->post_('action', '');
+    $r = match ($act) {
+        'activate'   => Ferret::activate($u),
+        'start'      => Ferret::start($u),
+        'stop'       => Ferret::stop($u),
+        'deactivate' => Ferret::deactivate($u),
+        default      => ['ok' => false, 'error' => 'Unknown action.'],
+    };
+    Audit::log('mongodb.' . $act, (int)$me['id'], $u, 'mongodb', $u, $req->ip(), $r['ok'] ? 'ok' : 'error', []);
+    if (!$r['ok']) {
+        return Response::redirect('/mongodb?err=' . rawurlencode((string)$r['error']));
+    }
+    $msg = match ($act) {
+        'activate'   => 'MongoDB activated and running.',
+        'start'      => 'MongoDB started.',
+        'stop'       => 'MongoDB stopped. Your data is kept.',
+        'deactivate' => 'MongoDB deactivated. Configuration removed; your saved data stays.',
+        default      => 'Done.',
+    };
+    return Response::redirect('/mongodb?ok=' . rawurlencode($msg));
 });
 
 // FPanel Apps (one-click catalog) + ModSecurity status page
@@ -2661,12 +2917,12 @@ $router->post('/speed/purge', function (Request $req) use ($auth): Response {
     return Response::redirect('/speed?ok=' . rawurlencode(($dom === '' ? 'All cached pages' : 'Cached pages for ' . $dom) . ' purged (' . (int)$r['removed'] . ' files).'));
 });
 
-// Generic per-feature pages (Force HTTPS, CSP, Hotlink, XML-RPC, Directory Indexes)
+// Per-feature pages (Force HTTPS, XML-RPC, CSP, Hotlink, Directory Indexes)
 $featureMeta = [
-    'force_https'  => ['Force to HTTPS', 'Redirect every HTTP visitor to HTTPS (requires a certificate).', 'lock-keyhole'],
+    'force_https'  => ['Force to HTTPS', 'Automatically redirect all HTTP traffic to HTTPS for your domains and subdomains.', 'lock-keyhole'],
     'csp'          => ['Content-Security-Policy', 'Add a strict CSP header to every response.', 'shield-check'],
     'hotlink'      => ['Hotlink Protection', 'Static files only load from your own site.', 'link'],
-    'xmlrpc_block' => ['XML-RPC', 'Block /xmlrpc.php (common attack target).', 'code-xml'],
+    'xmlrpc_block' => ['XML-RPC Access', 'Control access to xmlrpc.php per domain.', 'code-xml'],
     'autoindex'    => ['Indexes', 'Show a file listing when a folder has no index file.', 'list'],
 ];
 $featureView = static function (Request $req, string $feature, ?string $err = null, ?string $ok = null) use ($page, $auth, $featureMeta): Response {
@@ -2674,15 +2930,14 @@ $featureView = static function (Request $req, string $feature, ?string $err = nu
     if ($me === null) { return Response::redirect('/login'); }
     if (!isset($featureMeta[$feature])) { return Response::redirect('/domains'); }
     [$title, $lead, $icon] = $featureMeta[$feature];
-    $domains = Connection::all(
-        "SELECT d.id, d.name, COALESCE(f.$feature, 0) AS enabled, COALESCE(f.force_https,1) AS force_https
-           FROM domains d LEFT JOIN domain_features f ON f.domain_id = d.id
-          WHERE d.user_id = :u ORDER BY d.name", ['u' => (int)$me['id']]
-    );
-    foreach ($domains as &$d) { $d['ssl_live'] = LetsEncrypt::hasCert((string)$d['name']); }
+    $domains = AccountDomains::forUser((int)$me['id']);
+    foreach ($domains as &$d) {
+        $d['enabled'] = (int)($d[$feature] ?? 0);
+    }
     unset($d);
-    return $page('feature', [
-        'active' => '/domains', 'title' => $title, 'lead' => $lead, 'icon' => $icon,
+    $view = $feature === 'force_https' ? 'force-https' : ($feature === 'xmlrpc_block' ? 'xmlrpc' : 'feature');
+    return $page($view, [
+        'active' => '/dashboard', 'title' => $title, 'lead' => $lead, 'icon' => $icon,
         'feature' => $feature, 'domains' => $domains, 'error' => $err, 'ok' => $ok,
     ]);
 };
@@ -2694,7 +2949,8 @@ foreach (array_keys($featureMeta) as $feat) {
         $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null
     ));
 }
-$router->post('/feature/toggle', function (Request $req) use ($auth, $featureMeta, $featureView): Response {
+$featurePath = static fn (string $feat): string => $feat === 'force_https' ? '/force-https' : ($feat === 'xmlrpc_block' ? '/xmlrpc-block' : '/' . str_replace('_', '-', $feat));
+$router->post('/feature/toggle', function (Request $req) use ($auth, $featureMeta, $featureView, $featurePath): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
     if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
@@ -2703,13 +2959,16 @@ $router->post('/feature/toggle', function (Request $req) use ($auth, $featureMet
     if (!isset($featureMeta[$feat])) { return Response::redirect('/domains'); }
     $d = Connection::one('SELECT * FROM domains WHERE id = :i AND user_id = :u', ['i' => $id, 'u' => (int)$me['id']]);
     if ($d === null) { return $featureView($req, $feat, 'Domain not found.'); }
+    $wantOn = $req->post_('on', '') === '1';
+    if ($feat === 'force_https' && $wantOn && !LetsEncrypt::hasCert((string)$d['name'])) {
+        return Response::redirect($featurePath($feat) . '?err=' . rawurlencode('An SSL certificate is required before Force to HTTPS can be activated for ' . $d['name'] . '.'));
+    }
     $f = DomainManager::features($id);
-    $f[$feat] = $req->post_('on', '') === '1' ? '1' : '';
+    $f[$feat] = $wantOn ? '1' : '';
     foreach (['force_https','csp','hotlink','xmlrpc_block','autoindex','page_cache','modsec'] as $k) { $f[$k] = !empty($f[$k]) ? '1' : ''; }
     $r = DomainManager::saveFeatures((int)$me['id'], $id, $f);
-    Audit::log('domain.feature.' . $feat, (int)$me['id'], (string)$me['username'], 'domain', $id, $req->ip(), $r['ok'] ? 'ok' : 'error', ['on' => $f[$feat] === '1']);
-    $back = '/' . str_replace('_', '-', $feat);
-    return Response::redirect($back . '?' . ($r['ok'] ? 'ok=' . rawurlencode((string)$d['name'] . ($f[$feat] === '1' ? ': enabled.' : ': disabled.')) : 'err=' . rawurlencode((string)$r['error'])));
+    Audit::log('domain.feature.' . $feat, (int)$me['id'], (string)$me['username'], 'domain', $id, $req->ip(), $r['ok'] ? 'ok' : 'error', ['on' => $wantOn]);
+    return Response::redirect($featurePath($feat) . '?' . ($r['ok'] ? 'ok=' . rawurlencode((string)$d['name'] . ($wantOn ? ': enabled.' : ': disabled.')) : 'err=' . rawurlencode((string)$r['error'])));
 });
 
 // SSL/TLS Certificates — cPanel-style tabs: Wizard, Status, Certificates,
@@ -2948,18 +3207,20 @@ $router->get('/apache-handlers', function (Request $req) use ($page, $auth): Res
     return $page('apache-handlers', ['active' => '/dashboard', 'title' => 'Apache Handlers']);
 });
 
-// Git Deploy (cPanel: Git Version Control)
-$gitView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth) {
+// Git Deploy Manager (Exclusive)
+$gitView = static function (Request $req, ?string $err = null, ?string $ok = null, ?array $old = null) use ($page, $auth): Response {
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
-    $domains = Connection::all('SELECT id, name FROM domains WHERE user_id = :u ORDER BY name', ['u' => (int)$me['id']]);
-    $rows = Connection::all(
-        'SELECT g.*, d.name AS domain FROM git_deploys g JOIN domains d ON d.id = g.domain_id
-          WHERE d.user_id = :u ORDER BY d.name', ['u' => (int)$me['id']]
-    );
+    $uid = (int)$me['id'];
+    $domains = Connection::all('SELECT id, name FROM domains WHERE user_id = :u ORDER BY name', ['u' => $uid]);
+    $rows = GitDeploy::forUser($uid);
+    $addOpen = ($req->query('add') ?? '') === '1' || $old !== null;
     return $page('git-deploy', [
-        'active' => '/dashboard', 'title' => 'Git Deploy',
-        'domains' => $domains, 'rows' => $rows, 'error' => $err, 'ok' => $ok,
+        'active' => '/dashboard', 'title' => 'Git Deploy Manager',
+        'domains' => $domains, 'rows' => $rows,
+        'addOpen' => $addOpen,
+        'oldRepo' => $old['repo'] ?? '', 'oldBranch' => $old['branch'] ?? 'main', 'oldDomain' => (int)($old['domain_id'] ?? 0),
+        'error' => $err, 'ok' => $ok,
     ]);
 };
 $router->get('/git-deploy', fn (Request $req) => $gitView($req,
@@ -2970,9 +3231,41 @@ $router->post('/git-deploy', function (Request $req) use ($gitView, $auth): Resp
     $me = $auth->user();
     if ($me === null) { return Response::redirect('/login'); }
     if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
-    $r = GitDeploy::deploy((int)$me['id'], (string)$me['username'], (int)$req->post_('domain_id', '0'),
-        (string)$req->post_('repo', ''), (string)$req->post_('branch', 'main'));
-    return $gitView($req, $r['ok'] ? null : (string)$r['error'], $r['ok'] ? 'Repository deployed.' : null);
+    $uid = (int)$me['id']; $u = (string)$me['username'];
+    $act = (string)$req->post_('action', 'add');
+    $domainId = (int)$req->post_('domain_id', '0');
+    if ($act === 'add' || $act === 'deploy') {
+        $repo = (string)$req->post_('repo', '');
+        $branch = (string)$req->post_('branch', 'main');
+        if ($act === 'deploy') {
+            $r = GitDeploy::redeploy($uid, $u, $domainId);
+            return Response::redirect('/git-deploy?' . ($r['ok'] ? 'ok=' . rawurlencode('Deployment finished.') : 'err=' . rawurlencode((string)$r['error'])));
+        }
+        $r = GitDeploy::deploy($uid, $u, $domainId, $repo, $branch);
+        if ($r['ok']) {
+            return Response::redirect('/git-deploy?ok=' . rawurlencode('Repository deployed.'));
+        }
+        return $gitView($req, (string)$r['error'], null, ['repo' => $repo, 'branch' => $branch, 'domain_id' => $domainId]);
+    }
+    if ($act === 'enable_ci') {
+        $r = GitDeploy::enableCi($uid, $u, $domainId);
+        return Response::redirect('/git-deploy?' . ($r['ok'] ? 'ok=' . rawurlencode('CI/CD enabled. Add the webhook URL to your repository.') : 'err=' . rawurlencode((string)$r['error'])));
+    }
+    if ($act === 'disable_ci') {
+        $r = GitDeploy::disableCi($uid, $u, $domainId);
+        return Response::redirect('/git-deploy?' . ($r['ok'] ? 'ok=' . rawurlencode('CI/CD disabled.') : 'err=' . rawurlencode((string)$r['error'])));
+    }
+    if ($act === 'remove') {
+        $r = GitDeploy::remove($uid, $u, $domainId);
+        return Response::redirect('/git-deploy?' . ($r['ok'] ? 'ok=' . rawurlencode('Deployment removed. Files in the document root remain.') : 'err=' . rawurlencode((string)$r['error'])));
+    }
+    return Response::redirect('/git-deploy?err=' . rawurlencode('Unknown action.'));
+});
+
+// Public webhook endpoint for CI/CD push-to-deploy (token authenticated).
+$router->post('/git-deploy/hook/{token}', function (Request $req, array $params): Response {
+    [$code, $payload] = GitDeploy::webhook((string)($params['token'] ?? ''), $req->json());
+    return Response::json($payload, $code);
 });
 
 // Error Pages (cPanel: Advanced > Error Pages)
@@ -3952,6 +4245,64 @@ $router->post('/billing/request', static function (Request $req) use ($auth): Re
         $req->ip()
     );
     return Response::redirect('/billing?' . ($res['ok'] ? 'ok=' : 'err=') . rawurlencode($res['message']));
+});
+
+// ---- Exclusive: Security Headers ------------------------------------------
+$secHeadersView = static function (Request $req, ?string $err = null, ?string $ok = null) use ($page, $auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    $domains = AccountDomains::forUser((int)$me['id']);
+    $names = [];
+    foreach ($domains as &$d) {
+        $cfg = SecurityHeaders::forDomain((int)$d['id']);
+        $d['sec'] = $cfg;
+        $d['active_headers'] = SecurityHeaders::activeCount($cfg);
+        $names[] = (string)$d['name'];
+    }
+    unset($d);
+    $configure = trim((string)$req->query('configure', ''));
+    if ($configure !== '' && !in_array($configure, $names, true)) { $configure = ''; }
+    return $page('security-headers', [
+        'active' => '/dashboard', 'title' => 'Security Headers',
+        'domains' => $domains, 'configure' => $configure, 'defs' => SecurityHeaders::DEFS,
+        'error' => $err, 'ok' => $ok,
+    ]);
+};
+$router->get('/security-headers', fn (Request $req) => $secHeadersView($req,
+    $req->query('err') !== null && $req->query('err') !== '' ? (string)$req->query('err') : null,
+    $req->query('ok') !== null && $req->query('ok') !== '' ? (string)$req->query('ok') : null));
+
+$router->post('/security-headers/save', function (Request $req) use ($auth, $secHeadersView): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)$req->post_('domain_id', '0');
+    $d = AccountDomains::find((int)$me['id'], $id);
+    if ($d === null) { return Response::redirect('/security-headers?err=' . rawurlencode('Domain not found.')); }
+    $enabled = $req->post_('enabled', []);
+    $values = $req->post_('value', []);
+    $r = SecurityHeaders::save((int)$me['id'], $id, [
+        'enabled' => is_array($enabled) ? $enabled : [],
+        'value' => is_array($values) ? $values : [],
+    ]);
+    $cfg = SecurityHeaders::forDomain($id);
+    Audit::log('security_headers.save', (int)$me['id'], (string)$me['username'], 'domain', $id, $req->ip(), $r['ok'] ? 'ok' : 'error', ['headers' => array_keys(SecurityHeaders::enabledHeaders($cfg))]);
+    if (!$r['ok']) {
+        return Response::redirect('/security-headers?configure=' . urlencode((string)$d['name']) . '&err=' . rawurlencode((string)$r['error']));
+    }
+    return Response::redirect('/security-headers?configure=' . urlencode((string)$d['name']) . '&ok=' . rawurlencode('Security headers saved for ' . $d['name'] . ' and applied to nginx.'));
+});
+
+$router->post('/security-headers/remove', function (Request $req) use ($auth): Response {
+    $me = $auth->user();
+    if ($me === null) { return Response::redirect('/login'); }
+    if (!Csrf::check($req->cookie(Csrf::COOKIE), $req->post_('_csrf'))) { return Response::text('419 invalid CSRF', 419); }
+    $id = (int)$req->post_('domain_id', '0');
+    $d = AccountDomains::find((int)$me['id'], $id);
+    if ($d === null) { return Response::redirect('/security-headers?err=' . rawurlencode('Domain not found.')); }
+    $r = SecurityHeaders::remove((int)$me['id'], $id);
+    Audit::log('security_headers.remove', (int)$me['id'], (string)$me['username'], 'domain', $id, $req->ip(), $r['ok'] ? 'ok' : 'error', []);
+    return Response::redirect('/security-headers?' . ($r['ok'] ? 'ok=' . rawurlencode('All custom security headers removed for ' . $d['name'] . '.') : 'err=' . rawurlencode((string)$r['error'])));
 });
 
 $res = $router->dispatch($request)
