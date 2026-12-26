@@ -175,7 +175,7 @@ $sslLabel   = $sslLive
             <div class="fp-dm-inforow">
               <dt>Document Root:</dt>
               <dd>
-                <a href="<?= $e($filesHref) ?>" class="fp-dm-doclink" title="Open in File Manager: <?= $e($docroot) ?>">
+                <a href="<?= $e($filesHref) ?>" target="_blank" rel="noopener" class="fp-dm-doclink" title="Open in File Manager: <?= $e($docroot) ?>">
                   <i data-lucide="house" class="h-3.5 w-3.5"></i>/<?= $e($relDocroot) ?>
                 </a>
               </dd>

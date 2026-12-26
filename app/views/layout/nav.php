@@ -37,6 +37,7 @@ $items = array_map(static fn (array $i): array => [$i[0], $i[1], $i[2], $i[3] ??
         $on = $active === $href; ?>
         <li>
           <a href="<?= htmlspecialchars($href) ?>"
+             <?= $href === '/files' ? 'target="_blank" rel="noopener"' : '' ?>
              class="fp-nav-item<?= $on ? ' is-active' : '' ?>"
              aria-label="<?= htmlspecialchars($full) ?>" title="<?= htmlspecialchars($full) ?>"
              <?= $on ? 'aria-current="page"' : '' ?>>

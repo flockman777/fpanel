@@ -29,7 +29,7 @@ $pct = static function (int $bytes) use ($max): int {
       <h1 class="fp-fm-title">Disk Usage</h1>
       <span class="fp-du-total"><?= $e($sz($total)) ?> used</span>
       <a href="/disk-usage" class="fp-fm-btn ml-auto"><i data-lucide="refresh-cw" class="h-4 w-4"></i><span>Reload</span></a>
-      <a href="/files" class="fp-fm-btn"><i data-lucide="folder-open" class="h-4 w-4"></i><span>File Manager</span></a>
+      <a href="/files" target="_blank" rel="noopener" class="fp-fm-btn"><i data-lucide="folder-open" class="h-4 w-4"></i><span>File Manager</span></a>
     </div>
     <nav class="fp-fm-crumbs" aria-label="Breadcrumb">
       <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
@@ -60,7 +60,7 @@ $pct = static function (int $bytes) use ($max): int {
             <tr class="fm-item">
               <td class="c-name">
                 <i data-lucide="folder" class="fp-fm-icon is-folder"></i>
-                <a href="/files?path=<?= rawurlencode((string)$d['path']) ?>"><?= $e((string)$d['name']) ?></a>
+                <a href="/files?path=<?= rawurlencode((string)$d['path']) ?>" target="_blank" rel="noopener"><?= $e((string)$d['name']) ?></a>
               </td>
               <td class="c-size"><?= $e($sz($bytes)) ?></td>
               <td>
@@ -68,7 +68,7 @@ $pct = static function (int $bytes) use ($max): int {
               </td>
               <td class="c-size"><?= (int)$d['files'] ?></td>
               <td class="c-act">
-                <a href="/files?path=<?= rawurlencode((string)$d['path']) ?>" class="fp-fm-dots" title="Open">›</a>
+                <a href="/files?path=<?= rawurlencode((string)$d['path']) ?>" target="_blank" rel="noopener" class="fp-fm-dots" title="Open">›</a>
               </td>
             </tr>
           <?php endforeach; ?>

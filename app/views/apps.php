@@ -238,7 +238,7 @@ $err   = ($dOk ? '' : (string)($data['error'] ?? 'Failed to load the app list.')
         <p class="mt-2 text-xs text-slate-500">
           The panel creates the app folder and a small working starter file when they do not
           exist yet, starts it under systemd, and points the domain's nginx vhost at the app port.
-          Edit the files in the <a href="/files" class="font-medium text-brand-600 hover:underline">File Manager</a>
+          Edit the files in the <a href="/files" target="_blank" rel="noopener" class="font-medium text-brand-600 hover:underline">File Manager</a>
           after creation.
         </p>
       </div>

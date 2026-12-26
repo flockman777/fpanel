@@ -29,7 +29,7 @@ $kinds = ['full' => ['Backup Everything', 'Panel database, website files, MariaD
     </div>
     <nav class="fp-fm-crumbs">
       <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
-      <span class="sep">›</span><a href="/files">Files</a>
+      <span class="sep">›</span><a href="/files" target="_blank" rel="noopener">Files</a>
       <span class="sep">›</span><span class="is-current">Backup Wizard</span>
     </nav>
 

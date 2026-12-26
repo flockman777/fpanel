@@ -218,18 +218,17 @@ $drawTree = static function (array $nodes, int $level = 0) use (&$drawTree, $e, 
     echo '</ul>';
 };
 $editorAssets = is_array($edit);
+$bodyClass = 'fp-files-page';
 ?>
 <?php require __DIR__ . '/layout/head.php'; ?>
-<?php require __DIR__ . '/layout/topbar.php'; ?>
-<?php require __DIR__ . '/layout/nav.php'; ?>
 
-<main class="px-3 py-3 sm:px-4 lg:pl-[264px]">
+<main class="fmgr-standalone">
   <div class="w-full">
     <div class="fmgr" id="fmgr" data-mode="<?= $e($mode) ?>" data-path="<?= $e($pathVal) ?>" data-state-url="<?= $e($stateUrl) ?>" data-selectable="<?= $selectable ? '1' : '0' ?>">
 
       <!-- ============================ dark header ============================ -->
       <div class="fmgr-head">
-        <a class="fmgr-brand" href="/files" aria-label="File Manager home">
+        <a class="fmgr-brand" href="/dashboard" title="FPanel Dashboard" aria-label="FPanel Dashboard">
           <svg class="fmgr-mark" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true">
             <rect width="64" height="64" rx="14" fill="#0D9488"/>
             <path d="M27 50V27Q27 18 36 18H43M19 31H39" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>

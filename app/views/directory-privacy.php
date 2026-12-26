@@ -17,11 +17,11 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
 
     <div class="fp-fm-top">
       <h1 class="fp-fm-title">Directory Privacy</h1>
-      <a href="/files" class="fp-fm-btn ml-auto"><i data-lucide="folder-open" class="h-4 w-4"></i><span>File Manager</span></a>
+      <a href="/files" target="_blank" rel="noopener" class="fp-fm-btn ml-auto"><i data-lucide="folder-open" class="h-4 w-4"></i><span>File Manager</span></a>
     </div>
     <nav class="fp-fm-crumbs">
       <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
-      <span class="sep">›</span><a href="/files">Files</a>
+      <span class="sep">›</span><a href="/files" target="_blank" rel="noopener">Files</a>
       <span class="sep">›</span><span class="is-current">Directory Privacy</span>
     </nav>
 

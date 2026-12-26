@@ -12,7 +12,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES | E
       <span class="fp-du-total"><?= $running ? 'WebDAV running · port 2078' : 'WebDAV stopped' ?></span>
       <a href="/webdisk" class="fp-fm-btn ml-auto"><i data-lucide="refresh-cw" class="h-4 w-4"></i><span>Reload</span></a>
     </div>
-    <nav class="fp-fm-crumbs"><a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a><span class="sep">›</span><a href="/files">Files</a><span class="sep">›</span><span class="is-current">Web Disk</span></nav>
+    <nav class="fp-fm-crumbs"><a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a><span class="sep">›</span><a href="/files" target="_blank" rel="noopener">Files</a><span class="sep">›</span><span class="is-current">Web Disk</span></nav>
     <?php if (($error ?? '') !== ''): ?><p class="fp-fm-alert is-error"><?= $e($error) ?></p><?php endif; ?>
     <?php if (($ok ?? '') !== ''): ?><p class="fp-fm-alert is-ok"><?= $e($ok) ?></p><?php endif; ?>
 

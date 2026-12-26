@@ -1362,6 +1362,24 @@ body.fp-fm-editing { overflow: hidden !important; }
 .dark .fp-dm-panelintro code { background: #1b2940; color: #c3d2e0; }
 .dark .fp-dm-paneltext { color: #a9bacb; }
 
+/* Standalone File Manager tab (cPanel-style, no panel chrome) */
+body.fp-files-page { overflow-x: hidden; }
+main.fmgr-standalone {
+  min-height: 100vh; padding: 0; margin: 0; width: 100%;
+  display: flex; flex-direction: column;
+}
+main.fmgr-standalone > .w-full {
+  flex: 1 1 auto; min-height: 100vh; display: flex; flex-direction: column;
+}
+main.fmgr-standalone .fmgr {
+  flex: 1 1 auto; min-height: 100vh;
+  border: 0; border-radius: 0;
+  display: flex; flex-direction: column;
+}
+main.fmgr-standalone .fmgr-body { flex: 1 1 auto; min-height: 0; }
+main.fmgr-standalone .fmgr-tree { max-height: calc(100vh - 240px); }
+.dark body.fp-files-page { background: #0b1220; }
+
 /* ==========================================================================
    File Manager (cPanel Jupiter-style layout)
    Scoped under .fmgr so the legacy .fp-fm-* classes used by other pages

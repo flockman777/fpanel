@@ -460,6 +460,9 @@ has "listing has select-all checkbox" "$(body "$JF" "$BASE/files")" 'class="fmgr
 has "rows have checkbox selection" "$(body "$JF" "$BASE/files")" 'class="fm-row fmgr-check"'
 has "editable file links open a new tab" "$(body "$JF" "$BASE/files")" 'target="_blank" rel="noopener"'
 has "context menu container rendered" "$(body "$JF" "$BASE/files")" 'id="fm-ctx"'
+has "File Manager page is standalone (no panel chrome)" "$(body "$JF" "$BASE/files")" 'class="fmgr-standalone"'
+eq "File Manager page has no panel sidebar" "$(body "$JF" "$BASE/files" | grep -c 'id="fp-nav"')" 0
+has "dashboard File Manager tile opens a new tab" "$(body "$JF" "$BASE/dashboard")" 'target="_blank" rel="noopener"'
 eq "HTTP download file contents correct" "$(body "$JF" "$BASE/files/download?path=&name=testdown.txt")" "download-body"
 eq "HTTP download traversal -> 404" "$(getc "$JF" "$BASE/files/download?path=&name=../fpanel.php")" 404
 eq "HTTP download without login -> 302" "$(getc nods "$BASE/files/download?path=&name=testdown.txt")" 302

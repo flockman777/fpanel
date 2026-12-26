@@ -22,11 +22,11 @@ $tls = (bool)($tls ?? false);
       <h1 class="fp-fm-title">FTP Accounts</h1>
       <span class="fp-du-total"><?= count($rows) ?> account<?= count($rows) === 1 ? '' : 's' ?></span>
       <a href="/ftp-accounts" class="fp-fm-btn ml-auto"><i data-lucide="refresh-cw" class="h-4 w-4"></i><span>Reload</span></a>
-      <a href="/files" class="fp-fm-btn"><i data-lucide="folder-open" class="h-4 w-4"></i><span>File Manager</span></a>
+      <a href="/files" target="_blank" rel="noopener" class="fp-fm-btn"><i data-lucide="folder-open" class="h-4 w-4"></i><span>File Manager</span></a>
     </div>
     <nav class="fp-fm-crumbs">
       <a href="/dashboard"><i data-lucide="house" class="h-3.5 w-3.5"></i>Home</a>
-      <span class="sep">›</span><a href="/files">Files</a>
+      <span class="sep">›</span><a href="/files" target="_blank" rel="noopener">Files</a>
       <span class="sep">›</span><span class="is-current">FTP Accounts</span>
     </nav>
 
